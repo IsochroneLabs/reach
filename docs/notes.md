@@ -501,3 +501,31 @@ comparison shows three places side by side. Hovering or focusing a labelled dest
 card with trip window, campus share, open/closed at that time, OSM opening hours, wheelchair access
 and website; a click pins it until its × is pressed.
 
+
+## N33. The map first: folded columns, every WG on the map, POI cards with photo, rating and hours
+
+*29 Nov 2026, Juju's request.* Three changes to *Find*, web only:
+
+- **The app opens on the map alone.** Both side columns start folded on every visit; only the
+  width of the results column is remembered (`reach.v1.panels`). The best WG opens only once the
+  results column is on screen, so a folded column opens nothing by itself. The white map Juju saw
+  after folding the profile was the grid bug fixed on #110 (`e6b2f50`); the working copy in use
+  did not have it yet.
+- **Every WG is on the map**, not only the open one (before: the open one, or the first ten).
+  A click opens the WG's detail in the results column (on phones the sheet at half height) and
+  draws its routes and destinations; the open WG is drawn inverted.
+- **POI card:** the trip-window line ("Sat, leave at 10:00") is gone. The card shows a photo, a
+  star rating with the number of reviews, "open / closed at your trip time" and the OSM opening
+  hours, one line per rule with the days in the app's language. It opens above or below the
+  marker, wherever it fits.
+
+**Source of photo and rating: open.** Juju chose "UI first, source later". The card reads the
+planned optional trip fields `rating`, `review_count`, `photos` (absolute or below the API base)
+and `place_url` (credit link); the API does not send them yet, and the data contract is unchanged
+until the team decides. Options: Wikimedia Commons via the OSM tags `wikimedia_commons` /
+`wikidata` (919 of 4,022 destinations and labels in the 27 Nov run, licence credit needed, no
+ratings), or the Google Places API (key and billing account, Google's caching limits). The
+unofficial Google Maps scraper left uncommitted in the main checkout (`places/`, "N31/N32") breaks
+Google's terms and is not continued. OSM has opening hours for 1,836 of the 4,022 places. The
+sample data shows a sample photo (`web/public/sample-place.svg`), a rating and hours for every
+supermarket.
