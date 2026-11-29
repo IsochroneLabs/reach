@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test'
+import { expect, test } from './open'
 
 // Find (S2.4) on sample data: map, legend, best areas with reasons, Find → Check.
 

@@ -27,6 +27,17 @@ export interface Poi {
   /** more facts for the info card on hover or click (opening hours, access, …), worded */
   lines: string[]
   website?: string
+  /** opening hours, one worded line per OSM rule */
+  hours?: string[]
+  /** rating 0–5 for the stars, and its worded text with the number of reviews (N33) */
+  rating?: number
+  ratingLabel?: string
+  /** photo URL, absolute or below the API base (N33, planned source) */
+  photo?: string
+  /** "open / closed at your trip time", worded; undefined = unknown */
+  openLabel?: string
+  /** credit link for photo and rating */
+  source?: string
 }
 
 export interface ListingsState {

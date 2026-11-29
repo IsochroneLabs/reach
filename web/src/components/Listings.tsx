@@ -6,11 +6,11 @@ import { cellIdAt } from '../geo/laea'
 import { useI18n } from '../i18n/i18n'
 import { useDestName, useRefs } from '../remote/refs'
 import { useListings, type RouteLine } from '../remote/listings'
+import { hoursLines, ratingText, type HoursWords } from '../logic/hours'
 import { chooseTrips } from '../logic/trips'
 import { normalise } from '../state/profile'
 import { useStore } from '../state/store'
 import { FitBadge } from './FitBadge'
-import { useWindowText } from './Minutes'
 
 const KIND_KEY = {
   wg_room: 'listings.kind.wg_room',
@@ -190,16 +190,24 @@ function Trips({
   )
 }
 
+const DAYS = ['Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa', 'Su', 'PH'] as const
+
 function Detail({ listing }: { listing: Listing }) {
-  const { t, duration, date } = useI18n()
+  const { t, duration, date, lang } = useI18n()
   const { select, setRoutes, setPois } = useListings()
   const destName = useDestName()
-  const windowText = useWindowText()
+  const hoursWords: HoursWords = {
+    days: Object.fromEntries(DAYS.map((d) => [d, t(`poi.day.${d}`)])),
+    closed: t('poi.closed'),
+    allDay: t('poi.allDay'),
+  }
+  const ratingLabel = (rating: number, count?: number) =>
+    count != null
+      ? t('poi.rating', { rating: ratingText(rating, lang), count })
+      : t('poi.ratingOnly', { rating: ratingText(rating, lang) })
   const poiLines = (tr: Trip): string[] => {
-    const out = [windowText(tr.trip_window)]
+    const out: string[] = []
     if (tr.share != null) out.push(t('poi.share', { pct: Math.round(tr.share * 100) }))
-    if (tr.open_in_window != null) out.push(t(tr.open_in_window ? 'poi.openThen' : 'poi.closedThen'))
-    if (tr.opening_hours) out.push(t('poi.hours', { hours: tr.opening_hours }))
     if (tr.wheelchair && ['yes', 'limited', 'no'].includes(tr.wheelchair)) {
       out.push(t(`poi.wheelchair.${tr.wheelchair}` as 'poi.wheelchair.yes'))
     }
@@ -224,8 +232,15 @@ function Detail({ listing }: { listing: Listing }) {
           detail: `${tr.minutes != null ? duration(tr.minutes) : '–'} ${t(`mode.${tr.mode}.by`)}`,
           campus: key === 'campus_site',
           open: tr.open_in_window,
+          openLabel:
+            tr.open_in_window != null ? t(tr.open_in_window ? 'poi.openThen' : 'poi.closedThen') : undefined,
           lines: poiLines(tr),
           website: tr.website,
+          hours: tr.opening_hours ? hoursLines(tr.opening_hours, hoursWords) : undefined,
+          rating: tr.rating,
+          ratingLabel: tr.rating != null ? ratingLabel(tr.rating, tr.review_count) : undefined,
+          photo: tr.photos?.[0],
+          source: tr.place_url,
         })),
     )
     const wanted = rows.map(([, tr]) => tr).filter((tr) => tr.mode === 'walk' || tr.mode === 'bike')
@@ -316,18 +331,39 @@ function Detail({ listing }: { listing: Listing }) {
   )
 }
 
-/** Find: the best current WGs immediately, best fit first; the first one is opened on load. */
+/**
+ * Find: the best current WGs, best fit first. The first one opens once the list is on screen: the
+ * app starts on the map alone (N33), so a folded results column opens nothing until it is unfolded.
+ */
 export function Listings() {
+  const box = useRef<HTMLDivElement>(null)
+  const [visible, setVisible] = useState(false)
+  useEffect(() => {
+    const el = box.current
+    if (!el) return
+    // a folded column is display: none, so the list has no size until it is unfolded
+    const obs = new ResizeObserver(([e]) => setVisible(e.contentRect.width > 0))
+    obs.observe(el)
+    return () => obs.disconnect()
+  }, [])
+  return (
+    <div ref={box} className="listings-box">
+      <ListingList visible={visible} />
+    </div>
+  )
+}
+
+function ListingList({ visible }: { visible: boolean }) {
   const { t } = useI18n()
   const { data, updating, error, selected, select, retry } = useListings()
   const [all, setAll] = useState(false)
   const auto = useRef(false)
 
   useEffect(() => {
-    if (auto.current || !data?.length) return
+    if (auto.current || !data?.length || !visible) return
     auto.current = true
     if (!selected) select(data[0].listing_id)
-  }, [data, select, selected])
+  }, [data, select, selected, visible])
 
   if (error) {
     return (

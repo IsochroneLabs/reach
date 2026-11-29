@@ -1,4 +1,12 @@
-import { useCallback, useEffect, useRef, useState, type CSSProperties, type KeyboardEvent, type PointerEvent } from 'react'
+import {
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+  type CSSProperties,
+  type KeyboardEvent,
+  type PointerEvent,
+} from 'react'
 
 import { useI18n } from '../i18n/i18n'
 import { storage } from '../state/storage'
@@ -17,28 +25,31 @@ interface PanelState {
   width: number | null
 }
 
+/** The app opens on the map alone: both columns start folded, only the width is remembered. */
 function load(): PanelState {
   try {
-    const v = JSON.parse(storage.get(KEY) ?? '{}') as Partial<PanelState>
+    const v = JSON.parse(storage.get(KEY) ?? '{}') as { width?: unknown }
     return {
-      left: v.left !== false,
-      right: v.right !== false,
+      left: false,
+      right: false,
       width: typeof v.width === 'number' && v.width >= RIGHT_MIN ? v.width : null,
     }
   } catch {
-    return { left: true, right: true, width: null }
+    return { left: false, right: false, width: null }
   }
 }
 
 /**
  * Both side columns can be folded away; the results column can be dragged wider, e.g. to see three
- * places side by side in the comparison (N30). Kept in localStorage, never in the link.
+ * places side by side in the comparison (N30). The app starts with both folded (N33); the width is
+ * kept in localStorage, never in the link.
  */
 // eslint-disable-next-line react-refresh/only-export-components
 export function useSidePanels(defaultWidth: number, hasLeft: boolean) {
   const [s, setS] = useState(load)
-  useEffect(() => storage.set(KEY, JSON.stringify(s)), [s])
+  useEffect(() => storage.set(KEY, JSON.stringify({ width: s.width })), [s.width])
   const width = s.width ?? defaultWidth
+  const showRight = useCallback(() => setS((x) => (x.right ? x : { ...x, right: true })), [])
   const style = {
     '--left-w': hasLeft && s.left ? `${LEFT_W}px` : '0px',
     '--right-w': s.right ? `${width}px` : '0px',
@@ -49,6 +60,7 @@ export function useSidePanels(defaultWidth: number, hasLeft: boolean) {
     style,
     toggleLeft: () => setS((x) => ({ ...x, left: !x.left })),
     toggleRight: () => setS((x) => ({ ...x, right: !x.right })),
+    showRight,
     setWidth: (w: number | null) => setS((x) => ({ ...x, width: w, right: true })),
   }
 }

@@ -9,6 +9,7 @@ import { useListings } from '../remote/listings'
 import { useRefs } from '../remote/refs'
 import { MAX_PLACES } from '../settings'
 import { useStore } from '../state/store'
+import { usePanels } from '../state/panels'
 import { storage } from '../state/storage'
 import type { DrawCell, MapMarker } from './MapView'
 import { useToast } from './Toast'
@@ -117,11 +118,13 @@ export function MapArea() {
     return refs.refs.sites.filter((s) => (s.default_share ?? 0) > 0).map((s) => s.site_id)
   }, [refs, state.profile.programme])
 
-  // open WG-Gesucht ads in Find (F4.7): one square per listing with a point
+  // open WG-Gesucht ads in Find (F4.7): one square per listing with a point, all of them (N33);
+  // a click opens the WG's detail in the results column, the open one is drawn inverted
+  const { showResults } = usePanels()
   const listingPins: MapMarker[] = useMemo(() => {
     if (!listingsData) return []
-    const chosen = selectedListing ? [selectedListing] : listingsData.slice(0, 10)
-    return chosen
+    const selectedId = selectedListing?.listing_id
+    return listingsData
       .filter((l) => l.point)
       .map((l) => {
         const eur = l.rent_total_eur ?? l.rent_cold_eur
@@ -133,10 +136,14 @@ export function MapArea() {
           title: [l.title ?? t('listings.untitled'), eur != null ? t('listings.eur', { eur }) : null]
             .filter(Boolean)
             .join(' · '),
-          onClick: () => selectListing(l.listing_id),
+          selected: l.listing_id === selectedId,
+          onClick: () => {
+            selectListing(l.listing_id)
+            showResults()
+          },
         }
       })
-  }, [listingsData, selectListing, selectedListing, t])
+  }, [listingsData, selectListing, selectedListing, showResults, t])
 
   const markers: MapMarker[] = useMemo(() => {
     const pins: MapMarker[] = state.places
@@ -208,7 +215,13 @@ export function MapArea() {
             markers={markers}
             routes={routes}
             pois={listings.pois}
-            poiText={{ close: t('poi.close'), website: t('poi.website'), more: t('poi.more') }}
+            poiText={{
+              close: t('poi.close'),
+              website: t('poi.website'),
+              more: t('poi.more'),
+              hours: t('poi.hours'),
+              source: t('poi.source'),
+            }}
             universitySites={universitySites}
             focus={selectedListing?.point ?? state.focus}
             label={t('map.label')}

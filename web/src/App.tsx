@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 
 import { BottomSheet, type SheetTab, type Snap } from './components/BottomSheet'
 import { CheckResults } from './components/CheckResults'
@@ -7,6 +7,7 @@ import { Header } from './components/Header'
 import { MapArea } from './components/MapArea'
 import { ProfilePanel, ProgrammeHint } from './components/ProfilePanel'
 import { PanelEdges, useSidePanels } from './components/SidePanels'
+import { PanelsContext } from './state/panels'
 import { StatusBanner } from './components/StatusBanner'
 import { ToastProvider, useToast } from './components/Toast'
 import { FitProvider } from './remote/fit'
@@ -60,6 +61,18 @@ function Shell() {
   const wide = state.mode === 'check' && state.places.length > 1
   const hasLeft = bp === 'L'
   const panels = useSidePanels(bp === 'M' ? 340 : wide ? 680 : state.mode === 'check' ? 440 : 360, hasLeft)
+  // a click on a WG marker opens its detail: the results column, on phones the sheet at half height
+  const { showRight } = panels
+  const panelControl = useMemo(
+    () => ({
+      showResults: () => {
+        if (bp !== 'S') return showRight()
+        setTab('results')
+        setSnap((s) => (s === 'peek' ? 'half' : s))
+      },
+    }),
+    [bp, showRight],
+  )
 
   // Check on mobile: show the place card at half height when a place is added (state adjusted
   // during render, https://react.dev/learn/you-might-not-need-an-effect).
@@ -84,6 +97,7 @@ function Shell() {
   }
 
   return (
+    <PanelsContext.Provider value={panelControl}>
     <div className={`app bp-${bp} mode-${state.mode}`}>
       <a className="skip-link" href="#results">
         {t(state.mode === 'find' ? 'skip.results' : 'skip.places')}
@@ -124,6 +138,7 @@ function Shell() {
         />
       )}
     </div>
+    </PanelsContext.Provider>
   )
 }
 

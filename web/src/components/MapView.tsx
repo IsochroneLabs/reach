@@ -6,7 +6,7 @@ import workerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?url'
 
 import type { LonLat } from '../api/types'
 import type { Poi, RouteLine } from '../remote/listings'
-import { BASEMAP_STYLE } from '../config'
+import { API_BASE, BASEMAP_STYLE } from '../config'
 import { cellRing } from '../geo/laea'
 
 /** One cell to draw: fit (null = no data) and whether it is highlighted. */
@@ -22,6 +22,8 @@ export interface MapMarker {
   text: string
   kind: 'rank' | 'pin' | 'label' | 'poi' | 'listing'
   title: string
+  /** the open WG: drawn inverted */
+  selected?: boolean
   onClick?: () => void
 }
 
@@ -96,7 +98,7 @@ export function MapView({
   /** destinations of the selected listing's trips, labelled (N29) */
   pois: Poi[]
   /** words of the POI info card in the current language */
-  poiText: { close: string; website: string; more: string }
+  poiText: { close: string; website: string; more: string; hours: string; source: string }
   /** campus sites of the profile's programme; their buildings get the stronger outline */
   universitySites: string[]
   focus: LonLat | null
@@ -340,6 +342,17 @@ export function MapView({
     if (!ready || !map.current || !lib || !activePoi) return
     const box = document.createElement('div')
     box.className = 'poi-card'
+    // photo of the place (N33): absolute, or a path below our own API
+    if (activePoi.photo && /^(https?:\/\/|\/)/.test(activePoi.photo)) {
+      const img = document.createElement('img')
+      img.className = 'poi-card-photo'
+      img.src = activePoi.photo.startsWith('/') ? `${API_BASE}${activePoi.photo}` : activePoi.photo
+      img.alt = ''
+      img.loading = 'lazy'
+      img.referrerPolicy = 'no-referrer'
+      img.addEventListener('error', () => img.remove())
+      box.append(img)
+    }
     const title = document.createElement('p')
     title.className = 'poi-card-title'
     title.textContent = activePoi.name
@@ -347,6 +360,38 @@ export function MapView({
     detail.className = 'poi-card-detail'
     detail.textContent = activePoi.detail
     box.append(title, detail)
+    if (activePoi.rating != null && activePoi.ratingLabel) {
+      const rating = document.createElement('p')
+      rating.className = 'poi-card-rating'
+      const stars = document.createElement('span')
+      stars.className = 'poi-stars'
+      stars.setAttribute('aria-hidden', 'true')
+      const full = Math.max(0, Math.min(5, Math.round(activePoi.rating)))
+      stars.textContent = '★'.repeat(full) + '☆'.repeat(5 - full)
+      const text = document.createElement('span')
+      text.textContent = activePoi.ratingLabel
+      rating.append(stars, text)
+      box.append(rating)
+    }
+    if (activePoi.open != null) {
+      const open = document.createElement('p')
+      open.className = `poi-card-open${activePoi.open ? '' : ' is-closed'}`
+      open.textContent = activePoi.openLabel ?? ''
+      if (activePoi.openLabel) box.append(open)
+    }
+    if (activePoi.hours?.length) {
+      const head = document.createElement('p')
+      head.className = 'poi-card-head'
+      head.textContent = poiText.hours
+      const ul = document.createElement('ul')
+      ul.className = 'poi-card-hours'
+      for (const line of activePoi.hours) {
+        const li = document.createElement('li')
+        li.textContent = line
+        ul.append(li)
+      }
+      box.append(head, ul)
+    }
     if (activePoi.lines.length) {
       const ul = document.createElement('ul')
       for (const line of activePoi.lines) {
@@ -364,12 +409,22 @@ export function MapView({
       a.textContent = `${poiText.website} ↗`
       box.append(a)
     }
+    // photo and rating are the source's: credit and link to the place there
+    if ((activePoi.photo || activePoi.rating != null) && activePoi.source && /^https?:\/\//.test(activePoi.source)) {
+      const credit = document.createElement('a')
+      credit.className = 'poi-card-credit'
+      credit.href = activePoi.source
+      credit.target = '_blank'
+      credit.rel = 'noopener noreferrer'
+      credit.textContent = `${poiText.source} ↗`
+      box.append(credit)
+    }
     const popup = new lib.Popup({
       closeButton: pinned,
       closeOnClick: false,
       closeOnMove: false,
-      offset: [6, -14],
-      anchor: 'bottom-left',
+      // no fixed anchor: with a photo the card is tall, so MapLibre opens it where it fits (N33)
+      offset: 14,
       maxWidth: '280px',
       className: pinned ? 'poi-popup is-pinned' : 'poi-popup',
     })
@@ -406,8 +461,9 @@ export function MapView({
         // a current WG-Gesucht ad: square marker, click opens the detail in Find
         const el = document.createElement('button')
         el.type = 'button'
-        el.className = 'listing-marker'
+        el.className = `listing-marker${mk.selected ? ' is-selected' : ''}`
         el.title = mk.title
+        if (mk.selected) el.setAttribute('aria-pressed', 'true')
         el.setAttribute('aria-label', mk.title)
         el.textContent = mk.text
         el.addEventListener('click', (ev) => {

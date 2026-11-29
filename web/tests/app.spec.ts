@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test'
+import { expect, test } from './open'
 
 // The app itself. Locally the build runs in fixture mode (playwright.config.ts); against a
 // deployed site without a backend the app also runs on sample data, so these tests run there too.
@@ -65,12 +65,12 @@ test('the trips of a WG are labelled on the map; hover shows details, a click pi
   await page.goto('/')
   await expect(page.getByTestId('listing-detail')).toBeVisible()
   const pois = page.locator('.poi-marker')
-  await expect(pois.first()).toBeVisible()
+  await expect(pois.first()).toBeVisible({ timeout: 15_000 }) // after the place request and the map
   const grocery = pois.filter({ hasText: 'Supermarket' }).first()
   await grocery.hover()
   const card = page.locator('.poi-popup')
-  await expect(card).toContainText('Opening hours (OSM): Mo-Sa 07:00-22:00')
-  await expect(card).toContainText('Open at that time')
+  await expect(card).toContainText('Mo–Sa 07:00–22:00')
+  await expect(card).toContainText('Open at your trip time')
   await expect(card.getByRole('button', { name: 'Close' })).toHaveCount(0)
   await grocery.click()
   await page.mouse.move(5, 5)
