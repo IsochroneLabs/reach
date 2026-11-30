@@ -4,8 +4,9 @@
 
 What it does, for every destination and label of the latest run:
 
-1. ask Google for the place (name + city) and take the answer that lies closest to our point
-   (the point is the OSM one; a place further away than `max_match_distance_m` is not ours),
+1. ask Google for the place (name + city; a place without a name as "<category> <nearest
+   street>, city") and take the answer closest to our point that shares a word of the name and,
+   where the config has words for the type, one of Google's categories (notes N38),
 2. write what Google says (rating, number of reviews, opening hours, website) and download up
    to `photos_per_destination` photos in our own size,
 3. write `data/places/<snapshot_id>/places.parquet` (the details) and `photos.parquet` (the
@@ -60,6 +61,9 @@ PLACE_COLUMNS = [
     "lon",
     "lat",
     "status",
+    "categories",
+    "business_status",
+    "query",
     "fetched_at",
 ]
 PHOTO_COLUMNS = ["destination_id", "photo_index", "source_url", "content_type", "bytes"]
@@ -75,6 +79,84 @@ def name_matches(ours: str, theirs: str) -> bool:
     """Do the two names talk about the same place?"""
     a, b = tokens(ours), tokens(theirs)
     return bool(a and b and (a & b))
+
+
+def category_words(media: PlaceMedia, dtype: str, label: object) -> list[str] | None:
+    """The category words of a place: of "type:label" if the config has them, else of the type;
+    None if neither (a type nobody configured yet: matched by name and distance only)."""
+    if isinstance(label, str) and label and f"{dtype}:{label}" in media.categories:
+        return media.categories[f"{dtype}:{label}"]
+    return media.categories.get(dtype)
+
+
+def category_matches(categories: list[str], words: list[str]) -> bool:
+    """Does one of the source's categories contain one of the words?"""
+    lowered = [c.lower() for c in categories]
+    return any(w.lower() in c for c in lowered for w in words)
+
+
+def search_word(cfg: Config, dtype: str, label: object) -> str:
+    """What to search for a place without a name: its sport or hobby category ("Tennis",
+    "Klettern"), else its type ("Park"), in German as Google is asked in German."""
+    labels = cfg.destination_labels
+    if isinstance(label, str) and label and labels is not None:
+        for group in (labels.sport.categories, labels.hobby.categories):
+            if label in group:
+                return re.split(r",| und ", group[label].label.de)[0].strip()
+    return cfg.destination_types[dtype].label.de
+
+
+def nearest_streets(places: gpd.GeoDataFrame, vdir: Path, max_m: float) -> pd.Series:
+    """Street of the nearest address within `max_m` metres, per place (index of `places`)."""
+    path = vdir / "addresses.parquet"
+    if places.empty or not path.exists():
+        return pd.Series(pd.NA, index=places.index, dtype="object")
+    addresses = gpd.read_parquet(path, columns=["street", "geometry"]).to_crs(places.crs)
+    near = gpd.sjoin_nearest(
+        places[["geometry"]], addresses, how="left", max_distance=max_m, distance_col="d"
+    )
+    near = near[~near.index.duplicated(keep="first")]
+    return near["street"].reindex(places.index)
+
+
+def query_of(cfg: Config, row: Any, street: object) -> str | None:
+    """The search text of a place; None for a place without a name and without a street."""
+    city = cfg.study_area.city_name
+    name = str(row.name or "").strip()
+    if name:
+        return f"{name}, {city}"
+    if not isinstance(street, str) or not street:
+        return None
+    return f"{search_word(cfg, row.destination_type, row.label)} {street}, {city}"
+
+
+def choose(row: Any, candidates: list, media: PlaceMedia) -> tuple[float, Any, str]:
+    """The candidate of the place: (distance, candidate or None, status). The status says why
+    nothing matched: no_match, or category_mismatch when only the category was wrong."""
+    name = str(row.name or "").strip()
+    words = category_words(media, row.destination_type, row.label)
+    if name:
+        limit = media.max_match_distance_m
+    elif words is not None:
+        limit = media.unnamed_max_match_distance_m
+    else:
+        limit = media.unchecked_max_match_distance_m
+    best: tuple[float, Any] | None = None
+    wrong_category = False
+    for candidate in candidates:
+        if not candidate.name or (name and not name_matches(name, candidate.name)):
+            continue
+        distance = distance_m(candidate.lon, candidate.lat, row.geometry)
+        if distance > limit:
+            continue
+        if words is not None and not category_matches(candidate.categories, words):
+            wrong_category = True
+            continue
+        if best is None or distance < best[0]:
+            best = (distance, candidate)
+    if best is None:
+        return 0.0, None, "category_mismatch" if wrong_category else "no_match"
+    return best[0], best[1], "matched"
 
 
 def distance_m(lon: float, lat: float, point: Any) -> float:
@@ -94,19 +176,18 @@ def latest_run(cfg: Config) -> Path:
 
 
 def wanted(cfg: Config, vdir: Path, limit: int | None) -> gpd.GeoDataFrame:
-    """The destinations and labels of the run: the places we ask Google about."""
-    frames = []
-    dest = gpd.read_parquet(vdir / "destinations.parquet")
-    frames.append(dest[["destination_id", "destination_type", "name", "geometry"]])
+    """Every destination and label of the run, of every type (also types added later): the
+    places we ask Google about. Places without a name are kept; they are searched by category
+    and street (`query_of`)."""
+    cols = ["destination_id", "destination_type", "name", "label", "geometry"]
+    frames = [gpd.read_parquet(vdir / "destinations.parquet").reindex(columns=cols)]
     labels = vdir / "destination_labels.parquet"
     if labels.exists():
-        lab = gpd.read_parquet(labels)
-        frames.append(lab[["destination_id", "destination_type", "name", "geometry"]])
-    out = gpd.GeoDataFrame(pd.concat(frames, ignore_index=True), crs=CRS)
-    # a place with several points (a park with several entrances) is asked about once; a place
-    # without a name cannot be searched
+        frames.append(gpd.read_parquet(labels).reindex(columns=cols))
+    out = gpd.GeoDataFrame(pd.concat(frames, ignore_index=True), geometry="geometry", crs=CRS)
+    # a place with several points (a park with several entrances) is asked about once
     out = out.drop_duplicates("destination_id")
-    out = out[out["name"].fillna("").astype(str).str.strip().str.len() > 0]
+    out["name"] = out["name"].fillna("").astype(str).str.strip()
     if limit:
         out = out.head(limit)
     return out
@@ -174,22 +255,39 @@ def run(
         timeout_s=media.timeout_s,
         user_agent=media.user_agent,
     )
-    city = cfg.study_area.city_name
     rows: list[dict[str, Any]] = []
     photos: list[dict[str, Any]] = []
     matched = skipped = 0
     todo = int((~places["destination_id"].isin(known)).sum())
-    log.info("places: %d places to ask about, %d known from earlier snapshots", todo, len(known))
+    unnamed = places["name"].eq("")
+    streets = nearest_streets(places[unnamed], vdir, media.unnamed_street_max_m)
+    unchecked = sorted(
+        set(places["destination_type"]) - {k.split(":")[0] for k in media.categories}
+    )
+    unknown = sorted({k.split(":")[0] for k in media.categories} - set(cfg.destination_types))
+    log.info(
+        "places: %d places to ask about (%d without a name), %d known from earlier snapshots",
+        todo,
+        int((unnamed & ~places["destination_id"].isin(known)).sum()),
+        len(known),
+    )
+    if unchecked:
+        log.warning(
+            "places: no category words for %s: matched by name and distance only", unchecked
+        )
+    if unknown:
+        log.warning("places: category words for types the config does not have: %s", unknown)
     try:
         for row in places.itertuples():
             destination_id = row.destination_id
             if destination_id in known:
                 skipped += 1
                 continue
-            query = f"{row.name}, {city}"
-            found = None
+            query = query_of(cfg, row, streets.get(row.Index))
+            candidates = []
             try:
-                candidates = own.search(query, photo_limit=media.photos_per_destination)
+                if query is not None:
+                    candidates = own.search(query, photo_limit=media.photos_per_destination)
             except Blocked:
                 raise
             except ExternalError as exc:
@@ -199,16 +297,11 @@ def run(
             except Exception as exc:
                 log.warning("places: %s failed: %s", destination_id, exc)
                 candidates = []
-            for candidate in candidates:
-                if not candidate.name or not name_matches(row.name, candidate.name):
-                    continue
-                distance = distance_m(candidate.lon, candidate.lat, row.geometry)
-                if distance > media.max_match_distance_m:
-                    continue
-                if found is None or distance < found[0]:
-                    found = (distance, candidate)
+            distance, place, status = choose(row, candidates, media)
+            if query is None:
+                status = "no_query"  # no name and no street nearby: nothing to search for
             now = datetime.now(UTC).isoformat()
-            if found is None:
+            if place is None:
                 rows.append(
                     {
                         "destination_id": destination_id,
@@ -225,12 +318,14 @@ def run(
                         "match_distance_m": None,
                         "lon": None,
                         "lat": None,
-                        "status": "no_match",
+                        "status": status,
+                        "categories": None,
+                        "business_status": None,
+                        "query": query,
                         "fetched_at": now,
                     }
                 )
                 continue
-            distance, place = found
             matched += 1
             rows.append(
                 {
@@ -249,6 +344,9 @@ def run(
                     "lon": place.lon,
                     "lat": place.lat,
                     "status": "matched",
+                    "categories": "; ".join(place.categories) or None,
+                    "business_status": place.business_status,
+                    "query": query,
                     "fetched_at": now,
                 }
             )
