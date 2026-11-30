@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import psycopg
 from fastapi.testclient import TestClient
+from pytest import MonkeyPatch
 
 from reach_api.main import app, create_app
 from reach_api.valhalla import NoRouteError, ValhallaError, ValhallaTimeout
@@ -30,6 +31,28 @@ def test_cors_allows_only_configured_origins(client: TestClient) -> None:
     assert allowed.headers["access-control-allow-origin"] == "http://localhost:5173"
     other = client.get("/api/health", headers={"Origin": "https://evil.example"})
     assert "access-control-allow-origin" not in other.headers
+
+
+def test_production_cors_scopes_workers_origins(monkeypatch: MonkeyPatch) -> None:
+    monkeypatch.setenv("REACH_CONFIG", "config/production.yaml")
+    monkeypatch.setenv(
+        "CORS_ORIGIN_REGEX", r"^https://(?:reach|[a-z0-9-]+-reach)\.team\.workers\.dev$"
+    )
+    client = TestClient(create_app())
+    for origin in (
+        "https://reach-tuebingen.de",
+        "https://reach.team.workers.dev",
+        "https://pr-130-reach.team.workers.dev",
+    ):
+        response = client.get("/api/health", headers={"Origin": origin})
+        assert response.headers["access-control-allow-origin"] == origin
+    for origin in (
+        "https://pr-130-reach.other.workers.dev",
+        "https://pr-130-reach.team.workers.dev.example.org",
+        "https://another-worker.team.workers.dev",
+    ):
+        response = client.get("/api/health", headers={"Origin": origin})
+        assert "access-control-allow-origin" not in response.headers
 
 
 def test_error_handlers(db: FakeDatabase) -> None:
