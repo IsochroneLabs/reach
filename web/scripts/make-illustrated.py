@@ -7,6 +7,10 @@ and Mapterhorn Terrarium tiles, fetched once here. Outputs go to
 - `base.geojson`      land cover, water, waterways, roads, rail (`kind` / `class` properties)
 - `buildings.json`    walls and two stepped roof slabs per house (compact, see build_buildings)
 - `trees.json`        OSM trees, tree rows, trees along forest edges and rivers (compact)
+- `overview.geojson`  simplified land cover, towns, rivers and main roads around the city, so the
+                      map is complete when zoomed out (outside `bbox` only)
+- `contours.geojson`  contour lines every 10 m (`index` = every 50 m) from the elevation tiles
+- `labels.json`       names of hills (natural=peak/hill) and rivers for the map
 - `dem/{z}/{x}/{y}.webp`  Terrarium elevation tiles (512 px) for terrain and hillshade
 - `meta.json`         bbox of the data, DEM zooms and the DEM attribution (read by MapView.tsx)
 
@@ -31,6 +35,7 @@ from pathlib import Path
 
 import numpy as np
 import shapely
+from PIL import Image
 from pyproj import Transformer
 from shapely import affinity, geometry, ops
 from shapely.geometry import shape
@@ -348,12 +353,138 @@ def fetch(url: str, dest: Path) -> None:
     raise SystemExit(f"could not download {url}")
 
 
-def fetch_dem(bbox: list[float], zooms: range, out: Path) -> int:
+OVERVIEW_KINDS = {
+    ("landuse", "forest"): "forest",
+    ("natural", "wood"): "forest",
+    ("landuse", "farmland"): "farmland",
+    ("landuse", "meadow"): "meadow",
+    ("landuse", "orchard"): "orchard",
+    ("landuse", "vineyard"): "orchard",
+    ("landuse", "residential"): "residential",
+    ("landuse", "commercial"): "residential",
+    ("landuse", "industrial"): "residential",
+    ("landuse", "retail"): "residential",
+    ("natural", "water"): "water",
+    ("landuse", "reservoir"): "water",
+}
+
+
+def build_overview(seq_land: Path, seq_lines: Path, detail) -> list[dict]:
+    """Land cover, rivers and main roads around the city, simplified, outside `detail` (m)."""
+    feats = []
+    for f in read_seq(seq_land):
+        p = f["properties"]
+        kind = next((v for (k, val), v in OVERVIEW_KINDS.items() if p.get(k) == val), None)
+        if not kind:
+            continue
+        g = shapely.make_valid(to_m(shape(f["geometry"])).simplify(25.0))
+        if g.area < 40_000:
+            continue
+        g = g.difference(detail)
+        if not g.is_empty and g.area > 5_000:
+            feats.append(feature(to_ll(g), {"kind": kind}))
+    for f in read_seq(seq_lines):
+        p = f["properties"]
+        hw = (p.get("highway") or "").removesuffix("_link")
+        if p.get("waterway") == "river":
+            props = {"kind": "waterway", "class": "river"}
+        elif hw in {"motorway", "trunk", "primary", "secondary"}:
+            props = {"kind": "road", "class": "major"}
+        elif p.get("railway") == "rail" and p.get("service") is None:
+            props = {"kind": "rail"}
+        else:
+            continue
+        g = to_m(shape(f["geometry"])).simplify(15.0).difference(detail)
+        if not g.is_empty:
+            feats.append(feature(to_ll(g), props))
+    return feats
+
+
+def build_labels(seq_points: Path, seq_rivers: Path, bbox: list[float]) -> list[dict]:
+    """Named hills and rivers inside `bbox`: one label per name (rivers at their middle)."""
+    w, s, e, n = bbox
+    out, seen = [], set()
+    for f in read_seq(seq_points):
+        p = f["properties"]
+        name = p.get("name")
+        lon, lat = f["geometry"]["coordinates"][:2]
+        if name and name not in seen and w <= lon <= e and s <= lat <= n:
+            seen.add(name)
+            ele = p.get("ele")
+            out.append(
+                {"name": name, "kind": "hill", "point": [round(lon, 5), round(lat, 5)], "ele": ele}
+            )
+    rivers: dict[str, list] = {}
+    for f in read_seq(seq_rivers):
+        name = f["properties"].get("name")
+        if name:
+            rivers.setdefault(name, []).append(to_m(shape(f["geometry"])))
+    box_m = to_m(geometry.box(w, s, e, n))
+    for name, parts in rivers.items():
+        merged = ops.unary_union(parts)
+        if merged.geom_type == "MultiLineString":
+            merged = ops.linemerge(merged)
+        line = merged.intersection(box_m)
+        if line.is_empty:
+            continue
+        longest = max(getattr(line, "geoms", [line]), key=lambda g: g.length)
+        if longest.length < 1500:
+            continue
+        lon, lat = TO_LL.transform(*longest.interpolate(0.5, normalized=True).coords[0])
+        out.append({"name": name, "kind": "river", "point": [round(lon, 5), round(lat, 5)]})
+    return out
+
+
+def build_contours(dem_dir: Path, z: int, bbox: list[float], step: int = 10) -> list[dict]:
+    """Contour lines from the Terrarium tiles at zoom `z`, lightly smoothed, every `step` m."""
+    from contourpy import contour_generator  # only this step needs it (matplotlib dependency)
+
+    x0, y0 = tile_xy(bbox[0], bbox[3], z)
+    x1, y1 = tile_xy(bbox[2], bbox[1], z)
+    rows = []
+    for y in range(y0, y1 + 1):
+        row = []
+        for x in range(x0, x1 + 1):
+            a = np.asarray(
+                Image.open(dem_dir / str(z) / str(x) / f"{y}.webp").convert("RGB"), dtype=np.float64
+            )
+            row.append(a[..., 0] * 256 + a[..., 1] + a[..., 2] / 256 - 32768)
+        rows.append(np.hstack(row))
+    elev = np.vstack(rows)
+    k = 5  # box blur (≈ 60 m): contours of the landform, not of every terrace
+    pad = np.pad(elev, k // 2, mode="edge")
+    sm = np.zeros_like(elev)
+    for dy in range(k):
+        for dx in range(k):
+            sm += pad[dy : dy + elev.shape[0], dx : dx + elev.shape[1]]
+    sm /= k * k
+    size = 512
+    nx, ny = elev.shape[1], elev.shape[0]
+    lon = (x0 + (np.arange(nx) + 0.5) / size) / 2**z * 360 - 180
+    merc_y = y0 + (np.arange(ny) + 0.5) / size
+    lat = np.degrees(np.arctan(np.sinh(np.pi * (1 - 2 * merc_y / 2**z))))
+    gen = contour_generator(lon, lat, sm)
+    box = geometry.box(*bbox)
+    feats = []
+    lo, hi = int(np.floor(sm.min() / step) * step), int(np.ceil(sm.max() / step) * step)
+    for level in range(lo, hi + 1, step):
+        for line in gen.lines(level):
+            if len(line) < 6:
+                continue
+            g = to_ll(to_m(geometry.LineString(line)).simplify(6.0)).intersection(box)
+            if not g.is_empty and to_m(g).length > 150:
+                feats.append(feature(g, {"ele": level, "index": int(level % 50 == 0)}))
+    return feats
+
+
+def fetch_dem(bbox: list[float], zooms: range, out: Path, wide: list[float] | None = None) -> int:
+    """Terrarium tiles of `bbox`; zooms below the last one cover `wide` (the overview area)."""
     n = 0
     for z in zooms:
-        x0, y0 = tile_xy(bbox[0], bbox[3], z)
-        x1, y1 = tile_xy(bbox[2], bbox[1], z)
-        last, m = 2**z - 1, (1 if z >= zooms[-1] - 2 else 0)  # margin where the camera looks out
+        b = wide if wide and z < zooms[-1] else bbox
+        x0, y0 = tile_xy(b[0], b[3], z)
+        x1, y1 = tile_xy(b[2], b[1], z)
+        last, m = 2**z - 1, 1  # one tile of margin: the 3D camera looks past the box
         for x in range(max(0, x0 - m), min(last, x1 + m) + 1):
             for y in range(max(0, y0 - m), min(last, y1 + m) + 1):
                 fetch(DEM_URL.format(z=z, x=x, y=y), out / str(z) / str(x) / f"{y}.webp")
@@ -393,6 +524,14 @@ def main() -> None:
     ap.add_argument(
         "--tree-spacing", type=float, default=30.0, help="metres between trees along forest edges"
     )
+    ap.add_argument(
+        "--overview-bbox",
+        type=float,
+        nargs=4,
+        default=[8.70, 48.33, 9.40, 48.70],
+        metavar=("W", "S", "E", "N"),
+        help="area of the simplified overview layer (zoomed out)",
+    )
     ap.add_argument("--out", type=Path, default=WEB / "public" / "basemap" / "illustrated")
     args = ap.parse_args()
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
@@ -403,7 +542,7 @@ def main() -> None:
 
     with tempfile.TemporaryDirectory() as td:
         tmp = Path(td)
-        clip = tmp / "clip.osm.pbf"
+        clip = clip_pbf = tmp / "clip.osm.pbf"
         w, s, e, n = args.bbox
         run(
             [
@@ -447,13 +586,45 @@ def main() -> None:
             args.out / "trees.json", build_trees(trees, forests, rivers, water, args.tree_spacing)
         )
 
+        points = export(clip_pbf, tmp, "peaks", ["n/natural=peak", "n/natural=hill"], "point")
+        named_rivers = export(clip_pbf, tmp, "rivers", ["w/waterway=river"], "linestring")
+        write_json(args.out / "labels.json", build_labels(points, named_rivers, args.bbox))
+
+        ow, os_, oe, on = args.overview_bbox
+        wide = tmp / "wide.osm.pbf"
+        run(
+            [
+                "osmium",
+                "extract",
+                "-b",
+                f"{ow},{os_},{oe},{on}",
+                "-s",
+                "smart",
+                "-O",
+                "-o",
+                str(wide),
+                str(args.pbf),
+            ]
+        )
+        wide_land = export(wide, tmp, "wland", ["wr/landuse", "wr/natural"], "polygon")
+        wide_lines = export(
+            wide, tmp, "wlines", ["w/highway", "w/railway", "w/waterway=river"], "linestring"
+        )
+        overview = build_overview(wide_land, wide_lines, clip)
+        write_json(
+            args.out / "overview.geojson", {"type": "FeatureCollection", "features": overview}
+        )
+
     dem_dir = args.out / "dem"
     zooms = range(args.dem_zooms[0], args.dem_zooms[1] + 1)
-    tiles = fetch_dem(args.dem_bbox, zooms, dem_dir)
+    tiles = fetch_dem(args.dem_bbox, zooms, dem_dir, wide=args.overview_bbox)
+    contours = build_contours(dem_dir, zooms[-1], args.bbox)
+    write_json(args.out / "contours.geojson", {"type": "FeatureCollection", "features": contours})
     full = json.loads((dem_dir / "attribution_full.json").read_text())
     (dem_dir / "attribution_full.json").unlink()
     meta = {
         "bbox": args.bbox,
+        "overview_bbox": args.overview_bbox,
         "dem": {
             "tileSize": 512,
             "encoding": "terrarium",
