@@ -109,14 +109,34 @@ export function MapArea() {
       }))
   }, [refs, state.profile, t])
 
-  // buildings of the programme's campus sites get the stronger outline (F3.4/F4.5)
-  const universitySites = useMemo(() => {
-    if (refs.kind !== 'ok') return []
-    if (state.profile.programme) {
-      return refs.refs.programmes.find((p) => p.programme === state.profile.programme)?.sites ?? []
+  // the programme's teaching buildings get the stronger outline and their share of campus time on
+  // the building card (F3.4/F4.5, N31/N35); without a programme, the default campus mix
+  const universityShares = useMemo(() => {
+    const out: Record<string, number> = {}
+    if (refs.kind !== 'ok') return out
+    const programme = state.profile.programme
+      ? refs.refs.programmes.find((p) => p.programme === state.profile.programme)
+      : undefined
+    if (programme) {
+      const shares = programme.shares ?? programme.sites.map(() => 1 / programme.sites.length)
+      programme.sites.forEach((id, i) => (out[id] = shares[i] ?? 0))
+      return out
     }
-    return refs.refs.sites.filter((s) => (s.default_share ?? 0) > 0).map((s) => s.site_id)
+    for (const s of refs.refs.sites) if ((s.default_share ?? 0) > 0) out[s.site_id] = s.default_share!
+    return out
   }, [refs, state.profile.programme])
+  const buildingText = useMemo(
+    () => ({
+      close: t('poi.close'),
+      share: (n: number) =>
+        t(state.profile.programme ? 'map.building.share' : 'map.building.shareDefault', { n }),
+      shareArea: (n: number) =>
+        t(state.profile.programme ? 'map.building.shareArea' : 'map.building.shareAreaDefault', { n }),
+      teaching: t('map.building.teaching'),
+      institutes: t('map.building.institutes'),
+    }),
+    [t, state.profile.programme],
+  )
 
   // open WG-Gesucht ads in Find (F4.7): one square per listing with a point, all of them (N33);
   // a click opens the WG's detail in the results column, the open one is drawn inverted
@@ -245,7 +265,8 @@ export function MapArea() {
               choose: t('poi.choose'),
               avoid: t('poi.avoid'),
             }}
-            universitySites={universitySites}
+            universityShares={universityShares}
+            buildingText={buildingText}
             focus={selectedListing?.point ?? state.focus}
             label={t('map.label')}
             popup={popup}
