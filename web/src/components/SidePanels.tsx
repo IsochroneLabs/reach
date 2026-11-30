@@ -65,13 +65,18 @@ export function useSidePanels(defaultWidth: number, hasLeft: boolean) {
   }
 }
 
-/** Fold buttons at the inner edges of both columns and the drag handle of the results column. */
+/**
+ * Fold buttons at the inner edges of both columns and the drag handle of the results column.
+ * `left` is the profile: the left column on wide screens, the drawer on medium ones.
+ */
 export function PanelEdges({
   panels,
   hasLeft,
+  left,
 }: {
   panels: ReturnType<typeof useSidePanels>
   hasLeft: boolean
+  left: { open: boolean; toggle: () => void }
 }) {
   const { t } = useI18n()
   const handle = useRef<HTMLDivElement>(null)
@@ -112,18 +117,16 @@ export function PanelEdges({
 
   return (
     <>
-      {hasLeft && (
-        <button
-          type="button"
-          className="panel-fold panel-fold-left"
-          aria-expanded={panels.left}
-          aria-label={t(panels.left ? 'panels.hideProfile' : 'panels.showProfile')}
-          title={t(panels.left ? 'panels.hideProfile' : 'panels.showProfile')}
-          onClick={panels.toggleLeft}
-        >
-          <span aria-hidden="true">{panels.left ? '‹' : '›'}</span>
-        </button>
-      )}
+      <button
+        type="button"
+        className="panel-fold panel-fold-left"
+        aria-expanded={left.open}
+        aria-label={t(left.open ? 'panels.hideProfile' : 'panels.showProfile')}
+        title={t(left.open ? 'panels.hideProfile' : 'panels.showProfile')}
+        onClick={left.toggle}
+      >
+        <span aria-hidden="true">{left.open ? '‹' : '›'}</span>
+      </button>
       <button
         type="button"
         className="panel-fold panel-fold-right"

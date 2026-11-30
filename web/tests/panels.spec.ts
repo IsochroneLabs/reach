@@ -100,3 +100,12 @@ test('the map fills the space of every folded column, each column unfolds on its
   await expect.poll(width).toBe(full - 360)
   expect(Math.round((await map.boundingBox())!.x)).toBe(360)
 })
+
+test('medium screens: the same tab opens the profile as a drawer', async ({ page }) => {
+  await page.setViewportSize({ width: 1000, height: 800 })
+  await expect(page.getByTestId('profile-panel')).toBeHidden()
+  await page.getByRole('button', { name: 'Show profile' }).click()
+  await expect(page.getByTestId('profile-panel')).toBeVisible()
+  await page.getByRole('button', { name: 'Hide profile' }).click()
+  await expect(page.getByTestId('profile-panel')).toBeHidden()
+})
