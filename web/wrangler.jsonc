@@ -10,9 +10,6 @@
     "not_found_handling": "single-page-application"
   },
   "workers_dev": true,
-  "routes": [
-    { "pattern": "reach-tuebingen.de", "custom_domain": true, "previews_enabled": false }
-  ],
   // Previews need this block; empty because a static site needs no preview-only settings.
   "previews": {}
 }

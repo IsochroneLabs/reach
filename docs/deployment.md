@@ -103,7 +103,7 @@ repository or in logs.
 3. Account ID: Workers & Pages overview, right column.
 4. Confirm the zone `reach-tuebingen.de` is active in the Worker account. Check
    that the apex is available for the `reach` Worker's **Custom Domain**.
-   The production workflow applies the route from `web/wrangler.jsonc`.
+   The production workflow attaches the hostname from `WEB_URL` using Wrangler.
 5. In Zero Trust → Networks → Tunnels, create a remotely managed Cloudflared tunnel named
    `reach`. Record its connector token in the ProDesk's `CLOUDFLARE_TUNNEL_TOKEN`.
 6. Under the tunnel's published application routes, add

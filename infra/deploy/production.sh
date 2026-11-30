@@ -111,7 +111,7 @@ EOF
     fi
     ;;
   deploy-frontend)
-    worker deploy --message "deploy-$2"
+    worker deploy --domain "${WEB_URL#https://}" --message "deploy-$2"
     ;;
   deploy-backend)
     backend activate "$2"
@@ -140,7 +140,7 @@ EOF
     ;;
   restore-frontend)
     if [[ $2 != - && $(worker_version) != "$2" ]]; then
-      worker rollback "$2" --yes
+      worker rollback "$2" --message "restore-verified-$2"
       test "$(worker_version)" = "$2"
     fi
     ;;
