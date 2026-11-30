@@ -743,8 +743,14 @@ the generated data committed under `web/public/basemap/illustrated/`, 3D as the 
   being laid out: one quarter of the map had no fills in the flat view, and the terrain smeared
   stripes in 3D. All images are now added on `style.load`. Invalid polygons (self-intersections
   from simplifying and rounding) are repaired in the script as well.
-- **Cost:** 21 MB of static files (largest `buildings.json` 8 MB). 3D loads houses and trees once
+- **Cost:** 28 MB of static files (largest `buildings.json` 8 MB). 3D loads houses and trees once
   (≈ 9 MB, ≈ 0.7 s of map work on a laptop GPU); the flat view never loads them.
+- **Review round (Rico, "10/10, also zoomed out"):** overview layer around the city and DEM to
+  z11 over it (the map was a square in bare relief when zoomed out); two-light hillshade by zoom,
+  elevation tint, contour lines (contourpy, already in the pipeline environment) and hill/river
+  names from OSM; house heights by zoom and ground shadows; pins, POIs, routes and cards in the
+  mockup's style (design.md §6.2). Two bugs found by the tests: a marker CSS `position` broke
+  MapLibre's placement, and the WG hover card opened over the new pin and swallowed the click.
 - **Open:** `architecture.md` §10 (O27) still says "monochrome map ramp" (needs a yes to change);
   whether to delete the earlier `tuebingen.geojson` + `style.json` (4.5 MB, no longer loaded);
   serving the files from the server instead of Cloudflare once S1.5 exists.

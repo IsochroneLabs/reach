@@ -14,8 +14,11 @@ origin**, no tile host at runtime.
 | `base.geojson` | land cover (`kind`: forest, meadow, farmland, orchard, park, residential, water), waterways, roads (`class` major, minor, path), rail; valid polygons on a 1e-5° grid, clipped to the bbox | 4.6 MB |
 | `buildings.json` | per house a wall and two stepped roof slabs, compact (heights in dm, rings as 1e-5° deltas); `src/map/data.ts` expands it | 8.0 MB |
 | `trees.json` | OSM trees and tree rows, trees along forest edges and river banks, as a flat integer list | 0.9 MB |
-| `dem/{z}/{x}/{y}.webp` | Terrarium elevation, 512 px, z8–12 (82 tiles) | 7.1 MB |
-| `meta.json` | bbox of the data, DEM zooms, DEM sources | 1 KB |
+| `overview.geojson` | simplified forest, fields, towns, rivers, main roads and rail around the city (8.70–9.40 E, 48.33–48.70 N, outside the bbox), so the map is complete when zoomed out | 2.2 MB |
+| `contours.geojson` | contour lines every 10 m (`index` = 1 every 50 m), from the z12 tiles, smoothed over ≈ 60 m | 0.5 MB |
+| `labels.json` | named hills (natural=peak/hill) and rivers (one label at the middle of each) | 1 KB |
+| `dem/{z}/{x}/{y}.webp` | Terrarium elevation, 512 px: z8–11 over the overview area, z12 around the city, one tile of margin (135 tiles) | 13 MB |
+| `meta.json` | bbox and overview bbox, DEM zooms, DEM sources | 1 KB |
 
 Bbox 8.93–9.15 E, 48.46–48.58 N (the city with its Teilorte). Sources and licences:
 
@@ -26,7 +29,8 @@ Bbox 8.93–9.15 E, 48.46–48.58 N (the city with its Teilorte). Sources and li
   Datenlizenz Deutschland – Namensnennung 2.0; outside BW *Copernicus GLO-30* (DLR, Airbus;
   EU/ESA). Mapterhorn allows caching; the attribution is on the map.
 
-Regenerate (≈ 20 s, peak ≈ 3.5 GB RAM; downloads only missing DEM tiles):
+28 MB in total, every file below 10 MB. Regenerate (≈ 30 s, peak ≈ 3 GB RAM; downloads only
+missing DEM tiles):
 
 ```sh
 uv run --package reach-pipeline python web/scripts/make-illustrated.py \

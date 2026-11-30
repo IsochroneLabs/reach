@@ -50,8 +50,10 @@ typed API client. Until the API of S1.10 is deployed it runs in **fixture mode**
   served from our origin only; never a tile host or CDN at runtime. Everything in it is generated
   (`scripts/make-illustrated.py`, `scripts/make-basemap.py`), never edited by hand; every file
   stays below 10 MB.
-- **Illustrated map (design.md §6.1):** colours, relief and lit houses are allowed on the map
-  picture only, and live in `src/map/`; markers, popups, legend and toggles stay Atelier. Tests
+- **Illustrated map (design.md §6.1, §6.2):** colours, relief, lit houses and the mockup-style pins,
+  POIs, routes and cards are allowed on the map only (`src/map/`, the "Illustrated map objects"
+  section of `index.css`, scoped to `.map`); legend, toggles and everything around the map stay
+  Atelier. MapLibre positions markers absolutely: never set `position` on a marker element. Tests
   that click fixed map points start the flat view (`tests/open.ts`); `map3d.spec.ts` covers 3D.
 - **Privacy (root rule 9):** the student profile lives in the URL and `localStorage` only; no
   cookies, tracking, analytics or third-party scripts and fonts.
