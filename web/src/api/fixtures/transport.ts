@@ -283,6 +283,14 @@ function cell(id: string, p: FitRequest): CellDetail {
           t.open_in_window = true
           t.wheelchair = 'yes'
         }
+        if (type === 'grocery' && mode === 'bike') {
+          // sample place media (N32): the rating and the photos of the source
+          t.rating = 4.4
+          t.review_count = 128
+          t.photos = [`/photos/${encodeURIComponent(dest.id)}/0`]
+          t.place_url = 'https://www.google.com/maps/search/?api=1&query=Supermarkt'
+          t.place_source = 'google_maps'
+        }
         if (mode === 'transit') {
           const walkOnly = row[9] < 0
           t.legs = {

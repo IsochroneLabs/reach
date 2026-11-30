@@ -473,6 +473,28 @@ listings:
   description_max_chars: 400
   title_max_chars: 120
 
+# Place details (photos, rating, opening hours) of a third-party source for the POI cards
+# (notes N31). Off by default: the crawl is a demo step of its own
+# (`uv run python -m reach_pipeline.places.crawl`), not part of `make refresh`.
+# The Google scraper breaks Google's terms and the photos are not ours (notes N31): the team
+# decides on a licensed source (Places API, needs a key and an account) before production.
+place_media:
+  enabled: false
+  provider: google_maps
+  # Polite crawling: one request at a time, at least request_interval_s apart.
+  request_interval_s: 1.5
+  timeout_s: 30
+  user_agent: "reach-student-project (University of Tuebingen course project)"
+  # A place of the source further away than this from our OSM point is not our place.
+  max_match_distance_m: 250
+  # Photos per place (0 = none); they are downloaded in our own size and stored with the run.
+  photos_per_destination: 2
+  photo_width_px: 640
+  photo_height_px: 360
+  # 0 = every destination and label of the latest run.
+  max_destinations: 0
+  retention_snapshots: 3
+
 # API (arch. §9), read by reach_api.settings; the pipeline ignores this section. DRAFT.
 api:
   # Frontend origins allowed by CORS (D3/D4): production and preview hostnames follow in S0.5/S1.2.

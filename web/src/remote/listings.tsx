@@ -27,6 +27,14 @@ export interface Poi {
   /** more facts for the info card on hover or click (opening hours, access, …), worded */
   lines: string[]
   website?: string
+  /** photos of the place, paths below the API base (N32) */
+  photos?: string[]
+  /** rating of the place, 0–5 (N32) */
+  rating?: number
+  /** number of reviews behind the rating (N32) */
+  reviewCount?: number
+  /** the page of the place at the source (N32) */
+  placeUrl?: string
 }
 
 export interface ListingsState {

@@ -738,35 +738,6 @@ F1.1).
 per site) · **listing** (a room or flat offer from a listing source) · **listing source**
 (WG-Gesucht; variant A server, variant C browser) · **geocode precision** · **application text**.
 
-## Appendix A — Request to WG-Gesucht (send from the team, German)
-
-> Betreff: Anfrage Datennutzung für studentisches Uni-Projekt (Universität Tübingen)
->
-> Sehr geehrte Damen und Herren,
->
-> wir sind drei Studierende der Universität Tübingen und entwickeln im Kurs DS500 eine nicht
-> kommerzielle Web-App, die Studienanfänger:innen zeigt, wie lange ihre Alltagswege (Campus,
-> Supermarkt, Sport) von einer Wohnung aus zu Fuß, mit dem Rad und mit dem Bus dauern. Wir würden
-> gern aktuelle WG- und Wohnungsangebote in Tübingen mit diesen Wegezeiten anzeigen, jeweils mit
-> Link auf die Anzeige bei WG-Gesucht, ohne Kontaktdaten und ohne eigene Kopien der Fotos.
->
-> Dürfen wir dafür einmal täglich die öffentlichen Tübinger Angebote abrufen, oder gibt es eine
-> Schnittstelle bzw. ein Partnerprogramm, das Sie stattdessen empfehlen? Die App läuft bis Ende
-> März 2027 und ist ein Lehrprojekt.
->
-> Mit freundlichen Grüßen
-> <Namen, Kontakt>
-
-## Appendix B — Request to the university (optional, German)
-
-> Betreff: Export des öffentlichen Vorlesungsverzeichnisses (Alma) für ein Lehrprojekt
->
-> … wir möchten für ein Lehrprojekt (DS500) die Pflichtveranstaltungen je Studiengang mit Raum und
-> Gebäude aus dem öffentlichen Vorlesungsverzeichnis nutzen, um Studienanfänger:innen zu zeigen,
-> an welchen Standorten sie Vorlesungen haben. Gibt es dafür einen Export (CSV, iCal, Schnittstelle)
-> oder dürfen wir die öffentlichen Seiten automatisiert und gedrosselt (1 Anfrage/s, einmal pro
-> Semester) abrufen? …
-
 ## Change log
 
 | Version | Date | Change | Why |

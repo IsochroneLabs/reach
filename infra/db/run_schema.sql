@@ -47,6 +47,36 @@ CREATE TABLE destination_details (
     open_in_window boolean  -- open at the time of the type's trip window; NULL = unknown
 );
 
+-- Place details of a third-party source (Google Maps, notes N32): the rating, the opening
+-- hours and the photos of a destination. The data is the source's, not ours (notes N32).
+CREATE TABLE place_media (
+    destination_id   text PRIMARY KEY,
+    provider         text NOT NULL,
+    name             text,
+    address          text,
+    place_id         text,
+    place_url        text,
+    rating           real,
+    review_count     integer,
+    opening_hours    text,    -- in the OSM syntax, from the source
+    website          text,
+    match_distance_m real,    -- how far the place of the source is from our point
+    lon              double precision,
+    lat              double precision,
+    open_in_window   boolean, -- open at the time of the type's trip window; NULL = unknown
+    fetched_at       timestamptz NOT NULL
+);
+
+-- The photos of a place (bytes, our own size); served by the API (notes N32).
+CREATE TABLE place_photos (
+    destination_id text NOT NULL REFERENCES place_media(destination_id) ON DELETE CASCADE,
+    photo_index    smallint NOT NULL,
+    content_type   text NOT NULL,
+    source_url     text NOT NULL,
+    bytes          bytea NOT NULL,
+    PRIMARY KEY (destination_id, photo_index)
+);
+
 CREATE TABLE destination_labels (
     destination_id   text PRIMARY KEY,
     destination_type text NOT NULL REFERENCES destination_types,

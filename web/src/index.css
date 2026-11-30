@@ -447,6 +447,11 @@ dialog.about::backdrop { background: rgb(17 17 17 / 40%); }
 .poi-card p { margin: 0; }
 .poi-card-title { font-weight: 600; }
 .poi-card-detail { font-family: var(--f-mono); color: var(--grey-1); }
+/* photo of the place (N32): our own API, no third-party request */
+.poi-card-photo { display: block; width: 100%; height: auto; margin-top: var(--s-1); border: 1px solid var(--rule); }
+.poi-card-rating { display: flex; align-items: baseline; gap: var(--s-1); margin-top: var(--s-1); font-size: var(--t-small); }
+.poi-stars { color: var(--ink); letter-spacing: 0.05em; }
+.poi-card-credit { font-size: var(--t-micro); color: var(--grey-1); }
 .poi-card ul { list-style: none; margin: var(--s-1) 0 0; padding: 0; }
 .poi-card li { padding: 1px 0; border-top: 1px solid var(--rule); }
 .poi-card a { display: inline-block; margin-top: var(--s-1); color: var(--ink); }

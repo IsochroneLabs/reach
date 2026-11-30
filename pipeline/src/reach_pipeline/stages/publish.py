@@ -42,6 +42,7 @@ from reach_pipeline.manifest import (
     write_manifest,
 )
 from reach_pipeline.metrics import measure
+from reach_pipeline.places import publish as place_media
 from reach_pipeline.stages import acquire, travel_times, validate, validate_results
 
 STAGE = "publish"
@@ -72,6 +73,11 @@ def _paths(ctx: RunContext) -> dict[str, Path]:
         "report_results": ctx.stage_dir(validate_results.STAGE) / validate_results.REPORT_JSON,
         "data_sources": ctx.stage_dir(acquire.STAGE) / DATA_SOURCES,
     }
+
+
+def _place_snapshot(ctx: RunContext) -> Path | None:
+    """The newest snapshot of the place media (notes N32); None if there is none."""
+    return place_media.newest_snapshot(ctx.config.data_dir / "places")
 
 
 def _multi(geoms: gpd.GeoSeries) -> gpd.GeoSeries:
@@ -240,6 +246,15 @@ def tables(ctx: RunContext) -> dict[str, pd.DataFrame]:
     out["destination_details"] = osm_details.for_destinations(
         dest, lab, details, osm_details.window_times(ctx.config)
     )
+    # photos, rating and opening hours of a third-party source (notes N32)
+    snapshot = _place_snapshot(ctx)
+    if snapshot is not None:
+        media, photos = place_media.read(snapshot, ctx.config)
+        out["place_media"] = media
+        out["place_photos"] = photos
+    else:
+        out["place_media"] = pd.DataFrame(columns=place_media.MEDIA_COLUMNS)
+        out["place_photos"] = pd.DataFrame(columns=place_media.PHOTO_COLUMNS)
     return out
 
 

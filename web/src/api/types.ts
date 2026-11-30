@@ -133,6 +133,18 @@ export interface Trip {
   wheelchair?: string
   /** open at the time of the trip window; missing = unknown (N29) */
   open_in_window?: boolean
+  /** rating of the place at the source, 0–5 (N32); missing = unknown */
+  rating?: number
+  /** number of reviews behind the rating (N32) */
+  review_count?: number
+  /** paths of the photos of the place, below the API base (N32) */
+  photos?: string[]
+  /** the page of the place at the source (N32) */
+  place_url?: string
+  /** who says so: "google_maps" (N32) */
+  place_source?: string
+  /** the source of `opening_hours`: "google_maps" or "osm" (N32) */
+  opening_hours_source?: string
 }
 
 /** PROPOSED (N17): per destination type, what it adds to the fit. */

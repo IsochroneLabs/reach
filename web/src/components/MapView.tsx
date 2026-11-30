@@ -6,7 +6,7 @@ import workerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?url'
 
 import type { LonLat } from '../api/types'
 import type { Poi, RouteLine } from '../remote/listings'
-import { BASEMAP_STYLE } from '../config'
+import { API_BASE, BASEMAP_STYLE } from '../config'
 import { cellRing } from '../geo/laea'
 
 /** One cell to draw: fit (null = no data) and whether it is highlighted. */
@@ -96,7 +96,14 @@ export function MapView({
   /** destinations of the selected listing's trips, labelled (N29) */
   pois: Poi[]
   /** words of the POI info card in the current language */
-  poiText: { close: string; website: string; more: string }
+  poiText: {
+    close: string
+    website: string
+    more: string
+    rating: string
+    ratingOnly: string
+    photos: string
+  }
   /** campus sites of the profile's programme; their buildings get the stronger outline */
   universitySites: string[]
   focus: LonLat | null
@@ -347,6 +354,32 @@ export function MapView({
     detail.className = 'poi-card-detail'
     detail.textContent = activePoi.detail
     box.append(title, detail)
+    // photo of the place (N32): from our own API, never from the source
+    if (activePoi.photos?.length) {
+      const img = document.createElement('img')
+      img.className = 'poi-card-photo'
+      img.src = `${API_BASE}${activePoi.photos[0]}`
+      img.alt = ''
+      img.loading = 'lazy'
+      img.referrerPolicy = 'no-referrer'
+      box.append(img)
+    }
+    // rating of the place (N32)
+    if (activePoi.rating != null) {
+      const rating = document.createElement('p')
+      rating.className = 'poi-card-rating'
+      const stars = document.createElement('span')
+      stars.className = 'poi-stars'
+      stars.setAttribute('aria-hidden', 'true')
+      stars.textContent = '★'.repeat(Math.round(activePoi.rating))
+      const text = document.createElement('span')
+      text.textContent =
+        activePoi.reviewCount != null
+          ? poiText.rating.replace('{rating}', String(activePoi.rating)).replace('{count}', String(activePoi.reviewCount))
+          : poiText.ratingOnly.replace('{rating}', String(activePoi.rating))
+      rating.append(stars, text)
+      box.append(rating)
+    }
     if (activePoi.lines.length) {
       const ul = document.createElement('ul')
       for (const line of activePoi.lines) {
@@ -363,6 +396,16 @@ export function MapView({
       a.rel = 'noopener noreferrer'
       a.textContent = `${poiText.website} ↗`
       box.append(a)
+    }
+    // the photos and the rating are the source's (N32): say so and link to the place
+    if (activePoi.placeUrl && /^https?:\/\//.test(activePoi.placeUrl)) {
+      const credit = document.createElement('a')
+      credit.className = 'poi-card-credit'
+      credit.href = activePoi.placeUrl
+      credit.target = '_blank'
+      credit.rel = 'noopener noreferrer'
+      credit.textContent = poiText.photos
+      box.append(credit)
     }
     const popup = new lib.Popup({
       closeButton: pinned,

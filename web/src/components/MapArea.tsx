@@ -208,7 +208,14 @@ export function MapArea() {
             markers={markers}
             routes={routes}
             pois={listings.pois}
-            poiText={{ close: t('poi.close'), website: t('poi.website'), more: t('poi.more') }}
+            poiText={{
+              close: t('poi.close'),
+              website: t('poi.website'),
+              more: t('poi.more'),
+              rating: t('poi.rating'),
+              ratingOnly: t('poi.ratingOnly'),
+              photos: t('poi.photos'),
+            }}
             universitySites={universitySites}
             focus={selectedListing?.point ?? state.focus}
             label={t('map.label')}

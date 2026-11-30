@@ -114,6 +114,21 @@ FROM current.cells
 WHERE ST_Contains(geom, ST_Transform(ST_SetSRID(ST_MakePoint(%s, %s), 4326), 25832))
 LIMIT 1
 """
+# Place media of a third-party source (notes N32): the rating, the opening hours and the
+# photos of a destination. Runs without the tables give points only.
+Q_MEDIA_EXIST = "SELECT to_regclass('current.place_media') IS NOT NULL AS ok"
+Q_PLACE_MEDIA = """
+SELECT pm.destination_id, pm.rating, pm.review_count, pm.opening_hours, pm.website,
+       pm.place_url, pm.name AS place_name, pm.provider, pm.open_in_window AS media_open,
+       (SELECT count(*)::int FROM current.place_photos pp
+        WHERE pp.destination_id = pm.destination_id) AS photos
+FROM current.place_media pm
+WHERE pm.destination_id = ANY(%(ids)s)
+"""
+Q_PLACE_PHOTO = """
+SELECT content_type, bytes FROM current.place_photos
+WHERE destination_id = %(id)s AND photo_index = %(index)s
+"""
 # Words of the query must all occur in the label; `straße`, `strasse`, `str.` count as `str`.
 _NORM = (
     "regexp_replace(replace(replace(replace(lower(label), 'straße', 'str'), 'strasse', 'str'),"

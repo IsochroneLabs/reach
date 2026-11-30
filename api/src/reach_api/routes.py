@@ -11,6 +11,7 @@ import re
 from typing import Annotated, Any, Literal
 
 from fastapi import APIRouter, Depends, HTTPException
+from fastapi.responses import Response
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 from reach_api import db as q
@@ -347,6 +348,27 @@ async def place(body: PlaceRequest, d: D) -> dict[str, Any]:
         raise HTTPException(422, str(exc)) from exc
     except (ValhallaError, OtpError) as exc:
         raise HTTPException(503, str(exc)) from exc
+
+
+@router.get("/photos/{destination_id}/{photo_index}")
+async def photo(destination_id: str, photo_index: int, d: D) -> Response:
+    """One photo of a place (notes N32).
+
+    The bytes come from the run (`current.place_photos`), so the browser never talks to the
+    source of the photos. The answers are cached by the browser and by the CDN in front.
+    """
+    exists = await d.db.fetch(q.Q_MEDIA_EXIST)
+    if not (exists and exists[0]["ok"]):
+        raise HTTPException(404, "this run has no place photos")
+    rows = await d.db.fetch(q.Q_PLACE_PHOTO, {"id": destination_id, "index": photo_index})
+    if not rows:
+        raise HTTPException(404, "photo not found")
+    row = rows[0]
+    return Response(
+        content=bytes(row["bytes"]),
+        media_type=row["content_type"] or "image/jpeg",
+        headers={"Cache-Control": "public, max-age=86400"},
+    )
 
 
 @router.post("/route", dependencies=[Depends(rate_limited)])

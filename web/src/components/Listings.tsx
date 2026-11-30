@@ -199,7 +199,13 @@ function Detail({ listing }: { listing: Listing }) {
     const out = [windowText(tr.trip_window)]
     if (tr.share != null) out.push(t('poi.share', { pct: Math.round(tr.share * 100) }))
     if (tr.open_in_window != null) out.push(t(tr.open_in_window ? 'poi.openThen' : 'poi.closedThen'))
-    if (tr.opening_hours) out.push(t('poi.hours', { hours: tr.opening_hours }))
+    if (tr.opening_hours) {
+      out.push(
+        t(tr.opening_hours_source === 'google_maps' ? 'poi.hoursGoogle' : 'poi.hours', {
+          hours: tr.opening_hours,
+        }),
+      )
+    }
     if (tr.wheelchair && ['yes', 'limited', 'no'].includes(tr.wheelchair)) {
       out.push(t(`poi.wheelchair.${tr.wheelchair}` as 'poi.wheelchair.yes'))
     }
@@ -226,6 +232,10 @@ function Detail({ listing }: { listing: Listing }) {
           open: tr.open_in_window,
           lines: poiLines(tr),
           website: tr.website,
+          photos: tr.photos,
+          rating: tr.rating,
+          reviewCount: tr.review_count,
+          placeUrl: tr.place_url,
         })),
     )
     const wanted = rows.map(([, tr]) => tr).filter((tr) => tr.mode === 'walk' || tr.mode === 'bike')
