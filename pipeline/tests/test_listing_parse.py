@@ -164,3 +164,15 @@ def test_search_page_hits_in_order_without_duplicates():
     assert (
         hits[0].url == "https://www.wg-gesucht.de/wg-zimmer-in-Tuebingen-Innenstadt.90000001.html"
     )
+
+
+def test_search_card_without_its_own_ad_is_skipped():
+    # the flat search has a card with data-id="0" that links back to the search page
+    raw = (
+        '<a class="wgg-list-card offer_list_item " data-id="0" '
+        'href="/wohnungen-in-Tuebingen.127.2.1.0.html">'
+        '<a class="wgg-list-card offer_list_item " data-id="90000007" '
+        'href="/wohnungen-in-Tuebingen-Lustnau.90000007.html">'
+    )
+    hits = parse_search(raw, "https://www.wg-gesucht.de")
+    assert [h.listing_id for h in hits] == ["wg_gesucht:90000007"]
