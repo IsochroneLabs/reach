@@ -727,3 +727,27 @@ Gebäude klicken und sehen, welches Gebäude das ist"). Web and the outline scri
   click does not open the cell under it.
 - After the full Alma crawl and `programmes build`, rerun the script (command in its docstring)
   and the fixtures (`make-fixtures.ts`) so they carry building ids.
+
+## N38. POI cards with the crawled Google Maps details
+
+*30 Nov 2026, Juju.* Every POI the app routes to shows its photo, the Google rating with the number
+of reviews, the address, the opening hours and a link to the place on Google Maps, as soon as the
+computer that publishes has a crawl snapshot (`data/places/`, notes N36).
+
+- `publish` reads all snapshots (newest answer per destination wins), keeps the matched places of
+  the run's destinations and labels and loads `place_media` and `place_photos` with the run
+  (`reach_pipeline.places.publish`). Without a snapshot both tables stay empty: the server, which
+  never crawls, has no Google data and the cards show the OSM details only.
+- The API adds the fields to each trip (`pois.add_media`) and serves the photos itself
+  (`GET /api/photos/{id}/{index}`), so the browser never asks Google. OSM opening hours and website
+  win where OSM has them; Google's fill the gaps and the card says "Opening hours (Google Maps)".
+- Review texts are not crawled or shown: they carry names and opinions of third persons. The card
+  shows the star value and the number of reviews.
+- The WG detail showed only campus rows since the campus became a mix of single buildings (N31):
+  the six trip rows were all buildings. Now at most three campus buildings (largest shares) and the
+  other destinations keep their rows.
+- Check shows the rating next to each destination in the trips table.
+- **Open:** Google's terms do not allow storing and showing their data in a public app; before the
+  hosted app shows any of it the team needs the official Places API (with its attribution rules) or
+  another source. Until then this stays a local preview.
+

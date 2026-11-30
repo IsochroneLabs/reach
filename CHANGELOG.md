@@ -4,6 +4,7 @@ All notable changes to this project are documented in this file.
 
 ## [Unreleased]
 
+- POI cards (N38): photo, Google rating with the number of reviews, address, opening hours and a link to the place on Google Maps from the local crawl snapshot; Check shows the rating per destination; the WG detail lists the other destinations again next to at most three campus buildings (data contract v1.6.0)
 - University buildings (N35): the programme's teaching buildings are outlined building by building, and a click on any university building shows its name, address, institutes and the student's share of campus time there
 - WG search (N34): an opened WG shows all facts of the ad on top with the other ads below, filters and sort like WG-Gesucht for list and map, hover cards on the WG squares, and POIs can be swapped for another nearby place or avoided (kept in the browser, listed in the profile)
 - *Find* opens on the map alone (both columns folded), shows every WG as a clickable square that opens its detail, and the POI card shows photo, rating and opening hours instead of the trip time (N33; photo and rating source still open)
