@@ -4,6 +4,7 @@ All notable changes to this project are documented in this file.
 
 ## [Unreleased]
 
+- Design *Atelier* in the web app (F1.2): tokens of `docs/design.md` (one ink, greys, hairlines, radius 0, no shadows), self-hosted Host Grotesk and IBM Plex Mono (SIL OFL 1.1, 112 KB), restyled header, profile panel, bottom sheet, toast and notices; text instead of icons in the header and mode toggles
 - Profile panel (F2.5): favourite supermarkets (brands and kinds of shop, nearest of them counts) and sport/hobby categories as destinations of their own (importance and fine time, no trips per week); choice in the link (`g:` part, `sport:tennis` keys), chosen places on the map; sample data with labels
 - Routing targets per cell (F2.3 building block): nearest k per destination type and per offered label, deduplicated, wider candidate set for transit; config `nearest_k_label` and `transit_candidate_factor`
 - Destination labels in `validate` (F2.2): supermarket brands and groups, 25 sport and 4 hobby categories and religions from OSM, same-label features within 75 m or one sports centre merged; `validate/destination_labels.parquet` and label counts with check V10 in report part 1
