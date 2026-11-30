@@ -8,7 +8,7 @@ import type { GeoJSONSource, Map as MlMap, RasterTileSource } from 'maplibre-gl'
 import { MAP_3D_BEARING, MAP_3D_PITCH, MAP_3D_ZOOM_IN } from '../settings'
 import { fitWash, tree, wash, washTile, type WashCell, type WashField } from './art'
 import type { FC } from './data'
-import { BUILDING_SCALE, TERRAIN_EXAGGERATION } from './style'
+import { houseHeight, TERRAIN_EXAGGERATION } from './style'
 
 type Lib = typeof import('maplibre-gl')
 export type MapViewMode = '3d' | 'flat'
@@ -100,6 +100,26 @@ export function addHousesAndTrees(m: MlMap, buildings: FC, trees: FC) {
     return
   }
   m.addSource('buildings', { type: 'geojson', data: buildings as never })
+  // soft ground shadow of every house, away from the light (south-west → north-east); draped, so
+  // it sits below the routes and outlines that MapView adds before it
+  const below = m.getLayer('university-fill') ? 'university-fill' : undefined
+  m.addLayer(
+    {
+      id: 'house-shadow',
+      type: 'fill',
+      source: 'buildings',
+      minzoom: 13,
+      filter: ['==', ['get', 'part'], 'wall'],
+      paint: {
+        'fill-color': '#5A4632',
+        'fill-opacity': ['interpolate', ['linear'], ['zoom'], 13, 0, 14, 0.14, 16, 0.2],
+        'fill-translate': ['interpolate', ['linear'], ['zoom'], 13, ['literal', [1, -1.4]], 17, ['literal', [9, -13]]],
+        'fill-translate-anchor': 'map',
+        'fill-antialias': false,
+      },
+    },
+    below,
+  )
   m.addLayer({
     id: 'walls',
     type: 'fill-extrusion',
@@ -107,8 +127,8 @@ export function addHousesAndTrees(m: MlMap, buildings: FC, trees: FC) {
     minzoom: 12.5,
     filter: ['==', ['get', 'part'], 'wall'],
     paint: {
-      'fill-extrusion-color': ['case', ['==', ['get', 'landmark'], 1], '#F4E6CC', '#FBF7EE'],
-      'fill-extrusion-height': ['*', ['get', 'top'], BUILDING_SCALE],
+      'fill-extrusion-color': ['case', ['==', ['get', 'landmark'], 1], '#F6EAD3', '#FDFAF3'],
+      'fill-extrusion-height': houseHeight('top') as never,
       'fill-extrusion-base': 0,
       'fill-extrusion-vertical-gradient': true,
     },
@@ -121,8 +141,8 @@ export function addHousesAndTrees(m: MlMap, buildings: FC, trees: FC) {
     filter: ['==', ['get', 'part'], 'roof'],
     paint: {
       'fill-extrusion-color': ['coalesce', ['get', 'roof'], '#A95A44'],
-      'fill-extrusion-height': ['*', ['get', 'top'], BUILDING_SCALE],
-      'fill-extrusion-base': ['*', ['get', 'base'], BUILDING_SCALE],
+      'fill-extrusion-height': houseHeight('top') as never,
+      'fill-extrusion-base': houseHeight('base') as never,
     },
   })
   m.addSource('trees', { type: 'geojson', data: trees as never })
@@ -145,6 +165,40 @@ export function addHousesAndTrees(m: MlMap, buildings: FC, trees: FC) {
   // a quarter of the trees while zoomed out (the forest fill carries the rest), all when close
   m.addLayer({ id: 'trees-sparse', type: 'symbol', source: 'trees', minzoom: 12.5, maxzoom: 14.8, filter: ['==', ['get', 'd'], 0], layout: layout(1.15) })
   m.addLayer({ id: 'trees', type: 'symbol', source: 'trees', minzoom: 14.8, layout: layout(1) })
+}
+
+// ---- names of hills and rivers ------------------------------------------------------------------
+
+export interface LandLabel {
+  name: string
+  kind: 'hill' | 'river'
+  point: [number, number]
+}
+
+/** Hills and rivers as quiet italic names (DOM markers: the basemap has no glyphs). */
+export function addLandLabels(lib: Lib, m: MlMap, labels: LandLabel[]) {
+  for (const l of labels) {
+    const el = document.createElement('span')
+    el.className = `land-label is-${l.kind}`
+    el.setAttribute('aria-hidden', 'true')
+    el.textContent = l.kind === 'river' ? l.name.split('').join('\u2009') : l.name
+    new lib.Marker({ element: el, anchor: 'center' }).setLngLat(l.point).addTo(m)
+  }
+}
+
+/**
+ * Zoom classes on the map box: names and markers that would crowd each other when zoomed out
+ * are hidden or shrunk by CSS (`.map.is-far`, `.map.is-mid`).
+ */
+export function trackZoomClasses(m: MlMap) {
+  const box = m.getContainer()
+  const set = () => {
+    const z = m.getZoom()
+    box.classList.toggle('is-far', z < 12.2)
+    box.classList.toggle('is-mid', z >= 12.2 && z < 13.4)
+  }
+  m.on('zoom', set)
+  set()
 }
 
 // ---- view ---------------------------------------------------------------------------------------

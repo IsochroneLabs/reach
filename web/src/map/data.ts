@@ -23,6 +23,11 @@ export function loadMeta(signal?: AbortSignal): Promise<IllustratedMeta> {
   return get<IllustratedMeta>('meta.json', signal)
 }
 
+/** Names of hills and rivers (labels.json). */
+export function loadLabels(signal?: AbortSignal): Promise<{ name: string; kind: 'hill' | 'river'; point: [number, number] }[]> {
+  return get('labels.json', signal)
+}
+
 /** Walls and roof slabs; rings are 1e-5° integers, first point absolute, then deltas. */
 export async function loadBuildings(signal?: AbortSignal): Promise<FC> {
   const raw = await get<{ roofs: string[]; records: BuildingRecord[] }>('buildings.json', signal)

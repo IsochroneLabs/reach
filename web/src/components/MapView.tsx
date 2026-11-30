@@ -8,8 +8,17 @@ import type { LonLat } from '../api/types'
 import type { Poi, RouteLine } from '../remote/listings'
 import { API_BASE, BASEMAP_STYLE } from '../config'
 import { cellCentre, cellRing } from '../geo/laea'
-import { loadBuildings, loadMeta, loadTrees } from '../map/data'
-import { addHousesAndTrees, addWashLayer, applyView, provideImages, updateWash, type MapViewMode } from '../map/illustrated'
+import { loadBuildings, loadLabels, loadMeta, loadTrees } from '../map/data'
+import {
+  addHousesAndTrees,
+  addLandLabels,
+  addWashLayer,
+  applyView,
+  provideImages,
+  trackZoomClasses,
+  updateWash,
+  type MapViewMode,
+} from '../map/illustrated'
 import { illustratedStyle, type IllustratedMeta } from '../map/style'
 
 /** One cell to draw: fit (null = no data) and whether it is highlighted. */
@@ -179,11 +188,14 @@ export function MapView({
           },
           attributionControl: false,
           maxPitch: 72,
+          // the overview layer covers this much; beyond it the map would be bare
+          maxBounds: illustrated?.overview_bbox,
           maxZoom: 17,
           minZoom: 11,
           canvasContextAttributes: { antialias: true },
         })
         provideImages(m)
+        trackZoomClasses(m)
         // the compass turns the 3D view back to its bearing
         m.addControl(new lib.NavigationControl({ visualizePitch: true }), 'top-right')
         m.getCanvas().setAttribute('aria-label', label)
@@ -194,14 +206,14 @@ export function MapView({
             id: 'university-fill',
             type: 'fill',
             source: 'university',
-            paint: { 'fill-color': '#111111', 'fill-opacity': 0.05 },
+            paint: { 'fill-color': '#B4523A', 'fill-opacity': ['interpolate', ['linear'], ['zoom'], 11, 0.02, 13.5, 0.07] },
           })
           m.addLayer({
             id: 'university-fill-active',
             type: 'fill',
             source: 'university',
             filter: ['in', ['get', 'site'], ['literal', []]],
-            paint: { 'fill-color': '#111111', 'fill-opacity': 0.12 },
+            paint: { 'fill-color': '#B4523A', 'fill-opacity': ['interpolate', ['linear'], ['zoom'], 11, 0.06, 13.5, 0.2] },
           })
           // the fit as a watercolour wash below the relief shading (design.md §6.1)
           if (illustrated) addWashLayer(lib, m, illustrated.bbox, m.getLayer('hillshade') ? 'hillshade' : undefined)
@@ -226,21 +238,23 @@ export function MapView({
             type: 'line',
             source: 'cells',
             filter: ['==', ['get', 'outline'], 1],
-            paint: { 'line-color': '#111111', 'line-width': 2.4 },
+            // better places nearby: a dashed petrol outline like the top areas of the mockup
+            layout: { 'line-join': 'round', 'line-cap': 'round' },
+            paint: { 'line-color': '#26476B', 'line-width': 2, 'line-dasharray': [2, 1.6] },
           })
           // university outlines above the cells: grey for all, ink for the programme's sites
           m.addLayer({
             id: 'university-line',
             type: 'line',
             source: 'university',
-            paint: { 'line-color': '#8f8f8b', 'line-width': 1 },
+            paint: { 'line-color': '#B4523A', 'line-width': 0.8, 'line-opacity': ['interpolate', ['linear'], ['zoom'], 11, 0, 13, 0.45] },
           })
           m.addLayer({
             id: 'university-line-active',
             type: 'line',
             source: 'university',
             filter: ['in', ['get', 'site'], ['literal', []]],
-            paint: { 'line-color': '#111111', 'line-width': 2.4 },
+            paint: { 'line-color': '#9A4430', 'line-width': ['interpolate', ['linear'], ['zoom'], 11, 0.6, 14, 2.2] },
           })
           // live routes of the selected listing (F4.5), above the cells and outlines
           m.addSource('routes', {
@@ -252,15 +266,27 @@ export function MapView({
             type: 'line',
             source: 'routes',
             layout: { 'line-cap': 'round', 'line-join': 'round' },
-            paint: { 'line-color': '#ffffff', 'line-width': 5, 'line-opacity': 0.9 },
+            paint: { 'line-color': '#FBF8F1', 'line-width': 8, 'line-opacity': 0.92 },
           })
           m.addLayer({
             id: 'routes-line',
             type: 'line',
             source: 'routes',
             layout: { 'line-cap': 'round', 'line-join': 'round' },
-            paint: { 'line-color': '#111111', 'line-width': 2.4 },
+            // walk dotted in petrol, bike dashed in terracotta (design.md §6.2)
+            paint: {
+              'line-color': ['match', ['get', 'mode'], 'bike', '#B4523A', '#26476B'],
+              'line-width': 3.6,
+              'line-dasharray': ['match', ['get', 'mode'], 'bike', ['literal', [2.2, 1.4]], ['literal', [0.1, 1.9]]],
+            },
           })
+          if (illustrated) {
+            loadLabels()
+              .then((labels) => {
+                if (!cancelled) addLandLabels(lib, m, labels)
+              })
+              .catch((e) => console.warn('names of hills and rivers not loaded', e))
+          }
           applyView(m, viewRef.current, false)
           setReady(true)
           onReady?.()
@@ -676,7 +702,9 @@ export function MapView({
       closeButton: false,
       closeOnClick: false,
       closeOnMove: false,
-      offset: 16,
+      // the WG marker is a pin standing on its point (38 px): open the card clear of it, never
+      // over it (a card over the pin swallowed the click)
+      offset: { top: [0, 8], bottom: [0, -44], left: [18, -19], right: [-18, -19], center: [0, -44], 'top-left': [10, 6], 'top-right': [-10, 6], 'bottom-left': [10, -44], 'bottom-right': [-10, -44] },
       maxWidth: '260px',
       className: 'poi-popup listing-popup',
     })
@@ -701,7 +729,15 @@ export function MapView({
         el.title = mk.title
         if (mk.selected) el.setAttribute('aria-pressed', 'true')
         el.setAttribute('aria-label', mk.title)
-        el.textContent = mk.text
+        // a pin like the mockup's (design.md §6.2); the shape is an inner element because
+        // MapLibre moves the button with its own transform
+        const shape = document.createElement('span')
+        shape.className = 'pin-shape'
+        shape.setAttribute('aria-hidden', 'true')
+        const label = document.createElement('span')
+        label.className = 'pin-text'
+        label.textContent = mk.text
+        el.append(shape, label)
         el.addEventListener('click', (ev) => {
           ev.stopPropagation()
           hideListingCard()
@@ -715,7 +751,7 @@ export function MapView({
           el.addEventListener('mouseleave', hideListingCard)
           el.addEventListener('blur', hideListingCard)
         }
-        return new lib.Marker({ element: el, anchor: 'center' }).setLngLat(mk.point).addTo(map.current!)
+        return new lib.Marker({ element: el, anchor: 'bottom' }).setLngLat(mk.point).addTo(map.current!)
       }
       if (mk.kind === 'poi') {
         const el = document.createElement('span')

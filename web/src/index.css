@@ -620,3 +620,84 @@ dialog.about::backdrop { background: rgb(17 17 17 / 40%); }
 .bp-S .map-hint { top: auto; right: auto; left: 50%; transform: translateX(-50%); bottom: calc(32vh + 0.6rem); white-space: nowrap; }
 /* the WG hover card has nothing to click: let the pointer through, so it never covers its square */
 .listing-popup { pointer-events: none; }
+
+/* ------------------------------------------------------------------------------------------------
+   Illustrated map objects (design.md §6.2): pins, POIs, names and cards on the map follow the
+   mockup — round shapes, a paper halo instead of boxes, soft shadows. Only inside `.map`; every
+   control and panel around the map stays Atelier.
+   ------------------------------------------------------------------------------------------------ */
+.map {
+  --m-paper: #fbf8f1;
+  --m-petrol: #26476b;
+  --m-petrol-2: #2f7f8a;
+  --m-terra: #b4523a;
+  --m-ink: #2f2a24;
+  --m-ink-2: #6d6458;
+  --m-halo: 0 0 2px #f3f0e8, 0 0 4px #f3f0e8, 0 0 6px #f3f0e8;
+  --m-shadow: 0 6px 18px rgb(70 55 35 / 0.16), 0 1px 3px rgb(70 55 35 / 0.14);
+}
+
+/* WG: a petrol pin with "WG"; the open one larger and darker, above the others */
+.map .listing-marker {
+  /* no `position` here: MapLibre's absolute position must stay (it also anchors the inner shape) */
+  width: 30px; height: 38px; padding: 0; border: 0; outline: 0; background: none;
+  color: #fff; font-family: var(--f-mono); font-weight: 600; font-size: 9px; letter-spacing: 0.02em; cursor: pointer;
+}
+.map .listing-marker .pin-shape {
+  position: absolute; left: 4px; top: 2px; width: 22px; height: 22px; background: var(--m-petrol-2);
+  border: 2px solid var(--m-paper); border-radius: 50% 50% 50% 0; transform: rotate(-45deg); box-shadow: var(--m-shadow);
+  transition: transform 120ms ease-out, background 120ms ease-out;
+}
+.map .listing-marker .pin-text { position: absolute; left: 0; right: 0; top: 9px; text-align: center; line-height: 10px; }
+.map .listing-marker:hover { background: none; }
+.map .listing-marker:hover .pin-shape { transform: rotate(-45deg) scale(1.12); }
+.map .listing-marker:focus-visible { outline: 2px solid var(--m-petrol); outline-offset: 2px; border-radius: 8px; }
+.map .listing-marker.is-selected { background: none; color: #fff; z-index: 3; }
+.map .listing-marker.is-selected .pin-shape { background: var(--m-petrol); transform: rotate(-45deg) scale(1.3); }
+.map.is-far .listing-marker { transform-origin: bottom center; }
+.map.is-far .listing-marker .pin-shape { transform: rotate(-45deg) scale(0.72); }
+.map.is-far .listing-marker .pin-text { opacity: 0; }
+
+/* Check: places A, B, C as dark petrol pins with the letter */
+.map .pin-wrap { width: 34px; height: 40px; }
+.map .pin {
+  width: 26px; height: 26px; margin: 2px auto 0; background: var(--m-petrol); border: 2px solid var(--m-paper); outline: 0;
+  border-radius: 50% 50% 50% 0; transform: rotate(-45deg); box-shadow: var(--m-shadow);
+}
+.map .pin span { display: block; transform: rotate(45deg); color: #fff; font-size: 11px; }
+.map .rank-marker { border-radius: 50%; background: var(--m-petrol); border: 2px solid var(--m-paper); outline: 0; box-shadow: var(--m-shadow); }
+
+/* names: areas petrol with a halo, hills and rivers quiet and italic; hidden when far out */
+.map .area-label { color: var(--m-petrol); font-family: var(--f-text); font-size: 12px; font-weight: 600; letter-spacing: 0.01em; text-shadow: var(--m-halo); }
+.map .land-label { pointer-events: none; white-space: nowrap; font-family: var(--f-text); font-style: italic; text-shadow: var(--m-halo); }
+.map .land-label.is-hill { font-size: 11px; letter-spacing: 0.04em; color: #6b5a45; }
+.map .land-label.is-river { font-size: 12px; letter-spacing: 0.18em; color: #5f7c88; }
+.map.is-far .area-label, .map.is-far .land-label.is-hill { display: none; }
+.map.is-mid .land-label.is-hill { font-size: 10px; opacity: 0.8; }
+
+/* chosen places (favourite shops, sport): a small petrol dot with its name */
+.map .poi-dot { width: 10px; height: 10px; border-radius: 50%; background: var(--m-petrol-2); border: 2px solid var(--m-paper); box-shadow: 0 1px 3px rgb(70 55 35 / 0.3); }
+.map .poi-text { color: var(--m-ink); font-family: var(--f-text); font-size: 11px; text-shadow: var(--m-halo); }
+
+/* destinations of the open WG: dot + name and minutes on a halo, no box; campus terracotta */
+.map .poi-marker .poi-dot { width: 12px; height: 12px; background: var(--m-paper); border: 3px solid var(--m-petrol); }
+.map .poi-marker.is-campus .poi-dot { width: 14px; height: 14px; border-radius: 50%; background: var(--m-terra); border: 2px solid var(--m-paper); }
+.map .poi-marker.is-closed .poi-dot { border-style: dashed; }
+.map .poi-label {
+  background: none; border: 0; padding: 0 2px; color: var(--m-ink); text-shadow: var(--m-halo);
+  display: flex; flex-direction: column; line-height: 1.2;
+}
+.map .poi-label strong { font-size: 12px; }
+.map .poi-label span { font-size: 10.5px; color: var(--m-ink-2); }
+.map .poi-marker:hover .poi-label { background: none; text-decoration: underline; text-underline-offset: 2px; }
+.map.is-far .poi-label { display: none; }
+
+/* cards on the map: paper, rounded, soft shadow (the content stays Atelier type) */
+.map .maplibregl-popup-content,
+.map .poi-popup .maplibregl-popup-content,
+.map .poi-popup.is-pinned .maplibregl-popup-content {
+  background: var(--m-paper); border: 0; border-radius: 12px; box-shadow: var(--m-shadow);
+}
+.map .maplibregl-popup-tip { display: none; }
+.map .poi-card-photo { border-radius: 12px 12px 0 0; }
+.map .poi-card li { border-top-color: rgb(47 42 36 / 0.1); }
