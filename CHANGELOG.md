@@ -4,6 +4,7 @@ All notable changes to this project are documented in this file.
 
 ## [Unreleased]
 
+- University buildings (N39): every building of a programme is outlined, also those merged into one destination; buildings mapped as OSM relations (Hörsaalzentrum Morgenstelle, university library, clinics) are on the map; neighbour houses in the old town no longer count as university buildings
 - Interim deck of 25 Nov 2026 (`slides/2026-11-25-interim/`): user, use and build of the two modes *Find* and *Check*, with team feedback, Mentimeter QR code and the rendered PDF
 - University buildings (N35): the programme's teaching buildings are outlined building by building, and a click on any university building shows its name, address, institutes and the student's share of campus time there
 - WG search (N34): an opened WG shows all facts of the ad on top with the other ads below, filters and sort like WG-Gesucht for list and map, hover cards on the WG squares, and POIs can be swapped for another nearby place or avoided (kept in the browser, listed in the profile)
