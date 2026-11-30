@@ -740,7 +740,7 @@ anonymised or synthetic.
 |---|---|---|---|---|---|
 | WG-Gesucht ads | `reach_pipeline.listings` on `dev` | `make listings` (= `… listings.crawl`, then `… listings.publish`); a shared snapshot: `make listings-publish` | `data/listings/<snapshot>/`, schema `lst_<snapshot>` | 20 s between requests; stops on a captcha page | SMP request not sent (N20, N26); demo only |
 | Alma course pages | `reach_pipeline.alma_courses`, `reach_pipeline.programmes` on `dev` | `uv run python -m reach_pipeline.alma_courses crawl` (cached pages are skipped, so it resumes), then `… programmes build` | cache `data/raw/alma/<semester>/courses/`; `config/programmes.csv`, `config/campus_buildings.csv` | one page at a time, 3 s apart, needs the university VPN | `robots.txt` disallows crawlers; team decision 27 Nov (N23a, N24) |
-| Google Maps place details | `reach_pipeline.places` on `exp/juju-place-media` only (not merged) | a local copy of the config with `place_media.enabled: true`, then `uv run python -m reach_pipeline.places.crawl --config <copy>` and `… places.preview --config <copy>` | `data/places/<snapshot>/places.parquet`, `photos.parquet`; preview `data/places/preview/index.html` | one request at a time, 2 s apart; stops on HTTP 403/429 or a captcha; writes every 25 places and resumes | none: Google's terms forbid it, the data and photos are Google's (N33) |
+| Google Maps place details | `reach_pipeline.places` (pipeline only) in the draft PR of `feature/juju-place-crawl`; history on `exp/juju-place-media` | a local copy of the config with `place_media.enabled: true`, then `uv run python -m reach_pipeline.places.crawl --config <copy>` and `… places.preview --config <copy>` | `data/places/<snapshot>/places.parquet`, `photos.parquet`; preview `data/places/preview/index.html` | one request at a time, 2 s apart; stops on HTTP 403/429 or a captcha; writes every 25 places and resumes | none: Google's terms forbid it, the data and photos are Google's (N33) |
 
 **State on 30 Nov 2026, 16:15 CET:**
 
@@ -759,7 +759,9 @@ anonymised or synthetic.
   before deciding on the official Places API. The session of 27 Nov left the crawler
   uncommitted; it is now on `exp/juju-place-media` (snapshot commit plus fixes: one request per
   destination id, no unnamed places, progressive writes, a local preview page, tests on a
-  synthetic answer). A trial matched 3 of 5 university buildings (rating, reviews, photos); the
+  synthetic answer), and its pipeline part is proposed for `dev` on `feature/juju-place-crawl`
+  (switched off in `config/config.yaml`, no DB, API or contract change) so everyone has the
+  same version. A trial matched 3 of 5 university buildings (rating, reviews, photos); the
   crawl of the 882 named places of the 30 Nov run is running. The results and the preview stay
   on Juju's computer and are not published. The branch also holds the 27 Nov drafts of the run
   schema, API and POI card fields for the place details; they are not part of the data contract
