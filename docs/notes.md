@@ -751,5 +751,9 @@ the result with the site's own count, and a block lost the whole crawl.
   (900 s) and tries again, `block_retries` (3) times; it never tries to get around the block. Then
   it writes a partial snapshot (known ads kept as before, the new ones fetched so far) and exits
   with code 3; `make listings` still publishes it, and the next run continues.
-- **Time.** A first full crawl is about 370 ads + 18 search pages at 20 s ≈ 2 h 10 min. Daily runs
-  fetch the search pages and only the new ads (known ones are carried over, N26).
+- **Slower, not hidden** (Juju 30 Nov 2026): `request_interval_s` 20 → 30 s. A first full crawl is
+  about 370 ads + 18 search pages ≈ 3 h 15 min; daily runs fetch the search pages and only the new
+  ads (a few dozen requests; known ones are carried over, N26). On the server it runs at night
+  (deployment runbook step 8). Changing the user agent, proxies or captcha solvers to get past a
+  block were asked about and are ruled out (architecture §7). The permission mail to SMP
+  (extension plan appendix A) is the way to a crawl without that risk; Juju sends it.

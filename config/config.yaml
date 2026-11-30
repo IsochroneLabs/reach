@@ -464,7 +464,8 @@ listings:
     flat: /wohnungen-in-Tuebingen.127.2.1.{page}.html
   # Polite crawling: one request at a time, at least request_interval_s apart; generic client name,
   # no personal contact data (AGENTS.md).
-  request_interval_s: 20
+  # 30 s (was 20; Juju 30 Nov 2026, N37): slower instead of hidden; daily runs fetch only new ads.
+  request_interval_s: 30
   timeout_s: 30
   user_agent: "reach-student-project (University of Tuebingen course project)"
   # On a block or captcha page: wait, try again, then write a partial snapshot (notes N37).
