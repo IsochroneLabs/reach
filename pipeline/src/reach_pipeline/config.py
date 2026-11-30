@@ -501,14 +501,14 @@ class Listings(_Model):
     max_search_pages: int | None = Field(default=None, ge=1)
     request_interval_s: float = Field(ge=10)
     # On a block or captcha page: wait block_pause_s and try again, at most block_retries times;
-    # then a partial snapshot is written and the next run continues (notes N37).
+    # then a partial snapshot is written and the next run continues (notes N39).
     block_pause_s: float = Field(default=900, ge=0)
     block_retries: int = Field(default=3, ge=0)
     # Network errors, timeouts and 5xx: try again after network_backoff_s * 2**attempt seconds,
-    # at most network_retries times; then a partial snapshot as on a block (notes N37).
+    # at most network_retries times; then a partial snapshot as on a block (notes N39).
     network_retries: int = Field(default=3, ge=0)
     network_backoff_s: float = Field(default=30, ge=0)
-    # Below this share of the ads the search says it has, the crawl warns (notes N37).
+    # Below this share of the ads the search says it has, the crawl warns (notes N39).
     min_complete_share: float = Field(default=0.95, gt=0, le=1)
     timeout_s: float = Field(gt=0)
     user_agent: str = Field(min_length=1)

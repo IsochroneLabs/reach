@@ -464,17 +464,17 @@ listings:
     flat: /wohnungen-in-Tuebingen.127.2.1.{page}.html
   # Polite crawling: one request at a time, at least request_interval_s apart; generic client name,
   # no personal contact data (AGENTS.md).
-  # 30 s (was 20; Juju 30 Nov 2026, N37): slower instead of hidden; daily runs fetch only new ads.
+  # 30 s (was 20; Juju 30 Nov 2026, N39): slower instead of hidden; daily runs fetch only new ads.
   request_interval_s: 30
   timeout_s: 30
   user_agent: "reach-student-project (University of Tuebingen course project)"
-  # On a block or captcha page: wait, try again, then write a partial snapshot (notes N37).
+  # On a block or captcha page: wait, try again, then write a partial snapshot (notes N39).
   block_pause_s: 900
   block_retries: 3
-  # Timeouts, network errors and 5xx: retry after 30, 60, 120 s, then a partial snapshot (N37).
+  # Timeouts, network errors and 5xx: retry after 30, 60, 120 s, then a partial snapshot (N39).
   network_retries: 3
   network_backoff_s: 30
-  # Warn when fewer ads are found than the search says it has (notes N37).
+  # Warn when fewer ads are found than the search says it has (notes N39).
   min_complete_share: 0.95
   # Listings missing from the search pages are dropped after this many days (O24).
   retention_days: 3
