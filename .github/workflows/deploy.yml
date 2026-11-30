@@ -277,7 +277,9 @@ jobs:
             echo "| Frontend | ${URL:-–} |"
             echo "| Images | \`$image-api:$SHA\`, \`$image-pipeline:$SHA\` |"
             echo "| Jobs | ci ${{ needs.ci.result }} · images ${{ needs.images.result }} · frontend ${{ needs.frontend.result }} · backend ${{ needs.backend.result }} · smoke ${{ needs.smoke.result }} · rollback ${{ needs.rollback.result }} |"
-            [ -n "$ROLLBACK_SHA" ] && echo "| Rolled back to | \`$ROLLBACK_SHA\` |"
+            if [ -n "$ROLLBACK_SHA" ]; then
+              echo "| Rolled back to | \`$ROLLBACK_SHA\` |"
+            fi
           } >> "$GITHUB_STEP_SUMMARY"
       - name: Notify the team
         if: env.FAILED == 'true'
