@@ -1,6 +1,7 @@
 # Design — reach web app
 
-> **Status:** v0.1 draft (26 Nov 2026), step F1.1 of [`extension_plan.md`](extension_plan.md).
+> **Status:** v0.2 draft (30 Nov 2026), step F1.1 of [`extension_plan.md`](extension_plan.md); the
+> map is drawn as an illustrated landscape (§6.1), an exception to R1 and R5 for the map picture only.
 > Binding for the look of `web/` once the team has picked the type pairing from
 > the prototype ([`design/prototype.html`](design/prototype.html)). Direction ***Atelier***
 > (architecture O27, decision QF6 of 26 Nov 2026); light theme only, no dark mode for now.
@@ -35,11 +36,11 @@ description.
 
 | # | Rule | Check |
 |---|---|---|
-| R1 | No gradients, glass, blur, glow or drop shadows. Depth comes from 1 px hairlines and inversion. | no `gradient(`, `box-shadow`, `text-shadow`, `backdrop-filter`, `filter: blur` in `web/src` (map label halos excepted, §6) |
+| R1 | No gradients, glass, blur, glow or drop shadows. Depth comes from 1 px hairlines and inversion. | no `gradient(`, `box-shadow`, `text-shadow`, `backdrop-filter`, `filter: blur` in `web/src` (map label halos excepted, §6; the map picture follows §6.1) |
 | R2 | Radius 0 everywhere. No pills, no rounded cards, no round icon buttons. | no `border-radius` other than `0` (the map pin is a square, §6) |
 | R3 | No emoji, no icon library. Text labels first; at most five hand-drawn SVG glyphs: arrow, close, pin, plus, minus. | no emoji code points in `src/`; no icon package in `package.json` |
 | R4 | No feature-card grids (icon + title + two lines), no centred hero, no marketing copy. | screenshot review |
-| R5 | One ink plus greys. No brand accent colour. The only colours on screen come from listing photos; `--alert` only for error text. | colour tokens of §3 only; no other hex values in components |
+| R5 | One ink plus greys. No brand accent colour. The only colours on screen come from listing photos and the map picture (§6.1); `--alert` only for error text. | colour tokens of §3 only; no other hex values in components (map colours live in `web/src/map/`) |
 | R6 | Left-aligned, asymmetric grid. The map is full-bleed; the panel is a column with a hairline, not a floating card. | screenshot review |
 | R7 | Two families, two weights (400, 600), the type scale of §4 and nothing in between. Uppercase only for micro labels, always tracked. | font sizes only from tokens |
 | R8 | Numbering only where order is information: ranks of areas and listings, steps of a flow, the order of reasons by weight. Never as decoration. | review |
@@ -129,17 +130,46 @@ Numbers always use tabular figures. Units are set in `--t-small` grey next to th
 | **Photo** | listing photo on `--wash`, 4 : 3, no border, caption in micro type; loaded only when the listing is opened (architecture §10) | – |
 | **Map pin** | 12 × 12 px ink square with a 2 px paper border; selected = 16 px with a number | teardrop `.pin` with shadow |
 
-**Map** (MapLibre, self-hosted basemap per N18):
+**Map** (MapLibre, self-hosted basemap per N18): the picture is the illustrated landscape of §6.1;
+everything placed on it (pins, WG squares, area labels, POI dots, popups, legend, toggles) stays
+Atelier.
 
-- Basemap in greys only: land `--wash`, water `#E2E2E0`, streets `#FFFFFF` with `#D4D4D2` casing,
-  buildings `#E6E6E4`, labels `--grey-1` in the text family with a 1.5 px paper halo (the only halo
-  allowed, R1).
-- **Fit ramp** (7 steps, low → high fit): `#EFEFEF`, `#D2D2D2`, `#B0B0B0`, `#8C8C8C`, `#686868`,
-  `#444444`, `#1C1C1C`, drawn at opacity 0.72 under the labels. Monochrome is colour-blind safe by
-  construction; adjacent steps differ by 1.31–1.75 : 1 in luminance. Cells without a fit are
-  hatched (45°, 1 px `--grey-2`, 6 px spacing) and named "no data" in the legend.
-- **Legend:** seven squares in a row with `0` and `100` in micro type, no gradient bar.
+- Labels `--ink` in the text family with a paper halo (the only halo allowed, R1).
+- **Fit:** a petrol watercolour wash (§6.1), not squares. Cells without a fit are hatched (45°, 1 px
+  `--grey-2`, 6 px spacing) and named "no data" in the legend.
+- **Legend:** seven squares in a row with `0` and `100` in micro type, no gradient bar; the squares
+  show the wash on the map paper at fits 7, 21, … 93 (`--fit-0` … `--fit-6`).
 - Destinations: 6 px ink dots; chosen favourites and categories: 8 px squares with a micro label.
+
+### 6.1 Illustrated map (exception to R1 and R5 for the map picture)
+
+Decided by Rico on 30 Nov 2026 after the mockup `mockups/illustrated-map/` (notes N36, N37). The
+map shows Tübingen as a hand-drawn, slightly watercoloured landscape so that the hills a student
+has to climb by bike are visible at a glance. The exception covers only what MapLibre draws on the
+canvas plus the paper grain over it; the UI around and on top of the map keeps every rule.
+
+| Element | Look | Where |
+|---|---|---|
+| Paper | ground `#F3F0E8` with watercolour granulation; a fine paper grain over the map picture (`mix-blend-mode: multiply`, below markers and popups) | `map/art.ts`, `index.css` |
+| Land | watercolour patterns: meadow `#E1E5C5`, farmland `#ECE4C9`, orchard `#D9DFBA`, residential `#EEE8DA`, forest `#B5C39B` with a soft edge | `map/illustrated.ts` |
+| Water | Neckar `#C9D3D8` with a lighter soft rim, streams `#BFCBD1` | `map/style.ts` |
+| Roads | `#F1EEE8` / `#ECE8E0` with a darker casing `#AFA595` / `#BDB4A5`; rail dashed `#9D9486` | `map/style.ts` |
+| Relief | terrain at 2× exaggeration (about 150 m of relief), warm hillshade (shadow `#6E5B47`, highlight `#FFF8EA`), fog fading into the paper | `map/style.ts` |
+| Houses | cream walls `#FBF7EE` lit by the map light, warm red to grey roofs as two stepped slabs; Stiftskirche and Schloss taller and warmer | `map/illustrated.ts` |
+| Trees | round "lollipop" crowns with soft shading, canvas sprites, a quarter of them below zoom 14.8 | `map/art.ts` |
+| Fit wash | petrol `#2F7F8A` → `#26476B`, opacity 0.03–0.42 so the relief always shows; soft edges, uneven pigment | `map/art.ts` |
+
+- **3D and flat.** 3D (pitch 62°, bearing −24°, the Neckar across the city) is the default; a "3D"
+  toggle next to "Grid" switches to the flat view from above, kept in `localStorage`. Devices with
+  less than 4 GB memory or 4 cores and `prefers-reduced-motion` start flat. The flat view does not
+  load houses and trees (≈ 9 MB): it is the light one.
+- **Motion.** Switching the view moves the camera for 900 ms (R9 allows 180 ms for UI motion; map
+  navigation already used longer camera moves). `prefers-reduced-motion` jumps instead.
+- **Accessibility.** The wash steps are close in luminance (1.05–1.17 : 1 between neighbours);
+  the fit is never shown by colour alone: every cell click, place card and area card states it as
+  a number.
+- **Data.** Generated by `web/scripts/make-illustrated.py` from the Geofabrik extract and cached
+  Mapterhorn elevation tiles, served from our own origin (D5); see `web/public/basemap/README.md`.
 
 ## 7. Copy
 
@@ -189,5 +219,6 @@ branches built them.
 
 | Version | Date | Change | Why |
 |---|---|---|---|
+| v0.2 draft | 2026-11-30 | §6.1 illustrated map: colour, relief, lit houses, trees and paper grain for the map picture (exception to R1 and R5), fit as a petrol wash instead of grey squares, legend values; R1 and R5 point to §6.1 | Rico's decision after the mockup (notes N36, N37) |
 | v0.1 draft | 2026-11-26 | Blackletter wordmark dropped (Juju); the wordmark is the word "reach" in the text family | Juju's review of the prototype |
 | v0.1 draft | 2026-11-26 | First design system: idea and references, rules R1–R10, colour tokens with measured contrast, two type pairings, scale, grid, components, map style with monochrome fit ramp, copy, patterns to replace | F1.1, decision QF6 *Atelier* |

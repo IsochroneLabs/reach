@@ -727,3 +727,24 @@ Gebäude klicken und sehen, welches Gebäude das ist"). Web and the outline scri
   click does not open the cell under it.
 - After the full Alma crawl and `programmes build`, rerun the script (command in its docstring)
   and the fixtures (`make-fixtures.ts`) so they carry building ids.
+
+## N37. The illustrated map in the app
+
+*30 Nov 2026, Rico's request* ("baue diese map in unsere bestehende ui ein … das 3d modell mit
+shadow usw"). The look of the mockup (N36) now draws the app's map; the rest of the UI is
+unchanged. Decisions by Rico: the fit as a wash, an exception for the map in `design.md` (§6.1),
+the generated data committed under `web/public/basemap/illustrated/`, 3D as the default view.
+
+- **Map:** `web/src/map/` (style, canvas art, wash, houses, trees, 3D/flat). The 100 m cells stay
+  as an invisible layer for clicks, the pointer, the nearby outline and the no-data hatch; the
+  wash is painted from their centres and served as raster tiles through a `reachwash://` protocol.
+- **Bug found on the way (also the mockup's "terrain artefact"):** watercolour patterns added
+  only when a tile asked for them (`styleimagemissing`) were missing for good in tiles already
+  being laid out: one quarter of the map had no fills in the flat view, and the terrain smeared
+  stripes in 3D. All images are now added on `style.load`. Invalid polygons (self-intersections
+  from simplifying and rounding) are repaired in the script as well.
+- **Cost:** 21 MB of static files (largest `buildings.json` 8 MB). 3D loads houses and trees once
+  (≈ 9 MB, ≈ 0.7 s of map work on a laptop GPU); the flat view never loads them.
+- **Open:** `architecture.md` §10 (O27) still says "monochrome map ramp" (needs a yes to change);
+  whether to delete the earlier `tuebingen.geojson` + `style.json` (4.5 MB, no longer loaded);
+  serving the files from the server instead of Cloudflare once S1.5 exists.
