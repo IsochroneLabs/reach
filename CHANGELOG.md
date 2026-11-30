@@ -4,6 +4,7 @@ All notable changes to this project are documented in this file.
 
 ## [Unreleased]
 
+- Application text (F4.8, building block): drafts in German and English in three tones from the student's profile, the listing and up to five personal lines kept only in `localStorage`; gaps stay visible in [brackets]
 - Design *Atelier* for *Find* and *Check* (F1.3): fit as a large mono number, ranks and reasons as indexed lists, modes as text tags, hairline trips table, monochrome seven-step fit ramp with hatched no-data cells and a square legend
 - Design *Atelier* in the web app (F1.2): tokens of `docs/design.md` (one ink, greys, hairlines, radius 0, no shadows), self-hosted Host Grotesk and IBM Plex Mono (SIL OFL 1.1, 112 KB), restyled header, profile panel, bottom sheet, toast and notices; text instead of icons in the header and mode toggles
 - Profile panel (F2.5): favourite supermarkets (brands and kinds of shop, nearest of them counts) and sport/hobby categories as destinations of their own (importance and fine time, no trips per week); choice in the link (`g:` part, `sport:tennis` keys), chosen places on the map; sample data with labels
