@@ -831,3 +831,7 @@ the result with the site's own count, and a block lost the whole crawl.
   network errors and 5xx are retried after 30, 60 and 120 s (`network_retries`,
   `network_backoff_s`); an ad that is gone (404/410) is skipped; any error that stays ends like a
   block: partial snapshot, published, exit 3, the next run continues.
+- **A card that is no ad (30 Nov, second run):** the flat search has a card with `data-id="0"`
+  that links back to the search page; it became a listing `wg_gesucht:0` without data and the
+  publish failed on its empty `last_seen`. A card now counts only if it links to the ad with its
+  own id. The second run fetched all 371 ads (317 new); 370 are live.
