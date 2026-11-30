@@ -1,4 +1,4 @@
-"""Crawl the place details of the run's destinations (notes N36).
+"""Crawl the place details of the run's destinations (notes N38).
 
     uv run python -m reach_pipeline.places.crawl [--config PATH] [--max N] [--refresh]
 
@@ -6,7 +6,7 @@ What it does, for every destination and label of the latest run:
 
 1. ask Google for the place (name + city; a place without a name as "<category> <nearest
    street>, city") and take the answer closest to our point that shares a word of the name and,
-   where the config has words for the type, one of Google's categories (notes N38),
+   where the config has words for the type, one of Google's categories (notes N40),
 2. write what Google says (rating, number of reviews, opening hours, website) and download up
    to `photos_per_destination` photos in our own size,
 3. write `data/places/<snapshot_id>/places.parquet` (the details) and `photos.parquet` (the
@@ -16,7 +16,7 @@ Polite: one request at a time, `place_media.request_interval_s` apart, a plain u
 no account. The crawl stops with a clear error when Google blocks it, and it can be continued:
 a destination that is already in the last snapshot is not asked again (unless `--refresh`).
 
-**The data is Google's and the photos belong to the people who took them** (notes N36): the
+**The data is Google's and the photos belong to the people who took them** (notes N38): the
 crawl is a demo step, it is switched off in the config and it is not part of `make refresh`.
 """
 
@@ -236,7 +236,7 @@ def run(
     media = cfg.place_media
     if media is None or not media.enabled:
         raise StageValidationError(
-            "place_media.enabled is false in the config; nothing to do (notes N36)"
+            "place_media.enabled is false in the config; nothing to do (notes N38)"
         )
     vdir = latest_run(cfg)
     places = wanted(cfg, vdir, max_destinations or media.max_destinations or None)

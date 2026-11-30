@@ -1,4 +1,4 @@
-"""Place details crawl (notes N36): parsing, matching, resuming and the preview, without network.
+"""Place details crawl (notes N38): parsing, matching, resuming and the preview, without network.
 
 The search answer below is synthetic: it only has the shape the parser reads (no recorded data
 of the source in the repository).

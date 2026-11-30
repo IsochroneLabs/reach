@@ -5,7 +5,7 @@ Polite: one request at a time, `listings.request_interval_s` apart, identifying 
 already in the previous snapshot are not fetched again (their row is carried over with a new
 `last_seen`). Raw pages stay in memory and are never written (data contract, Listings).
 
-Complete and resumable (notes N37): every kind is read to the last page of its pagination and
+Complete and resumable (notes N39): every kind is read to the last page of its pagination and
 the number of ads found is checked against the number the search says it has. Parsed ads (the
 same minimised rows as the snapshot) go to `data/listings/partial/rows.parquet` while the crawl
 runs, so a stopped crawl continues where it stopped. On a block or captcha page it waits
