@@ -1,6 +1,6 @@
 """Crawl the place details of the run's destinations (notes N38).
 
-    uv run python -m reach_pipeline.places.crawl [--config PATH] [--max N] [--refresh]
+    uv run python -m reach_pipeline.places.crawl [--config PATH] [--max N] [--refresh] [--since ID]
 
 What it does, for every destination and label of the latest run:
 
@@ -25,6 +25,8 @@ from __future__ import annotations
 import argparse
 import logging
 import re
+import time
+from collections.abc import Callable
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
@@ -193,9 +195,15 @@ def wanted(cfg: Config, vdir: Path, limit: int | None) -> gpd.GeoDataFrame:
     return out
 
 
-def previous(root: Path) -> pd.DataFrame | None:
-    """The rows of all earlier snapshots (newest wins), so a second run does not ask again."""
-    snaps = sorted(root.glob("*/places.parquet"))
+def previous(root: Path, since: str | None = None) -> pd.DataFrame | None:
+    """The rows of all earlier snapshots (newest wins), so a second run does not ask again.
+
+    `since` (a snapshot id) leaves out older snapshots: a refresh that stopped goes on without
+    taking the answers of the crawl it refreshes.
+    """
+    snaps = sorted(
+        s for s in root.glob("*/places.parquet") if since is None or s.parent.name >= since
+    )
     if not snaps:
         return None
     frames = [pd.read_parquet(s) for s in reversed(snaps)]
@@ -231,6 +239,8 @@ def run(
     max_destinations: int | None = None,
     refresh: bool = False,
     client: GoogleMaps | None = None,
+    since: str | None = None,
+    sleep: Callable[[float], None] = time.sleep,
 ) -> Path:
     """Crawl the places of the latest run and write a snapshot."""
     media = cfg.place_media
@@ -241,7 +251,7 @@ def run(
     vdir = latest_run(cfg)
     places = wanted(cfg, vdir, max_destinations or media.max_destinations or None)
     root = cfg.data_dir / SNAPSHOTS
-    done = previous(root)
+    done = previous(root, since)
     known: set[str] = set()
     if done is not None and not refresh:
         # a place whose search failed is asked again; an answer without a match is not
@@ -258,7 +268,7 @@ def run(
     )
     rows: list[dict[str, Any]] = []
     photos: list[dict[str, Any]] = []
-    matched = skipped = failures = 0
+    matched = skipped = failures = pauses = 0
     todo = int((~places["destination_id"].isin(known)).sum())
     unnamed = places["name"].eq("")
     streets = nearest_streets(places[unnamed], vdir, media.unnamed_street_max_m)
@@ -296,7 +306,19 @@ def run(
                 log.warning("places: %s failed: %s", destination_id, exc)
                 failed = True
             failures = failures + 1 if failed else 0
-            if failures > media.max_consecutive_failures:
+            if failures > media.max_consecutive_failures and pauses < media.max_pauses:
+                pauses += 1
+                write(out_dir, rows, photos)
+                log.warning(
+                    "places: %d searches in a row failed; waiting %.0f s (pause %d of %d)",
+                    failures,
+                    media.failure_pause_s,
+                    pauses,
+                    media.max_pauses,
+                )
+                sleep(media.failure_pause_s)
+                failures = 0
+            elif failures > media.max_consecutive_failures:
                 raise ExternalError(
                     f"places: {failures} searches in a row failed; stopped so as not to keep "
                     "asking Google (run again later: the crawl continues where it stopped)"
@@ -394,10 +416,14 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument(
         "--refresh", action="store_true", help="ask again about the places of the last snapshot"
     )
+    ap.add_argument(
+        "--since",
+        help="only snapshots from this id on count as asked (go on with a refresh that stopped)",
+    )
     args = ap.parse_args(argv)
     cfg = load_config(Path(args.config))
     try:
-        run(cfg, max_destinations=args.max, refresh=args.refresh)
+        run(cfg, max_destinations=args.max, refresh=args.refresh, since=args.since)
     except (ExternalError, StageValidationError) as exc:
         log.error("%s", exc)
         return 1
