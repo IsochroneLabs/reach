@@ -1,16 +1,20 @@
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from 'react'
 
 import { getApi } from '../api/client'
-import { ApiError, type Listing } from '../api/types'
+import { ApiError, type Listing, type LonLat, type Mode } from '../api/types'
 import { FIT_DEBOUNCE_MS } from '../settings'
 import { normalise, profileKey, type StudentProfile } from '../state/profile'
 import { useStore } from '../state/store'
 import { useRefs } from './refs'
 
+/** One live route line drawn on the map (F4.5): walk or bike only. */
+export interface RouteLine {
+  key: string
+  coordinates: LonLat[]
+  mode: Mode
+}
+
 export interface ListingsState {
-  /** "WG-Gesucht listings" toggle of Find; off by default. */
-  enabled: boolean
-  setEnabled: (on: boolean) => void
   /** current listings with the fit of their cell, best first; null while loading */
   data: Listing[] | null
   updating: boolean
@@ -18,23 +22,26 @@ export interface ListingsState {
   selected: Listing | null
   select: (id: string | null) => void
   retry: () => void
+  /** routes of the selected listing's fastest trips, drawn by the map */
+  routes: RouteLine[]
+  setRoutes: (lines: RouteLine[]) => void
 }
 
 const Ctx = createContext<ListingsState | null>(null)
 
 /**
- * Current WG-Gesucht listings (F4.6/F4.7): the toggle loads them once per profile, debounced like
- * the fit request. A listing's numbers are the values of its 100 m cell until point routing (F4.5)
- * exists; the API marks them approximate.
+ * Current WG-Gesucht listings (F4.6/F4.7), loaded once per profile and debounced like the fit
+ * request. They are the primary Find result: no toggle. A listing's numbers in the list are the
+ * values of its 100 m cell; the detail routes the point (F4.5).
  */
 export function ListingsProvider({ children }: { children: ReactNode }) {
   const refs = useRefs()
   const { state } = useStore()
-  const [enabled, setEnabled] = useState(false)
   const [data, setData] = useState<{ items: Listing[]; key: string } | null>(null)
   const [updating, setUpdating] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [selectedId, setSelectedId] = useState<string | null>(null)
+  const [routes, setRoutesState] = useState<RouteLine[]>([])
   const [attempt, setAttempt] = useState(0)
   const cache = useRef(new Map<string, Listing[]>())
   const seq = useRef(0)
@@ -43,7 +50,7 @@ export function ListingsProvider({ children }: { children: ReactNode }) {
   const key = types ? profileKey(state.profile, types) : null
 
   useEffect(() => {
-    if (!enabled || !types || !key) return
+    if (!types || !key) return
     const hit = cache.current.get(key)
     if (hit) {
       setData({ items: hit, key })
@@ -77,13 +84,13 @@ export function ListingsProvider({ children }: { children: ReactNode }) {
     }
     // state.profile is covered by key; attempt re-runs after an error
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [enabled, key, types, attempt])
+  }, [key, types, attempt])
 
-  const select = useCallback((id: string | null) => setSelectedId(id), [])
-  const toggle = useCallback((on: boolean) => {
-    setEnabled(on)
-    if (!on) setSelectedId(null)
+  const select = useCallback((id: string | null) => {
+    setSelectedId(id)
+    setRoutesState([])
   }, [])
+  const setRoutes = useCallback((lines: RouteLine[]) => setRoutesState(lines), [])
   const retry = useCallback(() => setAttempt((n) => n + 1), [])
 
   // do not show a listing from a previous answer after the profile changed
@@ -91,14 +98,14 @@ export function ListingsProvider({ children }: { children: ReactNode }) {
   const selected = items?.find((l) => l.listing_id === selectedId) ?? null
 
   const value: ListingsState = {
-    enabled,
-    setEnabled: toggle,
     data: items,
-    updating: updating && enabled,
-    error: enabled ? error : null,
+    updating,
+    error,
     selected,
     select,
     retry,
+    routes,
+    setRoutes,
   }
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>
 }

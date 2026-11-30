@@ -421,3 +421,40 @@ time of the listing's **cell**, not of its point; F4.5 point routing is not buil
 Images stay links to the source; some WG-Gesucht images answer 403 and the card then shows the
 hatched placeholder. The SMP permission request (extension plan appendix A) is still not sent
 (N20); the crawl stays local to the demo until it is.
+
+## N27. Point routing (F4.5): warm latency, cold OTP, cell vs point
+
+**Status:** done 27 Nov 2026 (Juju's task) · **Related:** F4.5, architecture O25, V11, data contract
+`POST /api/place`
+
+`POST /api/place` routes one point to the nearest k per weighted type and label and all campus
+sites: walk and bike as one Valhalla matrix each, transit and bike + transit as one OTP query per
+target and window (concurrency 4), transit capped by walking. The fit is derived from those times
+with the same code as `/api/cell`; no cache (O25). The listing detail uses the point and falls back
+to the cell if the engines fail; the list's fit stays the cell fit.
+
+Measured on the local stack (27 Nov 2026, 11 targets, default profile): 0.22–0.26 s warm;
+3.5 s on the first call after OTP started (graph warm-up). V11 on the same point: median difference
+to the cell times 0 min, maximum 1 min; fit 99 vs 99, weekly 133 vs 137 min. Geocoding of listing
+addresses moved to `listings/geocode.py` (house → street → marker) and still runs in the crawl; the
+API takes the resulting point. The OTP client in `api/otp.py` is a small copy of
+`reach_pipeline.otp` (the API image should not pull in DuckDB/GeoPandas); keep the two in sync or
+extract a shared package later.
+
+## N28. Routes and university outlines on the map
+
+**Status:** demo 27 Nov 2026 · **Related:** F4.5, F4.7, F3.4, D5/N18
+
+The listing detail asks `POST /api/route` for the fastest walk or bike trip of each destination
+(four at most) and draws the Valhalla lines above the cells; transit trips have no geometry in the
+API and stay in the table. Opening a listing flies the map to its point at zoom 14.5 and hides the
+other WG markers. `university.geojson` (214 OSM footprints, 64 KB) outlines university buildings;
+the selected programme's campus sites (default mix Tal + Morgenstelle) get the ink outline and a
+stronger fill, the other sites a grey hairline. It is OSM data, not Alma: the Alma pipeline only
+has site shares, no building geometry. The filter is `amenity=university`, `building=university`,
+operator Universität Tübingen/Universitätsklinikum, or a campus name within 2.5 km of a site.
+
+**Integration (27 Nov 2026):** *Find* no longer toggles between areas and WGs. The WGs are the
+primary list (best fit first, top six, the best one opened below the list); the grid hides while a
+WG is open, the routes and university outlines are visible, and the areas are a secondary,
+collapsible section.

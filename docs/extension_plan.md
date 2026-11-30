@@ -543,7 +543,14 @@ publish_listings. Polite rate limit from config, stop and notify on captcha or u
 never bypass bot protection. Take the lock shared with make refresh. Recorded pages in tests.
 ```
 
-#### F4.5 Geocoding and routing of a listing point — target 8 Jan
+#### F4.5 Geocoding and routing of a listing point — target 8 Jan · done (27 Nov 2026)
+
+- **State:** `pipeline/src/reach_pipeline/listings/geocode.py` (house number → street → marker);
+  `POST /api/place` routes one point to the nearest k per weighted type and label and all campus
+  sites (Valhalla costmatrix for walk/bike, OTP per target and window, transit capped by walking),
+  derives the fit from those times and caches nothing (O25). The listing detail uses the point and
+  falls back to the cell. Measured 0.22–0.26 s warm and 3.5 s on the first call after OTP started
+  (graph warm-up); V11 median 0 min, max 1 min against the cell times (notes N27).
 
 - **Branch:** `feature/juju-point-routing`.
 - **Touches:** `pipeline/src/reach_pipeline/listings/geocode.py` (against `current.addresses`:
@@ -581,12 +588,12 @@ never proxied. Response-time test with 500 synthetic listings; extend the deploy
 one listings request when listings are enabled.
 ```
 
-#### F4.7 Listings in *Find* and *Check* — target 12 Jan · *Find* done on cell values (27 Nov 2026)
+#### F4.7 Listings in *Find* and *Check* — target 12 Jan · *Find* integrated (27 Nov 2026)
 
-- **State:** *Find* has a text toggle, photo-first cards sorted by the cell fit, square map markers
-  and a detail with parameters, the cell's trips, the ad link and "check this address" (which
-  opens Check through the existing place flow). Open: filters, gallery, listing places in *Check*
-  side by side and the plain-language comparison incl. rent.
+- **State:** *Find* opens on the best WGs for the profile (best fit first, the top six, the best
+  one expanded below the list, no toggle); the map hides the grid while a WG is open and draws its
+  fastest walk/bike routes (F4.5). The areas are a secondary, collapsible section. Open: filters,
+  gallery, listing places in *Check* side by side and the plain-language comparison incl. rent.
 
 - **Branch:** `feature/juju-listing-views`.
 - **Touches:** listings layer and list in *Find* (sorted by fit, filters), listing detail
