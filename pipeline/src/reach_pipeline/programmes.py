@@ -19,7 +19,9 @@ Steps (pure functions, vectorised):
 4. **Programme hours per building:** compulsory hours; a programme with fewer than
    `min_compulsory_h` compulsory hours (many masters) uses all its courses and says so.
 5. **Buildings → destinations:** official buildings closer than `cluster_radius_m` form one
-   destination; shares below `min_share` are dropped and the rest renormalised.
+   destination; shares below `min_share` are dropped and the rest renormalised. `members` lists
+   every official building of the destination with teaching hours (most hours first), so the map
+   outlines all of them, not only the one the destination is named after (notes N39).
 
 Usage: `uv run python -m reach_pipeline.programmes build` → `config/campus_buildings.csv` and
 `config/programmes.csv` (reviewed and committed like `config/university_buildings.csv`).
@@ -48,7 +50,7 @@ log = logging.getLogger(__name__)
 
 BUILDINGS_FILE = "campus_buildings.csv"
 PROGRAMMES_FILE = "programmes.csv"
-BUILDING_COLUMNS = ["building_id", "name", "address", "area", "lon", "lat", "hours"]
+BUILDING_COLUMNS = ["building_id", "name", "address", "area", "lon", "lat", "hours", "members"]
 PROGRAMME_COLUMNS = [
     "programme",
     "degree",
@@ -219,6 +221,10 @@ def destinations(
     b["area"] = b["title"].map(t["site"])
     b["lon"] = b["title"].map(t["lon"]).round(6)
     b["lat"] = b["title"].map(t["lat"]).round(6)
+    # every official building of the destination where courses are taught, most hours first
+    taught = per.groupby(["building", "title"])["hours"].sum().reset_index()
+    taught = taught.sort_values(["building", "hours"], ascending=[True, False])
+    b["members"] = b["title"].map(taught.groupby("building")["title"].agg("|".join))
     if b["building_id"].duplicated().any():
         raise StageValidationError("programmes: two buildings share an id")
 
