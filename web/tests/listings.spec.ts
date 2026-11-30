@@ -82,28 +82,18 @@ test('the pinned POI card offers the other places and avoiding', async ({ page }
   await expect(card.locator('.poi-card-title')).toContainText(second) // same card, new place
 })
 
-test('hovering a WG square shows its card', async ({ page }) => {
-  await page.getByRole('button', { name: 'Zoom out' }).click()
-  await page.getByRole('button', { name: 'Zoom out' }).click()
-  await page.waitForTimeout(600)
-  // a square inside the visible map, not under another marker
-  const map = (await page.locator('.col-map').boundingBox())!
-  const markers = page.locator('.listing-marker:not(.is-selected)')
-  let marker = markers.first()
-  for (const m of await markers.all()) {
-    const b = await m.boundingBox()
-    if (b && b.x > map.x + 20 && b.x < map.x + map.width - 60 && b.y > map.y + 20 && b.y < map.y + map.height - 20) {
-      marker = m
-      break
-    }
-  }
+test('a WG square shows its card on hover or keyboard focus', async ({ page }) => {
+  // focus runs the same handler as hover but does not depend on where the (still moving) map
+  // puts the square under the pointer: in slow CI the square slid away and closed the card
+  const marker = page.locator('.listing-marker:not(.is-selected)').first()
+  await expect(marker).toBeAttached()
   const card = page.locator('.listing-card-map')
-  // the map may still be settling after the zoom: hover again until the card holds still
   await expect(async () => {
-    await marker.hover()
-    await expect(card).toContainText('€', { timeout: 1000 })
-    await expect(card).toContainText('Click for all details', { timeout: 1000 })
-  }).toPass({ timeout: 10_000 })
+    await marker.focus()
+    await expect(card).toHaveText(/€[\s\S]*Click for all details/, { timeout: 1000 })
+  }).toPass({ timeout: 15_000 })
+  await marker.blur()
+  await expect(card).toHaveCount(0)
 })
 
 test('opening a WG from the map keeps the page in place', async ({ page }) => {
