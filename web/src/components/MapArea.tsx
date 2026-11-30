@@ -2,6 +2,7 @@ import { lazy, Suspense, useMemo, useState } from 'react'
 
 import type { LonLat } from '../api/types'
 import { nearbyCells } from '../logic/nearby'
+import { defaultView, type MapViewMode } from '../map/illustrated'
 import { cellCentre, cellIdAt } from '../geo/laea'
 import { useI18n } from '../i18n/i18n'
 import { useFit } from '../remote/fit'
@@ -16,6 +17,7 @@ import { useToast } from './Toast'
 
 const MapView = lazy(() => import('./MapView').then((m) => ({ default: m.MapView })))
 const CELLS_KEY = 'reach.v1.cells'
+const VIEW_KEY = 'reach.v1.view'
 
 export function FitLegend() {
   const { t } = useI18n()
@@ -51,6 +53,15 @@ export function MapArea() {
   const [failed, setFailed] = useState(false)
   const [loaded, setLoaded] = useState(false)
   const [showCells, setShowCells] = useState(() => storage.get(CELLS_KEY) !== '0')
+  const [view, setView] = useState<MapViewMode>(() => {
+    const saved = storage.get(VIEW_KEY)
+    return saved === '3d' || saved === 'flat' ? saved : defaultView()
+  })
+  const toggleView = () => {
+    const next = view === '3d' ? 'flat' : '3d'
+    setView(next)
+    storage.set(VIEW_KEY, next)
+  }
 
   const toggleCells = () => {
     const next = !showCells
@@ -253,6 +264,7 @@ export function MapArea() {
             bounds={bounds}
             cells={cells}
             showCells={showCells}
+            view={view}
             markers={markers}
             routes={routes}
             pois={listings.pois}
@@ -296,6 +308,15 @@ export function MapArea() {
           onClick={toggleCells}
         >
           {t('map.toggle.cells')}
+        </button>
+        <button
+          type="button"
+          className="map-toggle"
+          aria-pressed={view === '3d'}
+          title={t('map.toggle.view.title')}
+          onClick={toggleView}
+        >
+          {t('map.toggle.view')}
         </button>
       </div>
       {showCells && <FitLegend />}
