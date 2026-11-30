@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="robots" content="noindex" />
+    <title>reach · illustrated map (mockup)</title>
+  </head>
+  <body>
+    <div id="map" aria-label="Illustrated map of Tübingen"></div>
+    <div class="paper" aria-hidden="true"></div>
+    <aside id="card" class="card" aria-live="polite"></aside>
+    <div class="toolbar" role="group" aria-label="View">
+      <div class="seg" role="radiogroup" aria-label="Map view">
+        <button type="button" data-view="3d" role="radio">Illustrated 3D</button>
+        <button type="button" data-view="flat" role="radio">Flat</button>
+      </div>
+      <button type="button" class="chip" id="orbit" aria-pressed="false">Orbit</button>
+    </div>
+    <div id="tip" class="tip" hidden></div>
+    <p class="attrib" id="attrib"></p>
+    <p class="loading" id="loading">Drawing Tübingen…</p>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>
