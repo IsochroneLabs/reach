@@ -246,3 +246,40 @@ def test_run_searches_named_and_unnamed_places_of_every_type(tmp_path: Path) -> 
     assert rows.loc["grocery:2", "categories"] == "Supermarkt"
     assert rows.loc["doctor:3", "status"] == "matched"  # no name: category and 0 m distance
     assert rows.loc["park:1", "status"] == "no_match"
+
+
+def test_failed_searches_are_asked_again_and_a_run_of_failures_stops(tmp_path: Path) -> None:
+    from reach_pipeline.config import load_config
+    from reach_pipeline.errors import ExternalError
+
+    cfg = load_config(REPO / "config" / "config.yaml")
+    media = cfg.place_media.model_copy(
+        update={"enabled": True, "photos_per_destination": 0, "max_consecutive_failures": 1}
+    )
+    cfg = cfg.model_copy(update={"data_dir": tmp_path, "place_media": media})
+    _run(tmp_path)
+
+    class Failing:
+        requests = 0
+        asked: list[str] = []
+
+        def search(self, query: str, photo_limit: int = 0) -> list:
+            self.asked.append(query)
+            raise ExternalError("places: unexpected answer from Google")
+
+    with pytest.raises(ExternalError, match="2 searches in a row failed"):
+        crawl.run(cfg, client=Failing())  # type: ignore[arg-type]
+    first = crawl.previous(tmp_path / "places")
+    assert first is not None and set(first["status"]) == {"failed"}  # written, not lost
+
+    class Empty:
+        requests = 0
+        asked: list[str] = []
+
+        def search(self, query: str, photo_limit: int = 0) -> list:
+            self.asked.append(query)
+            return []
+
+    again = Empty()
+    crawl.run(cfg, client=again)  # type: ignore[arg-type]
+    assert "Anlagenpark, Tübingen" in again.asked  # the failed place is asked again

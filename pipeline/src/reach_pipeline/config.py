@@ -547,6 +547,8 @@ class PlaceMedia(_Model):
     # 0 = every destination of the run.
     max_destinations: int = Field(default=0, ge=0)
     retention_snapshots: int = Field(default=3, ge=1)
+    # Searches in a row without a readable answer before the crawl stops (notes N38).
+    max_consecutive_failures: int = Field(default=5, ge=1)
 
 
 class Config(_Model):

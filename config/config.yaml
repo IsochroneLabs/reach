@@ -526,6 +526,9 @@ place_media:
   # 0 = every destination and label of the latest run.
   max_destinations: 0
   retention_snapshots: 3
+  # Stop after this many searches in a row without a readable answer (failed places are asked
+  # again by the next run).
+  max_consecutive_failures: 5
 
 # API (arch. §9), read by reach_api.settings; the pipeline ignores this section. DRAFT.
 api:
