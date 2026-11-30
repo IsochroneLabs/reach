@@ -497,8 +497,19 @@ class Listings(_Model):
     source: Literal["wg_gesucht"]
     base_url: str = Field(pattern=r"^https://")
     search_paths: dict[Literal["wg_room", "studio", "flat"], str] = Field(min_length=1)
-    max_search_pages: int = Field(ge=1)
+    # None = every page the pagination links to (Juju 30 Nov 2026: all ads, the app filters)
+    max_search_pages: int | None = Field(default=None, ge=1)
     request_interval_s: float = Field(ge=10)
+    # On a block or captcha page: wait block_pause_s and try again, at most block_retries times;
+    # then a partial snapshot is written and the next run continues (notes N37).
+    block_pause_s: float = Field(default=900, ge=0)
+    block_retries: int = Field(default=3, ge=0)
+    # Network errors, timeouts and 5xx: try again after network_backoff_s * 2**attempt seconds,
+    # at most network_retries times; then a partial snapshot as on a block (notes N37).
+    network_retries: int = Field(default=3, ge=0)
+    network_backoff_s: float = Field(default=30, ge=0)
+    # Below this share of the ads the search says it has, the crawl warns (notes N37).
+    min_complete_share: float = Field(default=0.95, gt=0, le=1)
     timeout_s: float = Field(gt=0)
     user_agent: str = Field(min_length=1)
     retention_days: int = Field(ge=0)
@@ -513,6 +524,42 @@ class Listings(_Model):
         if bad:
             raise ValueError(f"search paths need a leading / and a {{page}} placeholder: {bad}")
         return v
+
+
+class PlaceMedia(_Model):
+    """Place details (photos, rating, opening hours) of Google Maps, local preview (notes N36).
+
+    The crawl is a step of its own: not part of `make refresh`, nothing goes into PostGIS. It
+    stays switched off in the repository (Google's terms forbid scraping; the Places API needs
+    a key and an account): a local copy of the config switches it on.
+    """
+
+    enabled: bool = False
+    provider: Literal["google_maps"] = "google_maps"
+    # Polite crawling: one request at a time, at least request_interval_s apart.
+    request_interval_s: float = Field(default=1.5, ge=0.5)
+    timeout_s: float = Field(default=30, gt=0)
+    user_agent: str = Field(min_length=1)
+    # A place of the source further away than this from our point is not our place.
+    max_match_distance_m: float = Field(default=250, gt=0)
+    # A place without a name is searched as "<category> <nearest street>, <city>" (the nearest
+    # address within unnamed_street_max_m) and must lie this close: with category words for its
+    # type unnamed_max_match_distance_m, without them unchecked_max_match_distance_m (notes N38).
+    unnamed_street_max_m: float = Field(default=250, gt=0)
+    unnamed_max_match_distance_m: float = Field(default=75, gt=0)
+    unchecked_max_match_distance_m: float = Field(default=40, gt=0)
+    # Destination type, or "type:label" for a sport/hobby category, → words of which one must
+    # occur in one of the source's categories (case-insensitive). A type without words (e.g. a
+    # new one) is still searched, by name and distance only.
+    categories: dict[str, list[str]] = Field(default_factory=dict)
+    photos_per_destination: int = Field(default=2, ge=0, le=10)
+    photo_width_px: int = Field(default=640, ge=64, le=2000)
+    photo_height_px: int = Field(default=360, ge=64, le=2000)
+    # 0 = every destination of the run.
+    max_destinations: int = Field(default=0, ge=0)
+    retention_snapshots: int = Field(default=3, ge=1)
+    # Searches in a row without a readable answer before the crawl stops (notes N38).
+    max_consecutive_failures: int = Field(default=5, ge=1)
 
 
 class Config(_Model):
@@ -544,6 +591,8 @@ class Config(_Model):
     database: Database
     cleanup: Cleanup
     listings: Listings | None = None
+    # Optional: the place details crawl (`python -m reach_pipeline.places.crawl`, notes N36).
+    place_media: PlaceMedia | None = None
     # Read and validated by reach_api.settings; kept as is here.
     api: dict[str, Any] = Field(default_factory=dict)
 

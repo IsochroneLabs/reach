@@ -47,6 +47,35 @@ CREATE TABLE destination_details (
     open_in_window boolean  -- open at the time of the type's trip window; NULL = unknown
 );
 
+-- Place details crawled from Google Maps for a local preview (notes N36, N38): name, address,
+-- rating, number of reviews, opening hours and photos of a destination. The data is Google's;
+-- the tables stay empty on a computer or server without a crawl snapshot.
+CREATE TABLE place_media (
+    destination_id   text PRIMARY KEY,
+    provider         text NOT NULL,
+    name             text,
+    address          text,
+    place_url        text,
+    rating           real,
+    review_count     integer,
+    opening_hours    text,     -- OSM syntax, from the source
+    website          text,
+    match_distance_m real,     -- distance of the source's place from our point
+    categories       text,     -- the source's categories, "; "-separated, e.g. "Supermarkt"
+    business_status  text,     -- e.g. "Dauerhaft geschlossen"; NULL = open or not said
+    open_in_window   boolean,  -- open at the time of the type's trip window; NULL = unknown
+    fetched_at       timestamptz NOT NULL
+);
+
+-- Photos of a place in our own size (bytes), served by GET /api/photos/{id}/{index}.
+CREATE TABLE place_photos (
+    destination_id text NOT NULL REFERENCES place_media (destination_id) ON DELETE CASCADE,
+    photo_index    smallint NOT NULL,
+    content_type   text NOT NULL,
+    bytes          bytea NOT NULL,
+    PRIMARY KEY (destination_id, photo_index)
+);
+
 CREATE TABLE destination_labels (
     destination_id   text PRIMARY KEY,
     destination_type text NOT NULL REFERENCES destination_types,

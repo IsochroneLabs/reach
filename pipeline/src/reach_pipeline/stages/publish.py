@@ -42,6 +42,7 @@ from reach_pipeline.manifest import (
     write_manifest,
 )
 from reach_pipeline.metrics import measure
+from reach_pipeline.places import publish as place_media
 from reach_pipeline.stages import acquire, travel_times, validate, validate_results
 
 STAGE = "publish"
@@ -249,6 +250,15 @@ def tables(ctx: RunContext) -> dict[str, pd.DataFrame]:
     details = osm_details.read([osm_dir / "destinations.geojsonseq", osm_dir / "labels.geojsonseq"])
     out["destination_details"] = osm_details.for_destinations(
         dest, lab, details, osm_details.window_times(ctx.config)
+    )
+    # photos, rating, hours and address crawled from Google Maps, if this computer has a
+    # snapshot (notes N36, N38); otherwise both tables stay empty
+    ids_types = pd.concat(
+        [dest[["destination_id", "destination_type"]]]
+        + ([lab[["destination_id", "destination_type"]]] if lab is not None else [])
+    )
+    out["place_media"], out["place_photos"] = place_media.read(
+        ctx.config.data_dir / "places", ids_types, osm_details.window_times(ctx.config)
     )
     return out
 

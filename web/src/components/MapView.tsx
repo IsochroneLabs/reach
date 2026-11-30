@@ -106,7 +106,10 @@ export function MapView({
     website: string
     more: string
     hours: string
+    hoursSource: string
     source: string
+    photoPrev: string
+    photoNext: string
     choose: string
     avoid: string
   }
@@ -371,16 +374,49 @@ export function MapView({
     if (!ready || !map.current || !lib || !activePoi) return
     const box = document.createElement('div')
     box.className = 'poi-card'
-    // photo of the place (N33): absolute, or a path below our own API
-    if (activePoi.photo && /^(https?:\/\/|\/)/.test(activePoi.photo)) {
+    // photos of the place (N33, N38): absolute, or paths below our own API; one at a time
+    const photos = (activePoi.photos ?? [])
+      .filter((p) => /^(https?:\/\/|\/)/.test(p))
+      .map((p) => (p.startsWith('/') ? `${API_BASE}${p}` : p))
+    if (photos.length) {
+      const figure = document.createElement('figure')
+      figure.className = 'poi-card-gallery'
       const img = document.createElement('img')
       img.className = 'poi-card-photo'
-      img.src = activePoi.photo.startsWith('/') ? `${API_BASE}${activePoi.photo}` : activePoi.photo
       img.alt = ''
-      img.loading = 'lazy'
       img.referrerPolicy = 'no-referrer'
-      img.addEventListener('error', () => img.remove())
-      box.append(img)
+      let shown = 0
+      const count = document.createElement('span')
+      const show = (i: number) => {
+        shown = (i + photos.length) % photos.length
+        img.src = photos[shown]
+        count.textContent = `${shown + 1} / ${photos.length}`
+      }
+      img.addEventListener('error', () => {
+        if (photos.length === 1) figure.remove()
+      })
+      figure.append(img)
+      if (photos.length > 1) {
+        const nav = document.createElement('figcaption')
+        nav.className = 'poi-card-gallery-nav'
+        const step = (label: string, text: string, by: number) => {
+          const b = document.createElement('button')
+          b.type = 'button'
+          b.className = 'btn-link'
+          b.textContent = text
+          b.setAttribute('aria-label', label)
+          b.addEventListener('click', (e) => {
+            e.stopPropagation()
+            show(shown + by)
+          })
+          return b
+        }
+        count.className = 'num small'
+        nav.append(step(poiText.photoPrev, '‹', -1), count, step(poiText.photoNext, '›', 1))
+        figure.append(nav)
+      }
+      show(0)
+      box.append(figure)
     }
     const title = document.createElement('p')
     title.className = 'poi-card-title'
@@ -389,6 +425,24 @@ export function MapView({
     detail.className = 'poi-card-detail'
     detail.textContent = activePoi.detail
     box.append(title, detail)
+    if (activePoi.businessStatus) {
+      const status = document.createElement('p')
+      status.className = 'poi-card-status'
+      status.textContent = activePoi.businessStatus
+      box.append(status)
+    }
+    if (activePoi.category) {
+      const category = document.createElement('p')
+      category.className = 'poi-card-category'
+      category.textContent = activePoi.category
+      box.append(category)
+    }
+    if (activePoi.address) {
+      const address = document.createElement('p')
+      address.className = 'poi-card-address'
+      address.textContent = activePoi.address
+      box.append(address)
+    }
     if (activePoi.rating != null && activePoi.ratingLabel) {
       const rating = document.createElement('p')
       rating.className = 'poi-card-rating'
@@ -411,7 +465,7 @@ export function MapView({
     if (activePoi.hours?.length) {
       const head = document.createElement('p')
       head.className = 'poi-card-head'
-      head.textContent = poiText.hours
+      head.textContent = activePoi.hoursFromSource ? poiText.hoursSource : poiText.hours
       const ul = document.createElement('ul')
       ul.className = 'poi-card-hours'
       for (const line of activePoi.hours) {
@@ -439,7 +493,7 @@ export function MapView({
       box.append(a)
     }
     // photo and rating are the source's: credit and link to the place there
-    if ((activePoi.photo || activePoi.rating != null) && activePoi.source && /^https?:\/\//.test(activePoi.source)) {
+    if ((photos.length || activePoi.rating != null) && activePoi.source && /^https?:\/\//.test(activePoi.source)) {
       const credit = document.createElement('a')
       credit.className = 'poi-card-credit'
       credit.href = activePoi.source

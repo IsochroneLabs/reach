@@ -455,23 +455,90 @@ listings:
   source: wg_gesucht
   base_url: https://www.wg-gesucht.de
   # Search result pages for Tübingen (city id 127), 20 ads per page; {page} counts from 0.
-  # Checked by hand 27 Nov 2026 (one request per path).
+  # Checked by hand 27 Nov 2026 (one request per path). The crawl follows the pagination of page
+  # 0 to the last page, without a cap: every ad in Tübingen, the app filters (Juju 30 Nov 2026;
+  # 16 pages of WG rooms that day). `--max-pages N` limits a test run.
   search_paths:
     wg_room: /wg-zimmer-in-Tuebingen.127.0.1.{page}.html
     studio: /1-zimmer-wohnungen-in-Tuebingen.127.1.1.{page}.html
     flat: /wohnungen-in-Tuebingen.127.2.1.{page}.html
-  max_search_pages: 10
   # Polite crawling: one request at a time, at least request_interval_s apart; generic client name,
   # no personal contact data (AGENTS.md).
-  request_interval_s: 20
+  # 30 s (was 20; Juju 30 Nov 2026, N37): slower instead of hidden; daily runs fetch only new ads.
+  request_interval_s: 30
   timeout_s: 30
   user_agent: "reach-student-project (University of Tuebingen course project)"
+  # On a block or captcha page: wait, try again, then write a partial snapshot (notes N37).
+  block_pause_s: 900
+  block_retries: 3
+  # Timeouts, network errors and 5xx: retry after 30, 60, 120 s, then a partial snapshot (N37).
+  network_retries: 3
+  network_backoff_s: 30
+  # Warn when fewer ads are found than the search says it has (notes N37).
+  min_complete_share: 0.95
   # Listings missing from the search pages are dropped after this many days (O24).
   retention_days: 3
   keep_snapshots: 3
   # Free text kept per listing, after contact data is stripped.
   description_max_chars: 400
   title_max_chars: 120
+
+# Place details (photos, rating, opening hours) of Google Maps for a local preview (notes N36).
+# Off here: run it with a local copy of this file that sets `enabled: true`, e.g.
+# `uv run python -m reach_pipeline.places.crawl --config <copy>`, then `… places.preview`.
+# Not part of `make refresh`, nothing goes into PostGIS or the app. Google's terms forbid the
+# scraping and the photos are not ours (N33, N36): the results stay on the computer that ran
+# it; the team decides on a licensed source (Places API or OSM + Wikimedia) for production.
+place_media:
+  enabled: false
+  provider: google_maps
+  # Polite crawling: one request at a time, at least request_interval_s apart.
+  request_interval_s: 2.0
+  timeout_s: 30
+  user_agent: "reach-student-project (University of Tuebingen course project)"
+  # A place of the source further away than this from our OSM point is not our place.
+  max_match_distance_m: 250
+  # Places without a name (most sport pitches, many parks): searched as "<category> <nearest
+  # street>, <city>" and matched only this close (notes N38).
+  unnamed_street_max_m: 250
+  unnamed_max_match_distance_m: 75
+  # ... and only this close when their type has no category words below
+  unchecked_max_match_distance_m: 40
+  # Google categories (as Google writes them in German, substrings, case-insensitive) that
+  # confirm a match, per destination type or "type:label". A new destination type is searched
+  # without an entry (name and distance only, the crawl log names it): add its words here.
+  categories:
+    mensa: [Mensa, Kantine, Cafeteria, Restaurant, Café, Imbiss]
+    library: [Bibliothek, Bücherei, Archiv]
+    grocery: [Supermarkt, Discounter, Lebensmittel, Bio, Markt, Reformhaus, Feinkost, Asia]
+    pharmacy: [Apotheke]
+    doctor: [Arzt, Ärzt, Praxis, Medizin, Klinik, Psycho, Therap, Gesundheit, Zentrum]
+    park: [Park, Grünanlage, Garten, Spielplatz, Natur, Wald, Erholung, Friedhof, Aussicht]
+    place_of_worship: [Kirche, Gemeinde, Kapelle, Moschee, Synagoge, Tempel, Kloster, Pfarr, Relig, Gebet]
+    nightlife: [Bar, Kneipe, Club, Pub, Disco, Lounge, Biergarten, Cocktail, Wein, Brauerei, Lokal]
+    cinema_theatre: [Kino, Theater, Bühne, Konzert, Oper, Kabarett, Kultur, Veranstaltung]
+    main_station: [Bahnhof, Bahn]
+    university_sports: [Sport, Universität, Hochschul]
+    sport: [Sport, Fitness, Platz, Halle, Verein, Studio, Bad, Stadion, Anlage, Club, Center, Zentrum, Tennis, Fußball, Kletter, Boulder, Yoga, Tanz, Golf, Reit, Schwimm, Kampf, Bowling, Kegel, Billard, Skate, Ruder, Kanu, Segel, Schieß, Bogen, Eis]
+    sport:football: [Fußball, Sportplatz, Bolzplatz, Stadion, Sportanlage, Sportverein]
+    sport:tennis: [Tennis]
+    sport:swimming: [Schwimm, Bad]
+    sport:climbing: [Kletter, Boulder]
+    sport:fitness: [Fitness, Studio, Gym, Sport]
+    sport:yoga: [Yoga, Pilates]
+    sport:dance: [Tanz]
+    hobby: [Musik, Kunst, Atelier, Verein, Werkstatt, Schule, Club, Spiel, Chor, Theater, Kurs, Kultur, Bildung, Zentrum]
+  # Photos per place (0 = none), downloaded in our own size into data/places/<snapshot>/.
+  # 10 (Juju, 30 Nov 2026); the search answer often carries only about three.
+  photos_per_destination: 10
+  photo_width_px: 640
+  photo_height_px: 360
+  # 0 = every destination and label of the latest run.
+  max_destinations: 0
+  retention_snapshots: 3
+  # Stop after this many searches in a row without a readable answer (failed places are asked
+  # again by the next run).
+  max_consecutive_failures: 5
 
 # API (arch. §9), read by reach_api.settings; the pipeline ignores this section. DRAFT.
 api:

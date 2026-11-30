@@ -46,6 +46,7 @@ test('an address opens Check with fit, rank, trips and data date', async ({ page
   await expect(card.getByTestId('rank')).toContainText(/Better than \d+ % of places in Tübingen|Among the best 5 %/)
   await expect(card.getByTestId('weekly')).toHaveCount(0)
   await expect(card.getByTestId('trip-row').first()).toContainText(/Tue, arrive by 8:10/)
+  await expect(card.getByTestId('trip-row').filter({ hasText: 'Supermarket' })).toContainText('★ 4.2 of 5 (118 reviews)')
   await expect(card.getByTestId('data-note')).toContainText('Sample data')
 })
 

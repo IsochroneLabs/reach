@@ -261,7 +261,10 @@ export function MapArea() {
               website: t('poi.website'),
               more: t('poi.more'),
               hours: t('poi.hours'),
+              hoursSource: t('poi.hoursSource'),
               source: t('poi.source'),
+              photoPrev: t('poi.photoPrev'),
+              photoNext: t('poi.photoNext'),
               choose: t('poi.choose'),
               avoid: t('poi.avoid'),
             }}

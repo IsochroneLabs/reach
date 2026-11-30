@@ -143,8 +143,8 @@ export interface Trip {
   /** open at the time of the trip window; missing = unknown (N29) */
   open_in_window?: boolean
   /**
-   * PLANNED (N33), not served yet: place details of a source still to be chosen. The POI card
-   * shows them as soon as the API sends them.
+   * Place details crawled from Google Maps (N38), only where the run has a crawl snapshot: the
+   * POI card shows them, else they are missing.
    */
   /** rating of the place at the source, 0–5 */
   rating?: number
@@ -154,6 +154,14 @@ export interface Trip {
   photos?: string[]
   /** the page of the place at the source (credit link for photo and rating) */
   place_url?: string
+  /** address of the place at the source */
+  address?: string
+  /** the source's main category, in German as the source writes it (N38) */
+  category?: string
+  /** the source's business status if it says one, e.g. "Dauerhaft geschlossen" (N38) */
+  business_status?: string
+  /** set when the opening hours come from the source, not from OpenStreetMap */
+  opening_hours_source?: 'google_maps'
 }
 
 /** PROPOSED (N17): per destination type, what it adds to the fit. */
