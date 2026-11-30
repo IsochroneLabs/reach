@@ -316,7 +316,12 @@ def test_failed_searches_are_asked_again_and_a_run_of_failures_stops(tmp_path: P
 
     cfg = load_config(REPO / "config" / "config.yaml")
     media = cfg.place_media.model_copy(
-        update={"enabled": True, "photos_per_destination": 0, "max_consecutive_failures": 1}
+        update={
+            "enabled": True,
+            "photos_per_destination": 0,
+            "max_consecutive_failures": 1,
+            "max_pauses": 0,
+        }
     )
     cfg = cfg.model_copy(update={"data_dir": tmp_path, "place_media": media})
     _run(tmp_path)
@@ -360,3 +365,47 @@ def test_publish_inputs_list_every_snapshot_file(tmp_path: Path) -> None:
         "20261130T120000Z/places.parquet",
     ]
     assert not any(n.startswith("preview") for n in names)
+
+
+def test_a_run_of_failures_pauses_then_goes_on(tmp_path: Path) -> None:
+    from reach_pipeline.config import load_config
+    from reach_pipeline.errors import ExternalError
+
+    cfg = load_config(REPO / "config" / "config.yaml")
+    media = cfg.place_media.model_copy(
+        update={
+            "enabled": True,
+            "photos_per_destination": 0,
+            "max_consecutive_failures": 1,
+            "failure_pause_s": 60,
+            "max_pauses": 1,
+        }
+    )
+    cfg = cfg.model_copy(update={"data_dir": tmp_path, "place_media": media})
+    _run(tmp_path)
+
+    class FailTwice:
+        requests = 0
+        asked: list[str] = []
+
+        def search(self, query: str, photo_limit: int = 0) -> list:
+            self.asked.append(query)
+            if len(self.asked) <= 2:
+                raise ExternalError("places: unexpected answer from Google")
+            return []
+
+    waits: list[float] = []
+    client = FailTwice()
+    out = crawl.run(cfg, client=client, sleep=waits.append)  # type: ignore[arg-type]
+    assert waits == [60]  # one pause, then on instead of stopping
+    rows = pd.read_parquet(out / "places.parquet").set_index("destination_id")
+    assert list(rows["status"]) == ["failed", "failed", "no_query"]  # the run reached the end
+
+
+def test_since_leaves_out_older_snapshots(tmp_path: Path) -> None:
+    for snap, status in (("20261127T000000Z", "no_match"), ("20261130T181512Z", "matched")):
+        (tmp_path / snap).mkdir()
+        crawl.write(tmp_path / snap, [{"destination_id": f"park:{snap[:8]}", "status": status}], [])
+    known = crawl.previous(tmp_path, since="20261130T181512Z")
+    assert known is not None and list(known["destination_id"]) == ["park:20261130"]
+    assert len(crawl.previous(tmp_path)) == 2  # type: ignore[arg-type]

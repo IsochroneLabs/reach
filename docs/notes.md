@@ -793,6 +793,11 @@ anonymised or synthetic.
   on Juju's computer and are not published. The branch also holds the 27 Nov drafts of the run
   schema, API and POI card fields for the place details; they are not part of the data contract
   (Juju: "warte damit").
+  **Long crawls (30 Nov, evening):** Google stops answering after about an hour of searches.
+  After `max_consecutive_failures` the crawl now writes what it has, waits `failure_pause_s`
+  (900 s) and goes on, at most `max_pauses` (8) times before it stops. `--since <snapshot id>`
+  goes on with a refresh that stopped: only snapshots from that id on count as asked, so the
+  answers of the older crawl it refreshes are asked again.
 - **Decision open for production:** licensed source for photos, ratings and hours: Google Places
   API (key, billing account, Google's caching limits, conflicts with rule 8 if fetched at
   runtime) or OSM + Wikimedia Commons (free, credit needed, no ratings).
