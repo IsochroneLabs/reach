@@ -2,7 +2,8 @@
 details (opening hours, website, wheelchair) and the place details crawled from Google Maps
 (photos, rating, number of reviews, address, opening hours) so the app can show and label the
 places it routes to (notes N29, N40). Details come from `current.destination_details` and
-`current.place_media`; runs without those tables give points only.
+`current.place_media`; runs without those tables give points only. `places()` lists every place
+of every type (not the campus) with the same details, for the map's place pins (notes N42).
 """
 
 from __future__ import annotations
@@ -113,3 +114,101 @@ def add_media(trip: dict[str, Any], m: dict[str, Any]) -> None:
         trip["opening_hours_source"] = "google_maps"
         if m.get("open_in_window") is not None:
             trip["open_in_window"] = bool(m["open_in_window"])
+
+
+_PLACES = """
+SELECT destination_id, destination_type, name, NULL::text AS label, geom, 0 AS src
+FROM current.destinations WHERE destination_type <> %(campus)s
+UNION ALL
+SELECT destination_id, destination_type, name, label, geom, 1 AS src
+FROM current.destination_labels WHERE offered
+"""
+_DETAILS_COLS = "dd.opening_hours, dd.website, dd.wheelchair, dd.open_in_window"
+_MEDIA_COLS = """pm.address, pm.place_url, pm.rating, pm.review_count,
+       pm.opening_hours AS m_opening_hours, pm.website AS m_website,
+       pm.open_in_window AS m_open_in_window, pm.categories, pm.business_status,
+       COALESCE(ph.photos, 0) AS photos"""
+_MEDIA_JOIN = """LEFT JOIN current.place_media pm USING (destination_id)
+LEFT JOIN (SELECT destination_id, count(*)::int AS photos FROM current.place_photos
+           GROUP BY destination_id) ph USING (destination_id)"""
+
+
+def places_query(with_details: bool, with_media: bool) -> str:
+    """Every place with its point, OSM details and crawled details (where the run has them)."""
+    cols = [
+        "p.destination_id",
+        "p.destination_type",
+        "p.name",
+        "p.label",
+        "p.src",
+        "ST_X(ST_Transform(p.geom, 4326)) AS lon",
+        "ST_Y(ST_Transform(p.geom, 4326)) AS lat",
+    ]
+    joins = []
+    if with_details:
+        cols.append(_DETAILS_COLS)
+        joins.append("LEFT JOIN current.destination_details dd USING (destination_id)")
+    if with_media:
+        cols.append(_MEDIA_COLS)
+        joins.append(_MEDIA_JOIN)
+    return f"SELECT {', '.join(cols)}\nFROM ({_PLACES}) p\n" + "\n".join(joins)
+
+
+def merge_places(rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """One entry per place: the brand, group and category rows of a place share its point.
+
+    The entry takes the id of the row with crawled details (else the plain destination), so its
+    photo URLs match; `labels` collects the labels of all its rows.
+    """
+    groups: dict[tuple, list[dict[str, Any]]] = {}
+    for r in rows:
+        if r.get("lon") is None:
+            continue
+        key = (r["destination_type"], round(float(r["lon"]), 6), round(float(r["lat"]), 6))
+        groups.setdefault(key, []).append(r)
+    out = []
+    for (dtype, lon, lat), members in groups.items():
+        base = min(
+            members,
+            key=lambda r: (
+                r.get("rating") is None and not r.get("photos"),
+                r["src"],
+                r["destination_id"],
+            ),
+        )
+        place: dict[str, Any] = {
+            "destination_id": base["destination_id"],
+            "destination_type": dtype,
+            "name": next((r["name"] for r in [base, *members] if r.get("name")), None),
+            "labels": sorted({r["label"] for r in members if r.get("label")}),
+            "point": [lon, lat],
+        }
+        for key in DETAILS:
+            value = next((r[key] for r in [base, *members] if r.get(key)), None)
+            if value:
+                place[key] = value
+        if base.get("open_in_window") is not None:
+            place["open_in_window"] = bool(base["open_in_window"])
+        media = {
+            "rating": base.get("rating"),
+            "review_count": base.get("review_count"),
+            "photos": base.get("photos"),
+            "address": base.get("address"),
+            "place_url": base.get("place_url"),
+            "business_status": base.get("business_status"),
+            "categories": base.get("categories"),
+            "website": base.get("m_website"),
+            "opening_hours": base.get("m_opening_hours"),
+            "open_in_window": base.get("m_open_in_window"),
+        }
+        add_media(place, media)
+        out.append(place)
+    return sorted(out, key=lambda p: p["destination_id"])
+
+
+async def places(db: Database) -> list[dict[str, Any]]:
+    """Every place of the run except the campus, with details (GET /api/places, notes N42)."""
+    details = await db.fetch(Q_DETAILS_EXIST)
+    media = await db.fetch(Q_MEDIA_EXIST)
+    sql = places_query(bool(details and details[0]["ok"]), bool(media and media[0]["ok"]))
+    return merge_places(await db.fetch(sql, {"campus": CAMPUS}))
