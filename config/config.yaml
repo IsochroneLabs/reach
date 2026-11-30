@@ -471,6 +471,9 @@ listings:
   # On a block or captcha page: wait, try again, then write a partial snapshot (notes N37).
   block_pause_s: 900
   block_retries: 3
+  # Timeouts, network errors and 5xx: retry after 30, 60, 120 s, then a partial snapshot (N37).
+  network_retries: 3
+  network_backoff_s: 30
   # Warn when fewer ads are found than the search says it has (notes N37).
   min_complete_share: 0.95
   # Listings missing from the search pages are dropped after this many days (O24).

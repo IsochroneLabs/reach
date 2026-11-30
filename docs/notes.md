@@ -757,3 +757,8 @@ the result with the site's own count, and a block lost the whole crawl.
   (deployment runbook step 8). Changing the user agent, proxies or captcha solvers to get past a
   block were asked about and are ruled out (architecture §7). The permission mail to SMP
   (extension plan appendix A) is the way to a crawl without that risk; Juju sends it.
+- **Network errors (30 Nov, first full run):** the fetcher had no retries, so one 30 s timeout
+  after 170 of 315 new ads ended the run with exit 1 and nothing was published. Now timeouts,
+  network errors and 5xx are retried after 30, 60 and 120 s (`network_retries`,
+  `network_backoff_s`); an ad that is gone (404/410) is skipped; any error that stays ends like a
+  block: partial snapshot, published, exit 3, the next run continues.

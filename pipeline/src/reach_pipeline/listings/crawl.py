@@ -53,6 +53,10 @@ class Blocked(ExternalError):
     """WG-Gesucht answered with a block or captcha page, or HTTP 403/429."""
 
 
+class Gone(ExternalError):
+    """The ad was taken down (HTTP 404/410) between the search and its fetch."""
+
+
 _BLOCKED = re.compile(r"captcha|Sicherheitsabfrage|Zugriff verweigert|Access denied", re.I)
 # Markers of a real search or ad page; a block word on such a page (e.g. a login captcha
 # script) is not a block.
@@ -77,13 +81,24 @@ class Fetcher:
         wait = self.cfg.request_interval_s - (time.monotonic() - self._last)
         if self._last and wait > 0:
             time.sleep(wait)
-        try:
-            r = self.client.get(url)
-        except httpx.TransportError as exc:
-            raise ExternalError(f"listings: GET {url} failed: {exc}") from exc
-        finally:
-            self._last = time.monotonic()
-            self.requests += 1
+        for attempt in range(self.cfg.network_retries + 1):
+            try:
+                r = self.client.get(url)
+                failed = f"HTTP {r.status_code}" if r.status_code >= 500 else None
+            except httpx.TransportError as exc:
+                failed = str(exc) or type(exc).__name__
+            finally:
+                self._last = time.monotonic()
+                self.requests += 1
+            if failed is None:
+                break
+            if attempt == self.cfg.network_retries:
+                raise ExternalError(f"listings: GET {url} failed: {failed}")
+            pause = self.cfg.network_backoff_s * 2**attempt
+            log.warning("listings: GET %s failed (%s); again in %.0f s", url, failed, pause)
+            time.sleep(pause)
+        if r.status_code in (404, 410):
+            raise Gone(f"listings: {url} is gone (HTTP {r.status_code})")
         if r.status_code in (403, 429):
             raise Blocked(f"listings: blocked at {url} (HTTP {r.status_code})")
         word = _BLOCKED.search(r.text or "")
@@ -239,11 +254,18 @@ def run(cfg: Config, max_pages: int | None = None, client: httpx.Client | None =
         len(done),
         len(todo),
     )
-    blocked: Blocked | None = None
+    blocked: ExternalError | None = None
+    gone = 0
     for i, hit in enumerate(todo, start=1):
         try:
             raw = patient_get(fetcher, lc, hit.url)
-        except Blocked as exc:
+        except Gone as exc:
+            # taken down between the search and now: nothing to keep
+            log.info("%s; skipped", exc)
+            gone += 1
+            continue
+        except ExternalError as exc:
+            # a block that did not end or a network that stays down: keep what we have
             blocked = exc
             break
         ad = parse_ad(
@@ -287,7 +309,7 @@ def run(cfg: Config, max_pages: int | None = None, client: httpx.Client | None =
         int(geo["cell_id"].notna().sum()),
     )
     if blocked is not None:
-        missing = len(todo) - (len(rows) - len(done))
+        missing = len(todo) - (len(rows) - len(done)) - gone
         raise PartialCrawl(
             f"{blocked}; snapshot {snapshot_id} without {missing} new ads: run again to continue",
             out_dir,
@@ -299,7 +321,7 @@ def run(cfg: Config, max_pages: int | None = None, client: httpx.Client | None =
 
 
 class PartialCrawl(ExternalError):
-    """The crawl was blocked: a snapshot was written, but without every new ad."""
+    """The crawl was stopped (block, network): a snapshot was written, without every new ad."""
 
     def __init__(self, message: str, snapshot: Path) -> None:
         super().__init__(message)

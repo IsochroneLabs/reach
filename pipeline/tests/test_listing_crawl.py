@@ -214,3 +214,40 @@ def test_a_block_is_waited_out_then_continued_from_the_partial_rows(tmp_path, mo
     assert {"wg_gesucht:90000006", "wg_gesucht:90000007", "wg_gesucht:90000008"} <= set(
         final["listing_id"]
     )
+
+
+def test_network_errors_are_retried_gone_ads_skipped_then_a_partial_snapshot(
+    tmp_path, monkeypatch
+) -> None:
+    monkeypatch.setattr(crawl.time, "sleep", lambda s: None)
+    cfg = _cfg(tmp_path)
+    lst = cfg.listings.model_copy(update={"max_search_pages": None, "network_retries": 2})
+    cfg = cfg.model_copy(update={"listings": lst})
+    _run_dir(tmp_path)
+    pages = _site([[90000001, 90000002, 90000003, 90000004]], total=4)
+    timeouts = {f"/{AD_PATH}.90000002.html": 2}  # two timeouts, then the page
+    gone = {f"/{AD_PATH}.90000003.html"}  # taken down after the search
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        path = request.url.path
+        if timeouts.get(path, 0) > 0:
+            timeouts[path] -= 1
+            raise httpx.ReadTimeout("timed out", request=request)
+        if path in gone:
+            return httpx.Response(404, text="")
+        return httpx.Response(200, text=pages.get(path, ""))
+
+    client = httpx.Client(base_url=lst.base_url, transport=httpx.MockTransport(handler))
+    out = gpd.read_parquet(crawl.run(cfg, client=client) / "listings.parquet")
+    ids = set(out["listing_id"])
+    assert {"wg_gesucht:90000002", "wg_gesucht:90000004"} <= ids
+    assert "wg_gesucht:90000003" not in ids
+
+    # the network stays down: the ads so far are a partial snapshot (exit code 3), not lost
+    pages.update(_site([[90000001, 90000006, 90000007]], total=3))
+    timeouts[f"/{AD_PATH}.90000007.html"] = 99
+    with pytest.raises(crawl.PartialCrawl) as err:
+        crawl.run(cfg, client=client)
+    partial = gpd.read_parquet(err.value.snapshot / "listings.parquet")
+    assert "wg_gesucht:90000006" in set(partial["listing_id"])
+    assert "timed out" in str(err.value) and "without 1 new ads" in str(err.value)
