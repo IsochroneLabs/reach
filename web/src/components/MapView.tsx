@@ -106,6 +106,7 @@ export function MapView({
     website: string
     more: string
     hours: string
+    hoursSource: string
     source: string
     choose: string
     avoid: string
@@ -389,6 +390,12 @@ export function MapView({
     detail.className = 'poi-card-detail'
     detail.textContent = activePoi.detail
     box.append(title, detail)
+    if (activePoi.address) {
+      const address = document.createElement('p')
+      address.className = 'poi-card-address'
+      address.textContent = activePoi.address
+      box.append(address)
+    }
     if (activePoi.rating != null && activePoi.ratingLabel) {
       const rating = document.createElement('p')
       rating.className = 'poi-card-rating'
@@ -411,7 +418,7 @@ export function MapView({
     if (activePoi.hours?.length) {
       const head = document.createElement('p')
       head.className = 'poi-card-head'
-      head.textContent = poiText.hours
+      head.textContent = activePoi.hoursFromSource ? poiText.hoursSource : poiText.hours
       const ul = document.createElement('ul')
       ul.className = 'poi-card-hours'
       for (const line of activePoi.hours) {

@@ -508,7 +508,7 @@ dialog.about::backdrop { background: rgb(17 17 17 / 40%); }
 .poi-card .poi-card-open.is-closed { font-weight: 400; color: var(--muted); }
 .poi-card .poi-card-head { margin: var(--s-2) 0 0; font-family: var(--f-mono); font-size: var(--t-micro); text-transform: uppercase; letter-spacing: 0.04em; color: var(--muted); }
 .poi-card ul.poi-card-hours { margin: 0; padding: 0; list-style: none; font-family: var(--f-mono); font-size: var(--t-micro); }
-.poi-card-credit { display: block; margin-top: var(--s-1); font-size: var(--t-micro); color: var(--muted); }
+.poi-card-credit, .poi-card a.poi-card-credit { display: block; margin-top: var(--s-1); font-size: var(--t-micro); color: var(--muted); }
 /* destinations of the open listing (N29): dot at the place, label to the right */
 .poi-marker { display: flex; align-items: center; gap: var(--s-1); padding: 0; border: 0; background: none; font: inherit; color: inherit; text-align: left; cursor: pointer; }
 .poi-marker:focus-visible .poi-label { outline: 2px solid var(--focus); outline-offset: 1px; }
@@ -520,6 +520,7 @@ dialog.about::backdrop { background: rgb(17 17 17 / 40%); }
 .poi-card p { margin: 0; }
 .poi-card-title { font-weight: 600; }
 .poi-card-detail { font-family: var(--f-mono); color: var(--grey-1); }
+.poi-card .poi-card-address { margin-top: 2px; font-size: var(--t-micro); color: var(--muted); }
 .poi-card ul { list-style: none; margin: var(--s-1) 0 0; padding: 0; }
 .poi-card li { padding: 1px 0; border-top: 1px solid var(--rule); }
 .poi-card a { display: inline-block; margin-top: var(--s-1); color: var(--ink); }
@@ -613,3 +614,6 @@ dialog.about::backdrop { background: rgb(17 17 17 / 40%); }
 .bp-S .map-hint { top: auto; right: auto; left: 50%; transform: translateX(-50%); bottom: calc(32vh + 0.6rem); white-space: nowrap; }
 /* the WG hover card has nothing to click: let the pointer through, so it never covers its square */
 .listing-popup { pointer-events: none; }
+
+/* Google Maps rating of a place in the trips table (N38) */
+.trip-rating { display: block; font-family: var(--f-mono); font-size: var(--t-micro); color: var(--grey-1); }

@@ -261,6 +261,7 @@ export function MapArea() {
               website: t('poi.website'),
               more: t('poi.more'),
               hours: t('poi.hours'),
+              hoursSource: t('poi.hoursSource'),
               source: t('poi.source'),
               choose: t('poi.choose'),
               avoid: t('poi.avoid'),

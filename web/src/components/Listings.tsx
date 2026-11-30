@@ -46,6 +46,8 @@ function Photo({ listing, big }: { listing: Listing; big?: boolean }) {
 
 /** Rows in the trips table and labelled places on the map (N29). */
 const MAX_TRIPS = 6
+/** campus buildings shown on a WG (largest shares first): the other destinations keep their rows */
+const MAX_CAMPUS_TRIPS = 3
 
 /** "Supermarket: Rewe", "Campus: Morgenstelle"; the type alone when the place has no name. */
 function tripLabel(typeName: string, tr: Trip): string {
@@ -159,8 +161,12 @@ function useListingPlace(
     .sort((a, b) => b[1].importance - a[1].importance)
     .map(([k]) => k)
   const trips = detail?.trips ?? []
-  const rows = chooseTrips(trips, state.profile.modes, keys, { avoid, prefer })
-    .slice(0, MAX_TRIPS)
+  const chosen = chooseTrips(trips, state.profile.modes, keys, { avoid, prefer })
+  // since the campus is a mix of single buildings (N31) it would fill every row on its own
+  const campus = chosen.filter((c) => c.key === 'campus_site').slice(0, MAX_CAMPUS_TRIPS)
+  const rest = chosen.filter((c) => c.key !== 'campus_site').slice(0, MAX_TRIPS)
+  const rows = chosen
+    .filter((c) => campus.includes(c) || rest.includes(c))
     .map((c) => ({ key: c.key, trip: c.trip, options: alternatives(trips, state.profile.modes, c.key, avoid) }))
   return { rows, detail, failed }
 }
@@ -366,6 +372,8 @@ function Detail({ listing }: { listing: Listing }) {
           ratingLabel: tr.rating != null ? ratingLabel(tr.rating, tr.review_count) : undefined,
           photo: tr.photos?.[0],
           source: tr.place_url,
+          address: tr.address,
+          hoursFromSource: tr.opening_hours_source === 'google_maps',
           choices:
             key === 'campus_site'
               ? undefined

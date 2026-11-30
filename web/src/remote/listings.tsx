@@ -40,6 +40,10 @@ export interface Poi {
   openLabel?: string
   /** credit link for photo and rating */
   source?: string
+  /** address of the place (N38) */
+  address?: string
+  /** the opening hours come from Google Maps, not from OpenStreetMap (N38) */
+  hoursFromSource?: boolean
   /** the places of the same type the student can pick instead (N34); undefined for the campus */
   choices?: { id: string; label: string; current: boolean }[]
   onChoose?: (id: string) => void
