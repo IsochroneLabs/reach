@@ -185,6 +185,7 @@ def test_publish_takes_the_newest_answer_and_only_its_photos(tmp_path: Path) -> 
                 "opening_hours": "Mo-Sa 08:00-20:00",
             },
             base | {"destination_id": "doctor:3", "status": "no_match"},
+            base | {"destination_id": "park:1", "status": "failed"},
         ],
         [],
     )
@@ -197,6 +198,7 @@ def test_publish_takes_the_newest_answer_and_only_its_photos(tmp_path: Path) -> 
     media, photos = publish.read(tmp_path, ids, {"grocery": (0, 18 * 60)})
     m = media.set_index("destination_id")
     assert set(m.index) == {"grocery:2", "park:1"}  # no_match stays out
+    assert m.loc["park:1", "rating"] == 4.0  # a newer failed search keeps the older answer
     assert m.loc["grocery:2", "rating"] == 4.5  # newest answer wins
     assert bool(m.loc["grocery:2", "open_in_window"]) is True  # Monday 18:00
     assert photos.empty  # the old photo belongs to the old answer
@@ -343,3 +345,18 @@ def test_failed_searches_are_asked_again_and_a_run_of_failures_stops(tmp_path: P
     again = Empty()
     crawl.run(cfg, client=again)  # type: ignore[arg-type]
     assert "Anlagenpark, Tübingen" in again.asked  # the failed place is asked again
+
+
+def test_publish_inputs_list_every_snapshot_file(tmp_path: Path) -> None:
+    from reach_pipeline.places import publish
+
+    for name in ("20261130T100000Z", "20261130T120000Z"):
+        (tmp_path / name).mkdir()
+        crawl.write(tmp_path / name, [{"destination_id": "park:1", "status": "matched"}], [])
+    (tmp_path / "preview").mkdir()
+    names = [f"{p.parent.name}/{p.name}" for p in publish.snapshot_files(tmp_path)]
+    assert [n for n in names if n.endswith("places.parquet")] == [
+        "20261130T100000Z/places.parquet",
+        "20261130T120000Z/places.parquet",
+    ]
+    assert not any(n.startswith("preview") for n in names)

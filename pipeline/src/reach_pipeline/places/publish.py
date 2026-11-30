@@ -33,6 +33,11 @@ MEDIA_COLUMNS = [
 PHOTO_COLUMNS = ["destination_id", "photo_index", "content_type", "bytes"]
 
 
+def snapshot_files(root: Path) -> list[Path]:
+    """The snapshot files `read` takes, for the inputs of `publish`: a new crawl republishes."""
+    return sorted([*root.glob("*/places.parquet"), *root.glob("*/photos.parquet")])
+
+
 def empty() -> tuple[pd.DataFrame, pd.DataFrame]:
     return pd.DataFrame(columns=MEDIA_COLUMNS), pd.DataFrame(columns=PHOTO_COLUMNS)
 
@@ -54,6 +59,8 @@ def read(
     places = pd.concat(
         [pd.read_parquet(s / "places.parquet").assign(_snap=s.name) for s in newest_first]
     )
+    # a search that failed (no readable answer) says nothing about the place: an older answer stays
+    places = places[places["status"].ne("failed")]
     places = places.drop_duplicates("destination_id")  # the newest answer per place
     places = places[places["status"].eq("matched")]
     types = ids_types.drop_duplicates("destination_id").set_index("destination_id")

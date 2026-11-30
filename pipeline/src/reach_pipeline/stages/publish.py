@@ -374,6 +374,8 @@ def run(ctx: RunContext) -> Manifest:
     inputs = [
         config_input(ctx.config, CONFIG_SECTIONS),
         *file_inputs([*(p for p in paths.values() if p.exists()), *sql_files]),
+        # crawled place details (N40): a new or resumed crawl alone is a reason to publish
+        *file_inputs(place_media.snapshot_files(cfg.data_dir / "places")),
     ]
     previous = read_manifest(stage_dir)
     if is_up_to_date(previous, inputs):
