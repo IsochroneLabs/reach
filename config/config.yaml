@@ -455,17 +455,23 @@ listings:
   source: wg_gesucht
   base_url: https://www.wg-gesucht.de
   # Search result pages for Tübingen (city id 127), 20 ads per page; {page} counts from 0.
-  # Checked by hand 27 Nov 2026 (one request per path).
+  # Checked by hand 27 Nov 2026 (one request per path). The crawl follows the pagination of page
+  # 0 to the last page; max_search_pages is only a cap (30 Nov 2026: 16 pages of WG rooms).
   search_paths:
     wg_room: /wg-zimmer-in-Tuebingen.127.0.1.{page}.html
     studio: /1-zimmer-wohnungen-in-Tuebingen.127.1.1.{page}.html
     flat: /wohnungen-in-Tuebingen.127.2.1.{page}.html
-  max_search_pages: 10
+  max_search_pages: 40
   # Polite crawling: one request at a time, at least request_interval_s apart; generic client name,
   # no personal contact data (AGENTS.md).
   request_interval_s: 20
   timeout_s: 30
   user_agent: "reach-student-project (University of Tuebingen course project)"
+  # On a block or captcha page: wait, try again, then write a partial snapshot (notes N37).
+  block_pause_s: 900
+  block_retries: 3
+  # Warn when fewer ads are found than the search says it has (notes N37).
+  min_complete_share: 0.95
   # Listings missing from the search pages are dropped after this many days (O24).
   retention_days: 3
   keep_snapshots: 3

@@ -4,6 +4,7 @@ All notable changes to this project are documented in this file.
 
 ## [Unreleased]
 
+- WG-Gesucht crawl reads every search page instead of one per kind (all ~370 Tübingen ads instead of 60), checks the result against the site's count, waits out a block and resumes a stopped crawl (N37)
 - Interim deck of 25 Nov 2026 (`slides/2026-11-25-interim/`): user, use and build of the two modes *Find* and *Check*, with team feedback, Mentimeter QR code and the rendered PDF
 - University buildings (N35): the programme's teaching buildings are outlined building by building, and a click on any university building shows its name, address, institutes and the student's share of campus time there
 - WG search (N34): an opened WG shows all facts of the ad on top with the other ads below, filters and sort like WG-Gesucht for list and map, hover cards on the WG squares, and POIs can be swapped for another nearby place or avoided (kept in the browser, listed in the profile)

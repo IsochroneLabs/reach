@@ -727,3 +727,29 @@ Gebäude klicken und sehen, welches Gebäude das ist"). Web and the outline scri
   click does not open the cell under it.
 - After the full Alma crawl and `programmes build`, rerun the script (command in its docstring)
   and the fixtures (`make-fixtures.ts`) so they carry building ids.
+
+## N37. WG-Gesucht crawl: every ad, checked against the site's count, resumable
+
+**Status:** 30 Nov 2026 · **Related:** N20, N26, N36, architecture O24, data contract *Listings*
+
+Juju on 30 Nov 2026: WG-Gesucht lists 370 ads in Tübingen (318 WG rooms, 22 one-room flats, 29
+flats, a few houses), the app showed 60. Cause: the crawl of 27 Nov read one search page per kind
+(3 × 20 ads, N26), and `max_search_pages: 10` would have stopped at 200 WG rooms; nothing compared
+the result with the site's own count, and a block lost the whole crawl.
+
+- **Every page.** Page 0 of each kind links to its last page (16 pages of WG rooms on 30 Nov); the
+  crawl reads up to there and stops early at a page without new ads. `max_search_pages` is a cap
+  only, raised from 10 to 40.
+- **Checked.** The active chip of the search (`WG-Zimmer (318)`, else the page description) is the
+  site's count per kind. The crawl logs found vs. advertised per kind and warns below
+  `min_complete_share` (0.95). Houses (`haeuser-in-…`) are not a kind of the data contract and stay
+  out.
+- **Resumable.** Parsed ads (the same minimised rows as the snapshot, never raw pages) go to
+  `data/listings/partial/rows.parquet` every 10 ads; a new crawl takes them over if they are still
+  on the search pages and fetches only the rest. The file is removed after a complete crawl.
+- **A block is waited out.** On HTTP 403/429 or a captcha page the crawl waits `block_pause_s`
+  (900 s) and tries again, `block_retries` (3) times; it never tries to get around the block. Then
+  it writes a partial snapshot (known ads kept as before, the new ones fetched so far) and exits
+  with code 3; `make listings` still publishes it, and the next run continues.
+- **Time.** A first full crawl is about 370 ads + 18 search pages at 20 s ≈ 2 h 10 min. Daily runs
+  fetch the search pages and only the new ads (known ones are carried over, N26).

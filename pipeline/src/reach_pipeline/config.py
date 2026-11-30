@@ -499,6 +499,12 @@ class Listings(_Model):
     search_paths: dict[Literal["wg_room", "studio", "flat"], str] = Field(min_length=1)
     max_search_pages: int = Field(ge=1)
     request_interval_s: float = Field(ge=10)
+    # On a block or captcha page: wait block_pause_s and try again, at most block_retries times;
+    # then a partial snapshot is written and the next run continues (notes N37).
+    block_pause_s: float = Field(default=900, ge=0)
+    block_retries: int = Field(default=3, ge=0)
+    # Below this share of the ads the search says it has, the crawl warns (notes N37).
+    min_complete_share: float = Field(default=0.95, gt=0, le=1)
     timeout_s: float = Field(gt=0)
     user_agent: str = Field(min_length=1)
     retention_days: int = Field(ge=0)
