@@ -87,7 +87,7 @@ publishes into the local PostGIS and takes about a minute. All commands: [`AGENT
 **WG-Gesucht ads** are data and never go through GitHub. To see the same ads as a teammate, copy
 their snapshot folder (`data/listings/<snapshot>/listings.parquet`, about 100 kB) into your
 `data/listings/` and run `make listings-publish`; `make listings` crawls a new snapshot politely
-and publishes it (notes N36).
+and publishes it (notes N38).
 
 ## Data sources
 
@@ -98,8 +98,8 @@ and publishes it (notes N36).
 | [Destatis](https://www.destatis.de/) Zensus 2022, 100 m grid: population; average net cold rent | Where people live; rent (optional) | dl-de/by-2-0 |
 | Elevation tiles downloaded by Valhalla | Hills for walking and cycling | per source, attribution in the app |
 | `config/campus.yaml` (team), `config/university_buildings.csv` (university address list) | Campus areas, official university buildings | – |
-| [Alma](https://alma.uni-tuebingen.de/) course pages, crawled offline (notes N24, N31, N36) | Programmes and their teaching buildings (`config/programmes.csv`, `config/campus_buildings.csv`) | University of Tübingen; crawled politely by team decision |
-| [WG-Gesucht](https://www.wg-gesucht.de/) ads, crawled offline (notes N26, N36) | Open rooms and flats in *Find* (demo) | SMP GmbH & Co. KG; permission not yet requested, demo only |
+| [Alma](https://alma.uni-tuebingen.de/) course pages, crawled offline (notes N24, N31, N38) | Programmes and their teaching buildings (`config/programmes.csv`, `config/campus_buildings.csv`) | University of Tübingen; crawled politely by team decision |
+| [WG-Gesucht](https://www.wg-gesucht.de/) ads, crawled offline (notes N26, N38) | Open rooms and flats in *Find* (demo) | SMP GmbH & Co. KG; permission not yet requested, demo only |
 
 No public data APIs are called at runtime. Data is never committed to the repository.
 

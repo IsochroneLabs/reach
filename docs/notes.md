@@ -672,7 +672,7 @@ until the team decides. Options: Wikimedia Commons via the OSM tags `wikimedia_c
 `wikidata` (919 of 4,022 destinations and labels in the 27 Nov run, licence credit needed, no
 ratings), or the Google Places API (key and billing account, Google's caching limits). The
 unofficial Google Maps scraper left uncommitted in the main checkout (`places/`, "N31/N32") breaks
-Google's terms; on 30 Nov 2026 Juju had it finished for a local preview only (N36). OSM has opening hours for 1,836 of the 4,022 places. The
+Google's terms; on 30 Nov 2026 Juju had it finished for a local preview only (N38). OSM has opening hours for 1,836 of the 4,022 places. The
 sample data shows a sample photo (`web/public/sample-place.svg`), a rating and hours for every
 supermarket.
 
@@ -728,7 +728,7 @@ Gebäude klicken und sehen, welches Gebäude das ist"). Web and the outline scri
 - After the full Alma crawl and `programmes build`, rerun the script (command in its docstring)
   and the fixtures (`make-fixtures.ts`) so they carry building ids.
 
-## N36. The three scrapers: where the code is, how to run them, what is open
+## N38. The three scrapers: where the code is, how to run them, what is open
 
 **Status:** 30 Nov 2026 · **Related:** N20, N23a, N24, N26, N31, N33, architecture rule 8
 
