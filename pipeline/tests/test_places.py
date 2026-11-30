@@ -137,3 +137,63 @@ def test_preview_page_lists_ours_next_to_the_source(tmp_path: Path) -> None:
     assert "★★★★☆ 4.4 (120)" in html
     assert 'src="photos/grocery_2_0.jpg"' in html
     assert 'data-status="not_asked"' in html  # the park was not asked yet
+
+
+def test_publish_takes_the_newest_answer_and_only_its_photos(tmp_path: Path) -> None:
+    from reach_pipeline.places import publish
+
+    def snap(name: str, rows: list[dict], photos: list[dict]) -> None:
+        (tmp_path / name).mkdir()
+        crawl.write(tmp_path / name, rows, photos)
+
+    base = {"provider": "google_maps", "fetched_at": "2026-11-30T12:00:00+00:00"}
+    snap(
+        "20261130T100000Z",
+        [
+            base | {"destination_id": "grocery:2", "status": "matched", "rating": 3.0},
+            base
+            | {
+                "destination_id": "park:1",
+                "status": "matched",
+                "rating": 4.0,
+                "review_count": 437.0,
+            },
+        ],
+        [
+            {
+                "destination_id": "grocery:2",
+                "photo_index": 0,
+                "content_type": "image/jpeg",
+                "bytes": b"old",
+                "source_url": "x",
+            }
+        ],
+    )
+    snap(
+        "20261130T120000Z",
+        [
+            base
+            | {
+                "destination_id": "grocery:2",
+                "status": "matched",
+                "rating": 4.5,
+                "opening_hours": "Mo-Sa 08:00-20:00",
+            },
+            base | {"destination_id": "doctor:3", "status": "no_match"},
+        ],
+        [],
+    )
+    ids = pd.DataFrame(
+        {
+            "destination_id": ["grocery:2", "park:1", "doctor:3"],
+            "destination_type": ["grocery", "park", "doctor"],
+        }
+    )
+    media, photos = publish.read(tmp_path, ids, {"grocery": (0, 18 * 60)})
+    m = media.set_index("destination_id")
+    assert set(m.index) == {"grocery:2", "park:1"}  # no_match stays out
+    assert m.loc["grocery:2", "rating"] == 4.5  # newest answer wins
+    assert bool(m.loc["grocery:2", "open_in_window"]) is True  # Monday 18:00
+    assert photos.empty  # the old photo belongs to the old answer
+    assert str(media["review_count"].dtype) == "Int64" and m.loc["park:1", "review_count"] == 437
+    assert publish.read(tmp_path / "none", ids, {})[0].empty

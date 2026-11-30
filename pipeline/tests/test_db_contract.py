@@ -75,6 +75,26 @@ CONTRACT = {
         ("wheelchair", "text"),
         ("open_in_window", "boolean"),
     ],
+    "place_media": [
+        ("destination_id", "text"),
+        ("provider", "text"),
+        ("name", "text"),
+        ("address", "text"),
+        ("place_url", "text"),
+        ("rating", "real"),
+        ("review_count", "integer"),
+        ("opening_hours", "text"),
+        ("website", "text"),
+        ("match_distance_m", "real"),
+        ("open_in_window", "boolean"),
+        ("fetched_at", "timestamp with time zone"),
+    ],
+    "place_photos": [
+        ("destination_id", "text"),
+        ("photo_index", "smallint"),
+        ("content_type", "text"),
+        ("bytes", "bytea"),
+    ],
     "destination_labels": [
         ("destination_id", "text"),
         ("destination_type", "text"),
@@ -338,6 +358,30 @@ def run_tables(population_a: int = 10) -> dict[str, pd.DataFrame]:
                 "website": [None],
                 "wheelchair": ["yes"],
                 "open_in_window": [True],
+            }
+        ),
+        "place_media": pd.DataFrame(
+            {
+                "destination_id": ["grocery:n1"],
+                "provider": ["google_maps"],
+                "name": ["Markt am Test"],
+                "address": ["Teststraße 1, 72074 Tübingen"],
+                "place_url": ["https://maps.example/?q=1"],
+                "rating": [4.4],
+                "review_count": pd.array([120], dtype="Int64"),
+                "opening_hours": [None],
+                "website": [None],
+                "match_distance_m": [12.0],
+                "open_in_window": pd.array([None], dtype="boolean"),
+                "fetched_at": ["2026-11-30T12:00:00+00:00"],
+            }
+        ),
+        "place_photos": pd.DataFrame(
+            {
+                "destination_id": ["grocery:n1"],
+                "photo_index": [0],
+                "content_type": ["image/jpeg"],
+                "bytes": [b"\xff\xd8test"],
             }
         ),
         "destination_labels": pd.DataFrame(

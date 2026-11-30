@@ -137,6 +137,18 @@ def ewkb(geoms: gpd.GeoSeries) -> pd.Series:
     return pd.Series(values, index=geoms.index)
 
 
+def _bytea(frame: pd.DataFrame) -> pd.DataFrame:
+    """Byte columns as the hex text COPY expects (`\\x…`); other columns stay as they are."""
+    out = frame
+    for col in frame.columns:
+        values = frame[col]
+        if values.dtype == object and any(isinstance(v, bytes) for v in values):
+            if out is frame:
+                out = frame.copy()
+            out[col] = [("\\x" + v.hex()) if isinstance(v, bytes) else v for v in values]
+    return out
+
+
 def copy_frame(
     conn: psycopg.Connection, table: str, frame: pd.DataFrame, schema: str | None = None
 ) -> int:
@@ -146,7 +158,7 @@ def copy_frame(
     NOT NULL text column may be empty, e.g. a missing postcode) and only NaN/None become NULL.
     """
     buf = io.StringIO()
-    frame.to_csv(buf, index=False, header=False, na_rep="\\N")
+    _bytea(frame).to_csv(buf, index=False, header=False, na_rep="\\N")
     cols = sql.SQL(", ").join(sql.Identifier(c) for c in frame.columns)
     stmt = sql.SQL("COPY {} ({}) FROM STDIN (FORMAT csv, NULL '\\N')").format(
         sql.Identifier(schema, table) if schema else sql.Identifier(table), cols
