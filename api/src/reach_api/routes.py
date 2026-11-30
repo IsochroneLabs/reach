@@ -11,6 +11,7 @@ import re
 from typing import Annotated, Any, Literal
 
 from fastapi import APIRouter, Depends, HTTPException
+from fastapi.responses import Response
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 from reach_api import db as q
@@ -19,7 +20,7 @@ from reach_api.fit import ProfileError, cell_summary, fit_response
 from reach_api.model import MODES, Model
 from reach_api.otp import OtpError
 from reach_api.place import place_detail
-from reach_api.pois import decorate
+from reach_api.pois import Q_MEDIA_EXIST, decorate
 from reach_api.valhalla import NoRouteError, ValhallaError, costing_options
 
 router = APIRouter(prefix="/api")
@@ -355,6 +356,28 @@ async def place(body: PlaceRequest, d: D) -> dict[str, Any]:
         raise HTTPException(422, str(exc)) from exc
     except (ValhallaError, OtpError) as exc:
         raise HTTPException(503, str(exc)) from exc
+
+
+Q_PHOTO = """
+SELECT content_type, bytes FROM current.place_photos
+WHERE destination_id = %(id)s AND photo_index = %(index)s
+"""
+
+
+@router.get("/photos/{destination_id}/{photo_index}")
+async def photo(destination_id: str, photo_index: int, d: D) -> Response:
+    """One photo of a place (notes N38), from the run: the browser never asks the source."""
+    exists = await d.db.fetch(Q_MEDIA_EXIST)
+    if not (exists and exists[0]["ok"]):
+        raise HTTPException(404, "this run has no place photos")
+    rows = await d.db.fetch(Q_PHOTO, {"id": destination_id, "index": photo_index})
+    if not rows:
+        raise HTTPException(404, "photo not found")
+    return Response(
+        content=bytes(rows[0]["bytes"]),
+        media_type=rows[0]["content_type"] or "image/jpeg",
+        headers={"Cache-Control": "public, max-age=86400"},
+    )
 
 
 @router.post("/route", dependencies=[Depends(rate_limited)])
