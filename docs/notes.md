@@ -860,4 +860,13 @@ computer that publishes has a crawl snapshot (`data/places/`, notes N36).
   when no other official address is nearer.
 - **Not mapped:** 34 of 7,943 session hours (0.4 %) are in the Kino Metropol (30 h of large
   lectures) and the Villa Köstlin, which are not on the university's address list.
+- **Full crawl (30 Nov, 18:40):** 2,085 course pages, 259 programmes (174 by compulsory hours),
+  40 destinations; 219 footprints, 63 with a teaching id. The old-town destination is now named
+  after the Burse (`bursagasse-1`, most hours) instead of `muenzgasse-11`, and Hintere
+  Grabenstraße 26 (81 h) is new: both need one routing run (with transit) before `publish`
+  accepts the tables; the published run still has the 39 sites of the interim tables.
+- **Open:** Alma has no course pages of Humanmedizin and Zahnmedizin, so they are not offered;
+  the persona `marie` (`staatsexamen-humanmedizin`) already pointed to a missing programme in
+  `dev`. A `programme_overrides` entry needs a routed clinic building. The web fixtures still
+  mirror the campus areas by hand (`make-fixtures.ts`).
 
