@@ -25,6 +25,8 @@ MEDIA_COLUMNS = [
     "opening_hours",
     "website",
     "match_distance_m",
+    "categories",
+    "business_status",
     "open_in_window",
     "fetched_at",
 ]

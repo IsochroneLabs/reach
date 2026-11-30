@@ -86,6 +86,8 @@ CONTRACT = {
         ("opening_hours", "text"),
         ("website", "text"),
         ("match_distance_m", "real"),
+        ("categories", "text"),
+        ("business_status", "text"),
         ("open_in_window", "boolean"),
         ("fetched_at", "timestamp with time zone"),
     ],
@@ -372,6 +374,8 @@ def run_tables(population_a: int = 10) -> dict[str, pd.DataFrame]:
                 "opening_hours": [None],
                 "website": [None],
                 "match_distance_m": [12.0],
+                "categories": ["Supermarkt; Lebensmittelgeschäft"],
+                "business_status": [None],
                 "open_in_window": pd.array([None], dtype="boolean"),
                 "fetched_at": ["2026-11-30T12:00:00+00:00"],
             }

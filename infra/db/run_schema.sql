@@ -61,6 +61,8 @@ CREATE TABLE place_media (
     opening_hours    text,     -- OSM syntax, from the source
     website          text,
     match_distance_m real,     -- distance of the source's place from our point
+    categories       text,     -- the source's categories, "; "-separated, e.g. "Supermarkt"
+    business_status  text,     -- e.g. "Dauerhaft geschlossen"; NULL = open or not said
     open_in_window   boolean,  -- open at the time of the type's trip window; NULL = unknown
     fetched_at       timestamptz NOT NULL
 );

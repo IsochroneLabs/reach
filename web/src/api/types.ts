@@ -156,6 +156,10 @@ export interface Trip {
   place_url?: string
   /** address of the place at the source */
   address?: string
+  /** the source's main category, in German as the source writes it (N38) */
+  category?: string
+  /** the source's business status if it says one, e.g. "Dauerhaft geschlossen" (N38) */
+  business_status?: string
   /** set when the opening hours come from the source, not from OpenStreetMap */
   opening_hours_source?: 'google_maps'
 }

@@ -747,6 +747,19 @@ computer that publishes has a crawl snapshot (`data/places/`, notes N36).
   the six trip rows were all buildings. Now at most three campus buildings (largest shares) and the
   other destinations keep their rows.
 - Check shows the rating next to each destination in the trips table.
+- **Every POI is searched (30 Nov):** the crawl takes every destination and label of the run, of
+  every type, also types added to `config.yaml` later. Places without a name (370 of 1,265: 302
+  sport places, 44 parks) are searched as "<category> <nearest street>, Tübingen" and count only
+  within 75 m. Google's categories must contain a word of `place_media.categories` (per type or
+  `type:label`); a type without words is still searched, by name and distance (40 m without a
+  name), and the crawl log names it so its words can be added. Statuses `category_mismatch` and
+  `no_query` show where the word lists or the streets fall short.
+- **Category, business status, photos:** the card shows Google's category and, if Google says
+  one, the business status ("Dauerhaft geschlossen"). Category and status sit at the positions
+  gosom/google-maps-scraper reads (MIT). Up to 10 photos per place are kept; the search answer
+  usually carries about three, and more would need the full place page, which only a browser
+  builds (Playwright, not added). Not taken over from gosom or the google-maps-scraper-kit
+  (AGPL): proxies, the changed user agent, review texts, e-mails and phone numbers.
 - **Open:** Google's terms do not allow storing and showing their data in a public app; before the
   hosted app shows any of it the team needs the official Places API (with its attribution rules) or
   another source. Until then this stays a local preview.

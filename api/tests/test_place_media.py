@@ -18,6 +18,8 @@ def test_media_adds_photos_rating_reviews_address_and_fills_missing_hours() -> N
             "website": "https://google.example/",
             "opening_hours": "Mo-Sa 08:00-20:00",
             "open_in_window": True,
+            "categories": "Supermarkt; Lebensmittelgeschäft",
+            "business_status": "Vorübergehend geschlossen",
         },
     )
     assert trip["rating"] == 4.4 and trip["review_count"] == 120
@@ -26,6 +28,8 @@ def test_media_adds_photos_rating_reviews_address_and_fills_missing_hours() -> N
     assert trip["website"] == "https://osm.example/"  # OSM stays where it says something
     assert trip["opening_hours"] == "Mo-Sa 08:00-20:00" and trip["open_in_window"] is True
     assert trip["opening_hours_source"] == "google_maps"
+    assert trip["category"] == "Supermarkt"
+    assert trip["business_status"] == "Vorübergehend geschlossen"
 
 
 def test_osm_hours_win_over_the_source() -> None:

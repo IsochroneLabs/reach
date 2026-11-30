@@ -42,6 +42,9 @@ export interface Poi {
   source?: string
   /** address of the place (N38) */
   address?: string
+  /** Google's category and business status, as Google writes them (N38) */
+  category?: string
+  businessStatus?: string
   /** the opening hours come from Google Maps, not from OpenStreetMap (N38) */
   hoursFromSource?: boolean
   /** the places of the same type the student can pick instead (N34); undefined for the campus */

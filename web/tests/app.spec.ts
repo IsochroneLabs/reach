@@ -82,6 +82,7 @@ test('the trips of a WG are labelled on the map; hover shows details, a click pi
   // place details of the crawl (N38): photo, address, stars with reviews, credit link
   await expect(card.locator('.poi-card-photo')).toBeVisible()
   await expect(card).toContainText('Beispielstraße 1, 72074 Tübingen')
+  await expect(card.locator('.poi-card-category')).toHaveText('Supermarkt')
   await expect(card).toContainText('4.2 of 5 (118 reviews)')
   await expect(card.getByRole('link', { name: /Google Maps/ })).toHaveAttribute('href', /google\.com\/maps/)
   await expect(card.getByRole('button', { name: 'Close' })).toHaveCount(0)

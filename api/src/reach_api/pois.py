@@ -36,7 +36,7 @@ DETAILS = ("opening_hours", "website", "wheelchair")
 Q_MEDIA_EXIST = "SELECT to_regclass('current.place_media') IS NOT NULL AS ok"
 Q_MEDIA = """
 SELECT pm.destination_id, pm.name, pm.address, pm.place_url, pm.rating, pm.review_count,
-       pm.opening_hours, pm.website, pm.open_in_window,
+       pm.opening_hours, pm.website, pm.open_in_window, pm.categories, pm.business_status,
        (SELECT count(*)::int FROM current.place_photos pp
         WHERE pp.destination_id = pm.destination_id) AS photos
 FROM current.place_media pm
@@ -101,9 +101,11 @@ def add_media(trip: dict[str, Any], m: dict[str, Any]) -> None:
     if m.get("photos"):
         dest = quote(trip["destination_id"], safe="")
         trip["photos"] = [f"/photos/{dest}/{i}" for i in range(int(m["photos"]))]
-    for key in ("address", "place_url"):
+    for key in ("address", "place_url", "business_status"):
         if m.get(key):
             trip[key] = m[key]
+    if m.get("categories"):
+        trip["category"] = str(m["categories"]).split("; ")[0]
     if m.get("website") and not trip.get("website"):
         trip["website"] = m["website"]
     if m.get("opening_hours") and not trip.get("opening_hours"):

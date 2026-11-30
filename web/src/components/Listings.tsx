@@ -374,6 +374,8 @@ function Detail({ listing }: { listing: Listing }) {
           source: tr.place_url,
           address: tr.address,
           hoursFromSource: tr.opening_hours_source === 'google_maps',
+          category: tr.category,
+          businessStatus: tr.business_status,
           choices:
             key === 'campus_site'
               ? undefined

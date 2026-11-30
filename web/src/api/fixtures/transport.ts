@@ -286,6 +286,7 @@ function cell(id: string, p: FitRequest): CellDetail {
           t.rating = 4.2
           t.review_count = 118
           t.address = 'Beispielstraße 1, 72074 Tübingen'
+          t.category = 'Supermarkt'
           t.place_url = 'https://www.google.com/maps/search/?api=1&query=example'
           if (typeof location !== 'undefined') {
             const photo = new URL('/sample-place.svg', location.origin).href

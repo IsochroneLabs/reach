@@ -425,6 +425,18 @@ export function MapView({
     detail.className = 'poi-card-detail'
     detail.textContent = activePoi.detail
     box.append(title, detail)
+    if (activePoi.businessStatus) {
+      const status = document.createElement('p')
+      status.className = 'poi-card-status'
+      status.textContent = activePoi.businessStatus
+      box.append(status)
+    }
+    if (activePoi.category) {
+      const category = document.createElement('p')
+      category.className = 'poi-card-category'
+      category.textContent = activePoi.category
+      box.append(category)
+    }
     if (activePoi.address) {
       const address = document.createElement('p')
       address.className = 'poi-card-address'
