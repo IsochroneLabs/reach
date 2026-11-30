@@ -252,6 +252,8 @@ dialog.about::backdrop { background: rgb(17 17 17 / 40%); }
 }
 .panel-fold:hover { background: var(--wash); }
 .panel-fold-left { left: var(--left-w, 0px); border-left: 0; }
+/* medium screens: the profile is a drawer over the map; its tab sits at the drawer's edge */
+.layout:has(> .drawer) .panel-fold-left { left: 360px; }
 .panel-fold-right { right: var(--right-w, 0px); border-right: 0; }
 .panel-resize {
   position: absolute; z-index: 16; top: 0; bottom: 0; right: calc(var(--right-w, 0px) - 4px); width: 8px;

@@ -123,7 +123,17 @@ function Shell() {
             {results}
           </section>
         )}
-        {bp !== 'S' && <PanelEdges panels={panels} hasLeft={hasLeft} />}
+        {bp !== 'S' && (
+          <PanelEdges
+            panels={panels}
+            hasLeft={hasLeft}
+            left={
+              hasLeft
+                ? { open: panels.left, toggle: panels.toggleLeft }
+                : { open: drawer, toggle: () => setDrawer((d) => !d) }
+            }
+          />
+        )}
       </div>
       {bp === 'S' && (
         <BottomSheet
