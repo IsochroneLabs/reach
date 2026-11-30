@@ -268,7 +268,7 @@ def run(
     )
     rows: list[dict[str, Any]] = []
     photos: list[dict[str, Any]] = []
-    matched = skipped = failures = pauses = 0
+    matched = skipped = failures = pauses = logged = 0
     todo = int((~places["destination_id"].isin(known)).sum())
     unnamed = places["name"].eq("")
     streets = nearest_streets(places[unnamed], vdir, media.unnamed_street_max_m)
@@ -294,6 +294,11 @@ def run(
             if destination_id in known:
                 skipped += 1
                 continue
+            # progress and a write every 25 places asked, matched or not (a crash loses little)
+            if rows and len(rows) % 25 == 0 and len(rows) != logged:
+                logged = len(rows)
+                log.info("places: %d / %d places, %d matched", len(rows), todo, matched)
+                write(out_dir, rows, photos)
             query = query_of(cfg, row, streets.get(row.Index))
             candidates = []
             failed = False
@@ -388,9 +393,6 @@ def run(
                         "bytes": data,
                     }
                 )
-            if len(rows) % 25 == 0:
-                log.info("places: %d / %d places, %d matched", len(rows), todo, matched)
-                write(out_dir, rows, photos)
     finally:
         if client is None:
             own.close()
