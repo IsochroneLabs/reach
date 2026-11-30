@@ -600,3 +600,25 @@ data-contract change; Juju chose the scope "WG detail + Check" and "the fields w
   student profile of the data contract; not done).
 - **More WG-Gesucht fields** (flatmates as a group, smoking, floor, heating, internet speed) would
   need the parser, the data contract and a new crawl: deferred.
+
+## N35. University buildings at building level, with a card on click
+
+*30 Nov 2026, Juju's request* ("mit den Alma-Daten die perfekten Gebäude anzeigen … auf die
+Gebäude klicken und sehen, welches Gebäude das ist"). Web and the outline script only.
+
+- `web/scripts/make-university.py` now keeps every OSM building near a campus area that is tagged
+  as university, holds a teaching building of `config/campus_buildings.csv` (Alma, N31) or a
+  building of the official address list `config/university_buildings.csv` (N30). Each footprint
+  carries `building_id` (teaching building within 25 m, else the nearest footprint up to 80 m for
+  an address point far from its outline), `title`, `address`, up to 6 `institutes` (entrance notes
+  and duplicates dropped), `area` and the OSM `name`. Result on the 30 Nov extract: 358 footprints
+  (0.16 MB), every teaching building of the interim tables has a footprint.
+- The map draws the programme's teaching buildings in ink (`programme.sites` are building ids since
+  N31; without a programme, the buildings of the default mix). Data from before N31 names areas
+  (`tal`, `morgenstelle`, …): then all buildings of the area are drawn, and the card says "in this
+  part of the university". The bundled fixtures are still at area level.
+- A click on any university building opens its card: name, address, the share of the student's
+  campus time there (or "courses are taught here, not in your programme"), the institutes. The
+  click does not open the cell under it.
+- After the full Alma crawl and `programmes build`, rerun the script (command in its docstring)
+  and the fixtures (`make-fixtures.ts`) so they carry building ids.
