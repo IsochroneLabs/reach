@@ -23,10 +23,10 @@ this file wins where it is more specific.
   weight vector (`Deps.fit_cache`); no tracking.
 - **Rate limit:** token bucket per client IP (`rate_limited`, async dependency). `X-Forwarded-For`
   is trusted only from `api.trusted_proxies`; uvicorn runs with `--no-proxy-headers`.
-- **Settings:** URLs and DSN from the environment (`DATABASE_URL_API`, `VALHALLA_URL`, `OTP_URL`,
-  `REACH_CONFIG`, `BUILD_SHA`); every tunable value in the `api` section of
-  `config/config.yaml`; the point route also reads `otp`, `routing_profiles`,
-  `destination_labels.nearest_k_label` and `timezone`; no hard-coded URLs, credentials or limits.
+- **Settings:** URLs, DSN, config path, build SHA and the account-specific preview origin
+  pattern come from the environment. Other API settings live in the `api` section of the
+  config, with a production overlay in `config/production.yaml`. The point route also reads
+  `otp`, `routing_profiles`, `destination_labels.nearest_k_label` and `timezone`.
 - **Tests** live in `api/tests/`: `TestClient` on `create_app(deps)` with the fake database of
   `conftest.py`; Valhalla mocked with `respx` from `fixtures/valhalla/*.json` (real responses,
   recorded once). No network and no real database in unit tests.

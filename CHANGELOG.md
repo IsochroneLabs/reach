@@ -4,6 +4,7 @@ All notable changes to this project are documented in this file.
 
 ## [Unreleased]
 
+- Production releases deploy the ProDesk API and Cloudflare frontend from the same commit, verify both SHAs, and restore the last verified release on failure.
 - Deploy reporting: a successful deploy stays green when the summary has no rollback SHA to report.
 - Interim deck of 25 Nov 2026 (`slides/2026-11-25-interim/`): user, use and build of the two modes *Find* and *Check*, with team feedback, Mentimeter QR code and the rendered PDF
 - University buildings (N35): the programme's teaching buildings are outlined building by building, and a click on any university building shows its name, address, institutes and the student's share of campus time there
