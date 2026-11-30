@@ -449,6 +449,41 @@ dialog.about::backdrop { background: rgb(17 17 17 / 40%); }
 .listing.open { border-top-width: 2px; }
 .listing-detail { padding: var(--s-2) 0 var(--s-5); border-top: 1px solid var(--rule); }
 .listings-more { margin: var(--s-3) 0 var(--s-4); }
+.listings-box { scroll-margin-top: var(--s-3); }
+/* WG filter and sort (N34) */
+.listing-filters { display: flex; flex-wrap: wrap; align-items: flex-start; gap: var(--s-2); margin: var(--s-2) 0; }
+.filter-sort select { min-height: 36px; border: 1px solid var(--ink); background: var(--paper); font: inherit; font-size: var(--t-small); padding: 0 var(--s-2); }
+.filter-box { flex: 1 1 100%; order: -1; }
+.filter-box > summary { cursor: pointer; min-height: 36px; display: inline-flex; align-items: center; padding: 0 var(--s-3); border: 1px solid var(--ink); font-size: var(--t-small); font-weight: 600; }
+.filter-box[open] > summary { background: var(--ink); color: var(--paper); }
+.filter-box[open] { padding-bottom: var(--s-3); border-bottom: 1px solid var(--rule); }
+.filter-chips { border: 0; padding: 0; margin: var(--s-3) 0 0; display: flex; flex-wrap: wrap; }
+.filter-chips legend { padding: 0; margin-bottom: var(--s-1); font-family: var(--f-mono); font-size: var(--t-micro); letter-spacing: var(--track); text-transform: uppercase; color: var(--grey-1); }
+.filter-chips .chip { min-height: 32px; font-size: var(--t-small); }
+.filter-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: var(--s-2) var(--s-3); margin-top: var(--s-3); }
+.filter-field { display: flex; flex-direction: column; gap: 2px; font-size: var(--t-small); }
+.filter-field span { color: var(--grey-1); }
+.filter-field input, .filter-field select { min-height: 34px; border: 0; border-bottom: 1px solid var(--ink); background: none; font: inherit; padding: 0 2px; }
+.filter-check { display: flex; align-items: center; gap: var(--s-2); margin-top: var(--s-3); font-size: var(--t-small); }
+.listing-count { margin: 0 0 var(--s-2); }
+.listings-more-title { margin: var(--s-4) 0 0; font-size: var(--t-body); }
+/* WG detail (N34): all facts of the ad, photos one at a time */
+.listing-gallery { margin: var(--s-3) 0; }
+.listing-gallery .listing-photo.big { margin: 0; }
+.gallery-nav { display: flex; justify-content: center; align-items: center; gap: var(--s-4); margin-top: var(--s-1); }
+.gallery-nav .btn-link { font-size: 1.4rem; line-height: 1; padding: 0 var(--s-2); }
+.listing-features { display: flex; flex-wrap: wrap; gap: var(--s-1); margin: 0 0 var(--s-3); }
+.listing-features li { border: 1px solid var(--rule); padding: 2px var(--s-2); font-size: var(--t-small); }
+.listing-description { white-space: pre-line; }
+.trip-change { margin-left: var(--s-2); font-weight: 400; }
+.trip-options td { padding: var(--s-1) 0 var(--s-2); border-top: 0; }
+.trip-option { display: block; width: 100%; text-align: left; border: 1px solid var(--rule); background: var(--paper); padding: var(--s-1) var(--s-2); margin: 0 0 -1px; font: inherit; font-size: var(--t-small); cursor: pointer; }
+.trip-option[aria-pressed='true'] { border-color: var(--ink); font-weight: 600; }
+.trip-option:hover { background: var(--wash); }
+.poi-card-actions { display: flex; flex-wrap: wrap; gap: var(--s-3); margin-top: var(--s-2); padding-top: var(--s-1); border-top: 1px solid var(--rule); }
+.poi-card ul.poi-card-choices { margin: var(--s-1) 0 0; padding: 0; list-style: none; }
+.poi-card ul.poi-card-choices li { border: 0; padding: 0; }
+.avoided li { display: flex; justify-content: space-between; gap: var(--s-2); align-items: baseline; font-size: var(--t-small); padding: 2px 0; }
 .areas-secondary { margin-top: var(--s-5); border-top: 1px solid var(--ink); padding-top: var(--s-3); }
 .areas-secondary > summary {
   cursor: pointer; font-weight: 600; font-size: var(--t-body); min-height: 40px;
@@ -576,3 +611,5 @@ dialog.about::backdrop { background: rgb(17 17 17 / 40%); }
 @media (min-width: 1200px) { .place-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 0.6rem; } .place-grid .place-card { margin-top: 0.6rem; } }
 /* phones: the pin hint sits above the sheet, clear of the sample badge and the legend */
 .bp-S .map-hint { top: auto; right: auto; left: 50%; transform: translateX(-50%); bottom: calc(32vh + 0.6rem); white-space: nowrap; }
+/* the WG hover card has nothing to click: let the pointer through, so it never covers its square */
+.listing-popup { pointer-events: none; }

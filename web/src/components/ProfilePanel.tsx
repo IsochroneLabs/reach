@@ -1,11 +1,12 @@
 import { useId, useState } from 'react'
 
 import type { Importance, Mode } from '../api/types'
-import { useRefs, type Refs } from '../remote/refs'
+import { useDestName, useRefs, type Refs } from '../remote/refs'
 import { en, type TextKey } from '../i18n/en'
 import { useI18n } from '../i18n/i18n'
 import { choosableKeys, groceryLabels, isContainer, resolveKey, type DestinationKey } from '../state/labels'
 import { defaultProfile, normalise, type StudentProfile } from '../state/profile'
+import { restorePlace, useAvoided } from '../state/avoid'
 import { useStore } from '../state/store'
 import { TripWindowText } from './Minutes'
 import { ProgrammePicker } from './ProgrammePicker'
@@ -344,6 +345,30 @@ function ExampleProfiles({ refs }: { refs: Refs }) {
 }
 
 /** The student profile, edited live next to the map (docs/app_screens.md §2.2). */
+/** Places the student avoids (N34): shown so they can be counted again. */
+function AvoidedPlaces() {
+  const { t } = useI18n()
+  const avoided = useAvoided()
+  const name = useDestName()
+  if (!avoided.length) return null
+  return (
+    <div className="field" data-testid="avoided-places">
+      <h3 className="field-label">{t('avoid.title')}</h3>
+      <p className="muted small">{t('avoid.hint')}</p>
+      <ul className="plain avoided">
+        {avoided.map((p) => (
+          <li key={p.destination_id}>
+            <span>{p.name ? `${name(p.key)}: ${p.name}` : name(p.key)}</span>
+            <button type="button" className="btn-link small" onClick={() => restorePlace(p.destination_id)}>
+              {t('avoid.restore')}
+            </button>
+          </li>
+        ))}
+      </ul>
+    </div>
+  )
+}
+
 export function ProfilePanel({ onClose }: { onClose?: () => void }) {
   const { t, label } = useI18n()
   const refsState = useRefs()
@@ -385,6 +410,7 @@ export function ProfilePanel({ onClose }: { onClose?: () => void }) {
             </ul>
             <AddDestination refs={refs} />
           </div>
+          <AvoidedPlaces />
           <ExampleProfiles refs={refs} />
         </>
       )}

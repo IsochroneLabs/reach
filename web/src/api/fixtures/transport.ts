@@ -340,7 +340,7 @@ const FIXTURE_LISTINGS: Listing[] = (() => {
   }
   const rents = [890, 650, 1200, 470]
   const sizes = [24, 18, 38, 14]
-  const kinds: Listing['kind'][] = ['wg_room', 'wg_room', 'studio', 'wg_room']
+  const kinds: Listing['kind'][] = ['wg_room', 'flat', 'studio', 'wg_room']
   const titles = ['Bright room in a shared flat', 'Quiet room near the old town', 'Small studio with a balcony', 'Room in a lively flat']
   return picked.map((c, i) => ({
     listing_id: `fixture-${i + 1}`,
@@ -353,11 +353,16 @@ const FIXTURE_LISTINGS: Listing[] = (() => {
     size_m2: sizes[i],
     flat_size_m2: i === 2 ? sizes[i] : 80 + i * 10,
     rooms: i === 2 ? 1 : 3,
-    household_size: i === 2 ? null : 2 + i,
-    available_from: '2026-12-01',
-    available_to: null,
-    furnished: i === 2 ? 'furnished' : null,
-    features: i === 2 ? ['balcony', 'fitted kitchen'] : ['internet', 'washing machine'],
+    household_size: kinds[i] === 'wg_room' ? 2 + i : null,
+    available_from: ['2026-12-01', '2027-01-01', '2026-12-15', '2027-02-01'][i],
+    available_to: i === 3 ? '2027-07-31' : null,
+    furnished: (['partly', null, 'full', 'full'] as const)[i],
+    features: [
+      ['washing_machine', 'internet', 'bike_cellar'],
+      ['balcony', 'parking', 'dishwasher', 'cellar'],
+      ['balcony', 'own_kitchen', 'lift'],
+      ['washing_machine', 'garden', 'pets_allowed', 'other:Dachboden'],
+    ][i],
     district: c.area,
     postcode: '72070',
     address_text: null,
@@ -379,6 +384,38 @@ function listingsFit(p: FitRequest): Listing[] {
     const [f] = cells[l.cell_id!] ?? [null, 0]
     return { ...l, fit: f }
   }).sort((a, b) => (b.fit ?? -1) - (a.fit ?? -1) || (a.rent_total_eur ?? 0) - (b.rent_total_eur ?? 0))
+}
+
+/**
+ * The point route sends the nearest k per type (N33): the sample cells hold one destination per
+ * type, so two more of the same type are added a few minutes further away, for the POI choice.
+ */
+function withAlternatives(trips: Trip[]): Trip[] {
+  const out = [...trips]
+  const firsts = new Map<string, Trip[]>()
+  for (const tr of trips) {
+    if (tr.destination_type === 'campus_site') continue
+    firsts.set(tr.destination_type, [...(firsts.get(tr.destination_type) ?? []), tr])
+  }
+  for (const [type, own] of firsts) {
+    const ids = new Set(own.map((t) => t.destination_id))
+    const others = D.destinations.filter((d) => d.type === type && !ids.has(d.id)).slice(0, 2)
+    others.forEach((d, i) => {
+      for (const tr of own) {
+        out.push({
+          ...tr,
+          destination_id: d.id,
+          name: d.name,
+          point: d.point,
+          minutes: tr.minutes != null ? tr.minutes + 3 * (i + 1) : null,
+          rating: tr.rating != null ? Math.round((tr.rating - 0.9 * (i + 1)) * 10) / 10 : undefined,
+          review_count: tr.review_count != null ? 20 + i * 7 : undefined,
+          legs: undefined,
+        })
+      }
+    })
+  }
+  return out
 }
 
 /** Latency of the sample API, so loading states are visible as with a real server. */
@@ -408,7 +445,8 @@ export function handle(method: string, path: string, body?: unknown): unknown {
       const b = body as { point: LonLat; profile: FitRequest }
       const id = cellIdAt(b.point)
       if (!id) throw new ApiError(404, 'point outside the sample cells')
-      return { ...cell(id, b.profile), point: b.point }
+      const detail = cell(id, b.profile)
+      return { ...detail, trips: withAlternatives(detail.trips), point: b.point }
     }
     if (path === '/route') {
       const b = body as { origin: LonLat; destination_id: string; mode: 'walk' | 'bike' }

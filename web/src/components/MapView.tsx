@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import type { GeoJSONSource, Map as MlMap, MapMouseEvent, Marker, Popup } from 'maplibre-gl'
 // MapLibre 6 looks for its worker next to its own module; the bundle moves it, so pass the URL.
@@ -24,6 +24,8 @@ export interface MapMarker {
   title: string
   /** the open WG: drawn inverted */
   selected?: boolean
+  /** hover card of a WG marker (N34): photo, title, facts, and what a click does */
+  card?: { photo?: string; title: string; lines: string[]; hint: string }
   onClick?: () => void
 }
 
@@ -98,7 +100,15 @@ export function MapView({
   /** destinations of the selected listing's trips, labelled (N29) */
   pois: Poi[]
   /** words of the POI info card in the current language */
-  poiText: { close: string; website: string; more: string; hours: string; source: string }
+  poiText: {
+    close: string
+    website: string
+    more: string
+    hours: string
+    source: string
+    choose: string
+    avoid: string
+  }
   /** campus sites of the profile's programme; their buildings get the stronger outline */
   universitySites: string[]
   focus: LonLat | null
@@ -419,6 +429,46 @@ export function MapView({
       credit.textContent = `${poiText.source} ↗`
       box.append(credit)
     }
+    // a pinned card lets the student pick another place of the type or avoid this one (N34)
+    if (pinned && (activePoi.onAvoid || (activePoi.choices?.length ?? 0) > 1)) {
+      const actions = document.createElement('div')
+      actions.className = 'poi-card-actions'
+      const list = document.createElement('ul')
+      list.className = 'poi-card-choices'
+      list.hidden = true
+      for (const c of activePoi.choices ?? []) {
+        const li = document.createElement('li')
+        const b = document.createElement('button')
+        b.type = 'button'
+        b.className = 'trip-option'
+        b.textContent = c.label
+        b.setAttribute('aria-pressed', String(c.current))
+        b.addEventListener('click', () => activePoi.onChoose?.(c.id))
+        li.append(b)
+        list.append(li)
+      }
+      if ((activePoi.choices?.length ?? 0) > 1) {
+        const more = document.createElement('button')
+        more.type = 'button'
+        more.className = 'btn-link small'
+        more.textContent = poiText.choose
+        more.setAttribute('aria-expanded', 'false')
+        more.addEventListener('click', () => {
+          list.hidden = !list.hidden
+          more.setAttribute('aria-expanded', String(!list.hidden))
+        })
+        actions.append(more)
+      }
+      if (activePoi.onAvoid) {
+        const avoid = document.createElement('button')
+        avoid.type = 'button'
+        avoid.className = 'btn-link small'
+        avoid.textContent = poiText.avoid
+        avoid.addEventListener('click', () => activePoi.onAvoid?.())
+        actions.append(avoid)
+      }
+      box.append(actions, list)
+    }
     const popup = new lib.Popup({
       closeButton: pinned,
       closeOnClick: false,
@@ -451,11 +501,64 @@ export function MapView({
     map.current.setFilter('university-fill-active', filter)
   }, [ready, universitySites])
 
+  // hover card of a WG marker (N34), one at a time
+  const listingPopup = useRef<Popup | null>(null)
+  const listingHover = useRef<string | null>(null)
+  const hideListingCard = useCallback(() => {
+    listingPopup.current?.remove()
+    listingPopup.current = null
+    listingHover.current = null
+  }, [])
+  const showListingCard = useCallback((key: string, point: LonLat, card: NonNullable<MapMarker['card']>) => {
+    const lib = ml.current
+    if (!lib || !map.current) return
+    hideListingCard()
+    listingHover.current = key
+    const box = document.createElement('div')
+    box.className = 'poi-card listing-card-map'
+    if (card.photo && /^https?:\/\//.test(card.photo)) {
+      const img = document.createElement('img')
+      img.className = 'poi-card-photo'
+      img.src = card.photo
+      img.alt = ''
+      img.referrerPolicy = 'no-referrer'
+      img.addEventListener('error', () => img.remove())
+      box.append(img)
+    }
+    const title = document.createElement('p')
+    title.className = 'poi-card-title'
+    title.textContent = card.title
+    box.append(title)
+    for (const line of card.lines) {
+      const p = document.createElement('p')
+      p.className = 'poi-card-detail'
+      p.textContent = line
+      box.append(p)
+    }
+    const hint = document.createElement('p')
+    hint.className = 'poi-card-credit'
+    hint.textContent = card.hint
+    box.append(hint)
+    listingPopup.current = new lib.Popup({
+      closeButton: false,
+      closeOnClick: false,
+      closeOnMove: false,
+      offset: 16,
+      maxWidth: '260px',
+      className: 'poi-popup listing-popup',
+    })
+      .setLngLat(point)
+      .setDOMContent(box)
+      .addTo(map.current)
+  }, [hideListingCard])
+
   // markers
   useEffect(() => {
     const lib = ml.current
     if (!ready || !map.current || !lib) return
     markerObjs.current.forEach((m) => m.remove())
+    // routes and labels arriving rebuild the markers: keep the WG card unless its WG is gone
+    if (listingHover.current && !markers.some((mk) => mk.key === listingHover.current)) hideListingCard()
     markerObjs.current = markers.map((mk) => {
       if (mk.kind === 'listing') {
         // a current WG-Gesucht ad: square marker, click opens the detail in Find
@@ -468,8 +571,17 @@ export function MapView({
         el.textContent = mk.text
         el.addEventListener('click', (ev) => {
           ev.stopPropagation()
+          hideListingCard()
           mk.onClick?.()
         })
+        if (mk.card) {
+          const card = mk.card
+          const show = () => showListingCard(mk.key, mk.point, card)
+          el.addEventListener('mouseenter', show)
+          el.addEventListener('focus', show)
+          el.addEventListener('mouseleave', hideListingCard)
+          el.addEventListener('blur', hideListingCard)
+        }
         return new lib.Marker({ element: el, anchor: 'center' }).setLngLat(mk.point).addTo(map.current!)
       }
       if (mk.kind === 'poi') {
@@ -507,7 +619,7 @@ export function MapView({
         .setLngLat(mk.point)
         .addTo(map.current!)
     })
-  }, [ready, markers])
+  }, [ready, markers, showListingCard, hideListingCard])
 
   // popup (React content through a portal)
   useEffect(() => {

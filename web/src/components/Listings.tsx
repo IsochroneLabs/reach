@@ -1,16 +1,20 @@
-import { useEffect, useRef, useState } from 'react'
+import { Fragment, useEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from 'react'
 
 import { getApi } from '../api/client'
 import type { CellDetail, Listing, Trip } from '../api/types'
 import { cellIdAt } from '../geo/laea'
+import { useFeatureName } from '../i18n/features'
 import { useI18n } from '../i18n/i18n'
 import { useDestName, useRefs } from '../remote/refs'
 import { useListings, type RouteLine } from '../remote/listings'
 import { hoursLines, ratingText, type HoursWords } from '../logic/hours'
-import { chooseTrips } from '../logic/trips'
+import { alternatives, chooseTrips } from '../logic/trips'
 import { normalise } from '../state/profile'
+import { avoidPlace, restorePlace, useAvoided } from '../state/avoid'
 import { useStore } from '../state/store'
 import { FitBadge } from './FitBadge'
+import { ListingFilters } from './ListingFilters'
+import { useToast } from './Toast'
 
 const KIND_KEY = {
   wg_room: 'listings.kind.wg_room',
@@ -96,14 +100,22 @@ function Card({ listing }: { listing: Listing }) {
   )
 }
 
-/** The fastest trip per destination type in the student's modes, for the listing detail. */
-function useListingPlace(listing: Listing): {
-  rows: [string, Trip][]
-  detail: CellDetail | null
-  failed: boolean
-} {
+/** One profile key's trip and the other places of that type the student can pick (N34). */
+interface TripRow {
+  key: string
+  trip: Trip
+  /** other places of the same type, fastest first, without avoided ones; empty for the campus */
+  options: Trip[]
+}
+
+/** The fastest trip per destination type in the student's modes, or the student's pick (N34). */
+function useListingPlace(
+  listing: Listing,
+  prefer: Record<string, string>,
+): { rows: TripRow[]; detail: CellDetail | null; failed: boolean } {
   const refs = useRefs()
   const { state } = useStore()
+  const avoided = useAvoided()
   const [answer, setAnswer] = useState<{ key: string; detail: CellDetail | null; failed?: boolean } | null>(null)
   const profileKey = JSON.stringify(state.profile)
   const key = `${listing.listing_id}|${profileKey}`
@@ -140,15 +152,30 @@ function useListingPlace(listing: Listing): {
 
   const detail = answer?.key === key ? answer.detail : null
   const failed = answer?.key === key && !!answer.failed
+  const avoid = useMemo(() => new Set(avoided.map((a) => a.destination_id)), [avoided])
 
   const keys = Object.entries(state.profile.destinations)
     .filter(([, v]) => v.importance > 0)
     .sort((a, b) => b[1].importance - a[1].importance)
     .map(([k]) => k)
-  const rows = chooseTrips(detail?.trips ?? [], state.profile.modes, keys)
+  const trips = detail?.trips ?? []
+  const rows = chooseTrips(trips, state.profile.modes, keys, { avoid, prefer })
     .slice(0, MAX_TRIPS)
-    .map((c) => [c.key, c.trip] as [string, Trip])
+    .map((c) => ({ key: c.key, trip: c.trip, options: alternatives(trips, state.profile.modes, c.key, avoid) }))
   return { rows, detail, failed }
+}
+
+/** "Rewe · 4 min by bike · ★ 4,2" for a place to choose from. */
+function useOptionText(): (tr: Trip) => string {
+  const { t, duration, lang } = useI18n()
+  return (tr) =>
+    [
+      tr.name ?? '–',
+      tr.minutes != null ? `${duration(tr.minutes)} ${t(`mode.${tr.mode}.by`)}` : null,
+      tr.rating != null ? `★ ${ratingText(tr.rating, lang)}` : null,
+    ]
+      .filter(Boolean)
+      .join(' · ')
 }
 
 function Trips({
@@ -156,14 +183,20 @@ function Trips({
   rows,
   detail,
   failed,
+  onChoose,
+  onAvoid,
 }: {
   listing: Listing
-  rows: [string, Trip][]
+  rows: TripRow[]
   detail: CellDetail | null
   failed: boolean
+  onChoose: (key: string, destinationId: string) => void
+  onAvoid: (key: string, trip: Trip) => void
 }) {
   const { t, duration } = useI18n()
   const name = useDestName()
+  const optionText = useOptionText()
+  const [open, setOpen] = useState<string | null>(null)
   if (failed) return <p className="muted small">{t('listings.noTrips')}</p>
   if (!listing.point && !listing.cell_id) return <p className="muted small">{t('listings.noTrips')}</p>
   if (!detail) return <p className="muted small">{t('listings.tripsLoading')}</p>
@@ -173,20 +206,100 @@ function Trips({
       <h4 className="trips-title">{t('trips.title')}</h4>
       <table className="listing-trips">
         <tbody>
-        {rows.map(([key, tr]) => (
-          <tr key={`${key}|${tr.destination_id}`}>
-            <th scope="row">
-              {tripLabel(name(key), tr)}
-              {tr.share != null && <span className="muted small"> · {Math.round(tr.share * 100)} %</span>}
-              <OpenNote trip={tr} />
-            </th>
-            <td className="num">{tr.minutes != null ? duration(tr.minutes) : '–'}</td>
-            <td className="muted small">{tr.mode ? t(`mode.${tr.mode}.by`) : ''}</td>
-          </tr>
-          ))}
+          {rows.map(({ key, trip: tr, options }) => {
+            const rowKey = `${key}|${tr.destination_id}`
+            const choosable = options.length > 1
+            return (
+              <Fragment key={rowKey}>
+                <tr>
+                  <th scope="row">
+                    {tripLabel(name(key), tr)}
+                    {tr.share != null && <span className="muted small"> · {Math.round(tr.share * 100)} %</span>}
+                    <OpenNote trip={tr} />
+                    {key !== 'campus_site' && (
+                      <button
+                        type="button"
+                        className="btn-link small trip-change"
+                        aria-expanded={open === rowKey}
+                        aria-label={t('trips.changeLabel', { name: name(key) })}
+                        onClick={() => setOpen(open === rowKey ? null : rowKey)}
+                      >
+                        {t('trips.change')}
+                      </button>
+                    )}
+                  </th>
+                  <td className="num">{tr.minutes != null ? duration(tr.minutes) : '–'}</td>
+                  <td className="muted small">{tr.mode ? t(`mode.${tr.mode}.by`) : ''}</td>
+                </tr>
+                {open === rowKey && (
+                  <tr className="trip-options">
+                    <td colSpan={3}>
+                      {choosable && (
+                        <ul className="plain" aria-label={t('trips.changeLabel', { name: name(key) })}>
+                          {options.map((o) => (
+                            <li key={o.destination_id}>
+                              <button
+                                type="button"
+                                className="trip-option"
+                                aria-pressed={o.destination_id === tr.destination_id}
+                                onClick={() => onChoose(key, o.destination_id)}
+                              >
+                                {optionText(o)}
+                              </button>
+                            </li>
+                          ))}
+                        </ul>
+                      )}
+                      <button type="button" className="btn-link small" onClick={() => onAvoid(key, tr)}>
+                        {t('poi.avoid')}
+                      </button>
+                    </td>
+                  </tr>
+                )}
+              </Fragment>
+            )
+          })}
         </tbody>
       </table>
     </div>
+  )
+}
+
+/** Every photo of the ad, one at a time with previous/next (linked from WG-Gesucht, never copied). */
+function Gallery({ listing }: { listing: Listing }) {
+  const { t } = useI18n()
+  const urls = listing.image_urls ?? []
+  const [i, setI] = useState(0)
+  const [failed, setFailed] = useState<Set<number>>(new Set())
+  if (!urls.length) return <Photo listing={listing} big />
+  const n = urls.length
+  return (
+    <figure className="listing-gallery">
+      {failed.has(i) ? (
+        <span className="listing-photo big empty" aria-hidden="true" />
+      ) : (
+        <img
+          className="listing-photo big"
+          src={urls[i]}
+          alt={t('listings.photo', { i: i + 1, n })}
+          referrerPolicy="no-referrer"
+          onError={() => setFailed((f) => new Set(f).add(i))}
+        />
+      )}
+      {n > 1 && (
+        <figcaption className="gallery-nav">
+          <button type="button" className="btn-link" aria-label="‹" onClick={() => setI((i - 1 + n) % n)}>
+            ‹
+          </button>
+          <span className="num small">
+            {i + 1} / {n}
+          </span>
+          <button type="button" className="btn-link" aria-label="›" onClick={() => setI((i + 1) % n)}>
+            ›
+          </button>
+        </figcaption>
+      )}
+    </figure>
   )
 }
 
@@ -196,6 +309,10 @@ function Detail({ listing }: { listing: Listing }) {
   const { t, duration, date, lang } = useI18n()
   const { select, setRoutes, setPois } = useListings()
   const destName = useDestName()
+  const featureName = useFeatureName()
+  const toast = useToast()
+  const optionText = useOptionText()
+  const [prefer, setPrefer] = useState<Record<string, string>>({})
   const hoursWords: HoursWords = {
     days: Object.fromEntries(DAYS.map((d) => [d, t(`poi.day.${d}`)])),
     closed: t('poi.closed'),
@@ -214,9 +331,16 @@ function Detail({ listing }: { listing: Listing }) {
     return out
   }
   const { dispatch } = useStore()
-  const { rows, detail, failed } = useListingPlace(listing)
+  const { rows, detail, failed } = useListingPlace(listing, prefer)
   const fit = detail?.fit ?? listing.fit ?? null
-  const eur = rent(listing)
+  const choose = (key: string, id: string) => setPrefer((p) => ({ ...p, [key]: id }))
+  const avoid = (key: string, tr: Trip) => {
+    avoidPlace({ destination_id: tr.destination_id, key, name: tr.name ?? null })
+    const label = tripLabel(destName(key), tr)
+    toast(t('avoid.done', { name: label }), { label: t('profile.undo'), run: () => restorePlace(tr.destination_id) })
+  }
+  // the chosen places, in order: a new pick or an avoided place redraws the labels and routes
+  const shownKey = rows.map((r) => `${r.key}:${r.trip.destination_id}:${r.trip.mode}`).join('|')
 
   // label the destinations of the shown trips and draw the walk/bike routes to them (F4.5, N29):
   // the student's own campus sites, never the nearest site of another programme
@@ -224,9 +348,10 @@ function Detail({ listing }: { listing: Listing }) {
     if (!detail || !listing.point) return
     setPois(
       rows
-        .filter(([, tr]) => tr.point)
-        .map(([key, tr]) => ({
-          key: `${key}|${tr.destination_id}`,
+        .filter(({ trip: tr }) => tr.point)
+        .map(({ key, trip: tr, options }) => ({
+          // one marker per profile key (several for the campus): a new pick keeps the card open
+          key: key === 'campus_site' ? `${key}|${tr.destination_id}` : key,
           point: tr.point!,
           name: tripLabel(destName(key), tr),
           detail: `${tr.minutes != null ? duration(tr.minutes) : '–'} ${t(`mode.${tr.mode}.by`)}`,
@@ -241,9 +366,19 @@ function Detail({ listing }: { listing: Listing }) {
           ratingLabel: tr.rating != null ? ratingLabel(tr.rating, tr.review_count) : undefined,
           photo: tr.photos?.[0],
           source: tr.place_url,
+          choices:
+            key === 'campus_site'
+              ? undefined
+              : options.map((o) => ({
+                  id: o.destination_id,
+                  label: optionText(o),
+                  current: o.destination_id === tr.destination_id,
+                })),
+          onChoose: key === 'campus_site' ? undefined : (id: string) => choose(key, id),
+          onAvoid: key === 'campus_site' ? undefined : () => avoid(key, tr),
         })),
     )
-    const wanted = rows.map(([, tr]) => tr).filter((tr) => tr.mode === 'walk' || tr.mode === 'bike')
+    const wanted = rows.map(({ trip }) => trip).filter((tr) => tr.mode === 'walk' || tr.mode === 'bike')
     let cancelled = false
     ;(async () => {
       const api = await getApi()
@@ -270,9 +405,9 @@ function Detail({ listing }: { listing: Listing }) {
       setRoutes([])
       setPois([])
     }
-    // detail changes with the profile; state.profile.modes is part of the hook's key
+    // detail changes with the profile; shownKey with a pick or an avoided place
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [detail, listing.point, setRoutes])
+  }, [detail, listing.point, setRoutes, shownKey])
   const check = () => {
     if (!listing.point) return
     dispatch({
@@ -284,56 +419,107 @@ function Detail({ listing }: { listing: Listing }) {
       },
     })
   }
+  const warm = listing.rent_total_eur
+  const cold = listing.rent_cold_eur
+  const facts: [string, ReactNode][] = [
+    [t('listings.rentWarm'), warm != null ? t('listings.eur', { eur: warm }) : null],
+    [t('listings.rentCold'), cold != null ? t('listings.eur', { eur: cold }) : null],
+    [t('listings.deposit'), listing.deposit_eur != null ? t('listings.eur', { eur: listing.deposit_eur }) : null],
+    [t('listings.size'), listing.size_m2 != null ? t('listings.sizeValue', { size: listing.size_m2 }) : null],
+    [
+      t('listings.flatSize'),
+      listing.flat_size_m2 != null && listing.flat_size_m2 !== listing.size_m2
+        ? t('listings.sizeValue', { size: listing.flat_size_m2 })
+        : null,
+    ],
+    [t('listings.rooms'), listing.rooms ?? null],
+    [
+      t('listings.household'),
+      listing.household_size != null ? t('listings.householdValue', { n: listing.household_size }) : null,
+    ],
+    [t('listings.available'), listing.available_from ? date(listing.available_from) : t('listings.availableNow')],
+    [t('listings.availableTo'), listing.available_to ? date(listing.available_to) : t('listings.unlimited')],
+    [
+      t('listings.furnished'),
+      listing.furnished && ['full', 'partly', 'none'].includes(listing.furnished)
+        ? t(`listings.furnished.${listing.furnished}` as 'listings.furnished.full')
+        : null,
+    ],
+    [
+      t('listings.address'),
+      listing.address_text || listing.postcode
+        ? [listing.address_text, listing.postcode].filter(Boolean).join(', ')
+        : null,
+    ],
+  ]
   return (
-    <article className="listing-detail" data-testid="listing-detail">
+    <article className="listing-detail" data-testid="listing-detail" aria-labelledby={`wg-${listing.listing_id}`}>
       <button type="button" className="btn-link small" onClick={() => select(null)}>
         ← {t('listings.back')}
       </button>
-      <h3 className="listing-detail-title">{listing.title ?? t('listings.untitled')}</h3>
+      <h3 className="listing-detail-title" id={`wg-${listing.listing_id}`}>
+        {listing.title ?? t('listings.untitled')}
+      </h3>
       <p className="listing-kind">
         <Kind kind={listing.kind} />
         {listing.district ? <> · {listing.district}</> : null}
         {listing.geocode_precision && listing.geocode_precision !== 'house' ? <> · {t('listings.approx')}</> : null}
       </p>
-      <Photo listing={listing} big />
+      <Gallery listing={listing} />
       <div className="listing-figure">
         <FitBadge fit={fit} />
       </div>
       <dl className="listing-params">
-        <dt>{t('listings.rent')}</dt>
-        <dd className="num">{eur != null ? t('listings.eur', { eur }) : '–'}</dd>
-        <dt>{t('listings.size')}</dt>
-        <dd className="num">{listing.size_m2 != null ? `${listing.size_m2} m²` : '–'}</dd>
-        <dt>{t('listings.rooms')}</dt>
-        <dd className="num">{listing.rooms ?? '–'}</dd>
-        <dt>{t('listings.available')}</dt>
-        <dd>{listing.available_from ? date(listing.available_from) : t('listings.availableNow')}</dd>
-        {listing.deposit_eur != null && (
-          <>
-            <dt>{t('listings.deposit')}</dt>
-            <dd className="num">{t('listings.eur', { eur: listing.deposit_eur })}</dd>
-          </>
-        )}
+        {facts
+          .filter(([, v]) => v != null && v !== '')
+          .map(([k, v]) => (
+            <Fragment key={k}>
+              <dt>{k}</dt>
+              <dd className="num">{v}</dd>
+            </Fragment>
+          ))}
       </dl>
-      <Trips listing={listing} rows={rows} detail={detail} failed={failed} />
-      {listing.features?.length ? <p className="small">{listing.features.join(' · ')}</p> : null}
-      {listing.description_excerpt ? <p className="small">{listing.description_excerpt}</p> : null}
+      {listing.features?.length ? (
+        <ul className="plain listing-features" aria-label={t('listings.features')}>
+          {listing.features.map((f) => (
+            <li key={f}>{featureName(f)}</li>
+          ))}
+        </ul>
+      ) : null}
+      <Trips
+        listing={listing}
+        rows={rows}
+        detail={detail}
+        failed={failed}
+        onChoose={choose}
+        onAvoid={avoid}
+      />
+      {listing.description_excerpt ? (
+        <>
+          <h4 className="trips-title">{t('listings.description')}</h4>
+          <p className="small listing-description">{listing.description_excerpt}</p>
+        </>
+      ) : null}
       <div className="listing-actions">
-        <button type="button" className="btn btn-small" onClick={check} disabled={!listing.point}>
+        <a className="btn btn-small" href={listing.source_url} target="_blank" rel="noopener noreferrer">
+          {t('listings.open')} ↗
+        </a>
+        <button type="button" className="btn-link small" onClick={check} disabled={!listing.point}>
           {t('listings.check')}
         </button>
-        <a href={listing.source_url} target="_blank" rel="noopener noreferrer">
-          {t('listings.open')}
-        </a>
       </div>
-      <p className="muted small">{t('listings.source', { date: date(listing.last_seen.slice(0, 10)) })}</p>
+      <p className="muted small">
+        {t('listings.firstSeen', { date: date(listing.first_seen.slice(0, 10)) })} ·{' '}
+        {t('listings.source', { date: date(listing.last_seen.slice(0, 10)) })}
+      </p>
     </article>
   )
 }
 
 /**
- * Find: the best current WGs, best fit first. The first one opens once the list is on screen: the
- * app starts on the map alone (N33), so a folded results column opens nothing until it is unfolded.
+ * Find: the WG-Gesucht ads, filtered and sorted by the student (N34). An opened WG shows all its
+ * details on top, the other ads follow below. The first one opens once the list is on screen: the
+ * app starts on the map alone (N33), so a folded results column opens nothing by itself.
  */
 export function Listings() {
   const box = useRef<HTMLDivElement>(null)
@@ -348,22 +534,35 @@ export function Listings() {
   }, [])
   return (
     <div ref={box} className="listings-box">
-      <ListingList visible={visible} />
+      <ListingList visible={visible} top={box} />
     </div>
   )
 }
 
-function ListingList({ visible }: { visible: boolean }) {
+function ListingList({ visible, top }: { visible: boolean; top: RefObject<HTMLDivElement | null> }) {
   const { t } = useI18n()
-  const { data, updating, error, selected, select, retry } = useListings()
+  const { data, shown, updating, error, selected, select, retry } = useListings()
   const [all, setAll] = useState(false)
   const auto = useRef(false)
 
   useEffect(() => {
-    if (auto.current || !data?.length || !visible) return
+    if (auto.current || !shown?.length || !visible) return
     auto.current = true
-    if (!selected) select(data[0].listing_id)
-  }, [data, select, selected, visible])
+    if (!selected) select(shown[0].listing_id)
+  }, [shown, select, selected, visible])
+
+  // an opened WG (from the list or the map) shows its details at the top of the column
+  const selectedId = selected?.listing_id ?? null
+  useEffect(() => {
+    const el = top.current
+    if (!selectedId || !el) return
+    // scroll only the column (or sheet) itself: scrollIntoView would move the whole page too
+    let box = el.parentElement
+    while (box && !/(auto|scroll)/.test(getComputedStyle(box).overflowY)) box = box.parentElement
+    if (!box) return
+    const offset = el.getBoundingClientRect().top - box.getBoundingClientRect().top
+    box.scrollTo({ top: box.scrollTop + offset - 8, behavior: 'smooth' })
+  }, [selectedId, top])
 
   if (error) {
     return (
@@ -375,7 +574,7 @@ function ListingList({ visible }: { visible: boolean }) {
       </p>
     )
   }
-  if (!data) {
+  if (!data || !shown) {
     return (
       <ol className="plain" aria-busy="true">
         {[1, 2, 3].map((i) => (
@@ -386,27 +585,29 @@ function ListingList({ visible }: { visible: boolean }) {
     )
   }
   if (!data.length) return <p className="note">{t('listings.none')}</p>
-  const shown = all
-    ? data
-    : data.filter((l, i) => i < 6 || l.listing_id === selected?.listing_id)
+  const others = shown.filter((l) => l.listing_id !== selectedId)
+  const visibleOthers = all ? others : others.slice(0, 6)
   return (
     <>
+      <ListingFilters data={data} />
+      <p className="muted small listing-count" aria-live="polite">
+        {t('listings.count', { n: shown.length, total: data.length })}
+      </p>
+      {selected && <Detail key={selected.listing_id} listing={selected} />}
+      {selected && others.length > 0 && <h3 className="listings-more-title">{t('listings.more')}</h3>}
+      {!shown.length && <p className="note">{t('listings.noMatch')}</p>}
       <ul className={`plain listings${updating ? ' dim' : ''}`}>
-        {shown.map((l) => (
-          <li
-            key={l.listing_id}
-            className={`listing${selected?.listing_id === l.listing_id ? ' open' : ''}`}
-          >
+        {visibleOthers.map((l) => (
+          <li key={l.listing_id} className="listing">
             <Card listing={l} />
           </li>
         ))}
       </ul>
-      {data.length > 6 && (
+      {others.length > 6 && (
         <button type="button" className="btn-link small listings-more" onClick={() => setAll(!all)}>
-          {all ? t('listings.showLess') : t('listings.showAll', { n: data.length })}
+          {all ? t('listings.showLess') : t('listings.showAll', { n: others.length })}
         </button>
       )}
-      {selected && <Detail listing={selected} />}
     </>
   )
 }
