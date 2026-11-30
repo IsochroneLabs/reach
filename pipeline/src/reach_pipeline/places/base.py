@@ -40,6 +40,10 @@ class PlaceDetails:
     hours: dict[int, list[tuple[str, str]]] = field(default_factory=dict)
     website: str | None = None
     photos: list[Photo] = field(default_factory=list)
+    # the source's categories, e.g. ["Supermarkt"], and its business status if it says one
+    # ("Dauerhaft geschlossen", "Vorübergehend geschlossen"), notes N38
+    categories: list[str] = field(default_factory=list)
+    business_status: str | None = None
     # the page the data came from (for the credit and for a manual check)
     source_url: str | None = None
 

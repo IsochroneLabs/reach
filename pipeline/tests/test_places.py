@@ -31,6 +31,8 @@ def _place(name: str, lat: float, lon: float, rating: float, reviews: int) -> li
     saturday = ["Samstag", 6, None, [["8–14 Uhr", [[8], [14, 30]]]]]
     sunday = ["Sonntag", 7, None, [["Geschlossen"]]]
     data[203] = [[monday, saturday, sunday]]
+    data[13] = ["Supermarkt", "Lebensmittelgeschäft"]
+    data[34] = [None] * 4 + [[None] * 4 + ["Dauerhaft geschlossen"]]
     data[72] = [[[None] * 6 + [["https://lh5.example/p/abc=w163-h92-k-no", None, [163, 92]]]]]
     return data
 
@@ -47,6 +49,8 @@ def test_parse_reads_name_point_rating_hours_photos() -> None:
     assert place.hours == {0: [("08:00", "20:00")], 5: [("08:00", "14:30")]}
     assert place.website == "https://example.org/"
     assert [p.url for p in place.photos] == ["https://lh5.example/p/abc=w163-h92-k-no"]
+    assert place.categories == ["Supermarkt", "Lebensmittelgeschäft"]
+    assert place.business_status == "Dauerhaft geschlossen"
 
 
 def test_parse_rejects_a_page_that_is_not_data() -> None:
@@ -92,10 +96,11 @@ def _run(tmp_path: Path) -> Path:
     return vdir
 
 
-def test_wanted_asks_once_per_place_and_skips_unnamed(tmp_path: Path) -> None:
+def test_wanted_asks_once_per_place_also_without_a_name(tmp_path: Path) -> None:
     vdir = _run(tmp_path)
     places = crawl.wanted(None, vdir, None)  # type: ignore[arg-type]
-    assert list(places["destination_id"]) == ["park:1", "grocery:2"]
+    assert list(places["destination_id"]) == ["park:1", "grocery:2", "doctor:3"]
+    assert places.set_index("destination_id").loc["doctor:3", "name"] == ""
 
 
 def test_earlier_snapshots_are_known_newest_first(tmp_path: Path) -> None:
@@ -197,3 +202,107 @@ def test_publish_takes_the_newest_answer_and_only_its_photos(tmp_path: Path) -> 
     assert photos.empty  # the old photo belongs to the old answer
     assert str(media["review_count"].dtype) == "Int64" and m.loc["park:1", "review_count"] == 437
     assert publish.read(tmp_path / "none", ids, {})[0].empty
+
+
+REPO = Path(__file__).resolve().parents[2]
+
+
+def test_search_text_of_places_with_and_without_a_name() -> None:
+    from types import SimpleNamespace
+
+    from reach_pipeline.config import load_config
+
+    cfg = load_config(REPO / "config" / "config.yaml")
+    row = SimpleNamespace(name="EDEKA Schöck", destination_type="grocery", label=None)
+    assert crawl.query_of(cfg, row, None) == "EDEKA Schöck, Tübingen"
+    pitch = SimpleNamespace(name="", destination_type="sport", label="tennis")
+    assert crawl.query_of(cfg, pitch, "Wilhelmstraße") == "Tennis Wilhelmstraße, Tübingen"
+    park = SimpleNamespace(name="", destination_type="park", label=float("nan"))
+    assert crawl.query_of(cfg, park, "Neckarhalde") == "Park Neckarhalde, Tübingen"
+    assert crawl.query_of(cfg, park, None) is None  # nothing to search for
+
+
+def test_choose_checks_name_distance_and_category() -> None:
+    from types import SimpleNamespace
+
+    from reach_pipeline.config import PlaceMedia
+    from reach_pipeline.places.base import PlaceDetails
+
+    media = PlaceMedia(
+        user_agent="test",
+        categories={"grocery": ["Supermarkt"], "sport:tennis": ["Tennis"]},
+    )
+    lon, lat = crawl.TO_PROJECTION.transform(503000, 5373000, direction="INVERSE")
+
+    def cand(name: str, cats: list[str], east_m: float = 0.0) -> PlaceDetails:
+        x, y = crawl.TO_PROJECTION.transform(503000 + east_m, 5373000, direction="INVERSE")
+        return PlaceDetails(provider="google_maps", name=name, lon=x, lat=y, categories=cats)
+
+    point = Point(503000, 5373000)
+    shop = SimpleNamespace(
+        name="EDEKA Schöck", destination_type="grocery", label=None, geometry=point
+    )
+    assert crawl.choose(shop, [cand("EDEKA Schöck", ["Bäckerei"])], media)[2] == "category_mismatch"
+    d, best, status = crawl.choose(
+        shop,
+        [cand("EDEKA Schöck Café", ["Café"], 5), cand("EDEKA Schöck", ["Supermarkt"], 40)],
+        media,
+    )
+    assert status == "matched" and best.categories == ["Supermarkt"] and round(d) == 40
+    pitch = SimpleNamespace(name="", destination_type="sport", label="tennis", geometry=point)
+    assert crawl.choose(pitch, [cand("TC Blau-Weiß", ["Tennisclub"], 60)], media)[2] == "matched"
+    assert crawl.choose(pitch, [cand("TC Blau-Weiß", ["Tennisclub"], 90)], media)[2] == "no_match"
+    # a type without category words (a new one): only very close places count
+    new = SimpleNamespace(name="", destination_type="bakery", label=None, geometry=point)
+    assert crawl.choose(new, [cand("Bäcker Gehr", [], 30)], media)[2] == "matched"
+    assert crawl.choose(new, [cand("Bäcker Gehr", [], 50)], media)[2] == "no_match"
+
+
+def test_run_searches_named_and_unnamed_places_of_every_type(tmp_path: Path) -> None:
+    from reach_pipeline.config import load_config
+    from reach_pipeline.places.base import PlaceDetails
+
+    cfg = load_config(REPO / "config" / "config.yaml")
+    media = cfg.place_media.model_copy(update={"enabled": True, "photos_per_destination": 0})
+    cfg = cfg.model_copy(update={"data_dir": tmp_path, "place_media": media})
+    vdir = _run(tmp_path)
+    gpd.GeoDataFrame(
+        {"street": ["Teststraße"]}, geometry=[Point(503010, 5373000)], crs=crawl.CRS
+    ).to_parquet(vdir / "addresses.parquet")
+    lon, lat = crawl.TO_PROJECTION.transform(503000, 5373000, direction="INVERSE")
+
+    class Fake:
+        requests = 0
+        asked: list[str] = []
+
+        def search(self, query: str, photo_limit: int = 0) -> list[PlaceDetails]:
+            self.asked.append(query)
+            return [
+                PlaceDetails(
+                    provider="google_maps",
+                    name="EDEKA Schöck",
+                    lon=lon,
+                    lat=lat,
+                    categories=["Supermarkt"],
+                ),
+                PlaceDetails(
+                    provider="google_maps",
+                    name="Praxis Dr. Test",
+                    lon=lon,
+                    lat=lat,
+                    categories=["Allgemeinarzt"],
+                ),
+            ]
+
+    fake = Fake()
+    out = crawl.run(cfg, client=fake)  # type: ignore[arg-type]
+    assert fake.asked == [
+        "Anlagenpark, Tübingen",
+        "EDEKA Schöck, Tübingen",
+        "Arztpraxis Teststraße, Tübingen",
+    ]
+    rows = pd.read_parquet(out / "places.parquet").set_index("destination_id")
+    assert rows.loc["grocery:2", "status"] == "matched"
+    assert rows.loc["grocery:2", "categories"] == "Supermarkt"
+    assert rows.loc["doctor:3", "status"] == "matched"  # no name: category and 0 m distance
+    assert rows.loc["park:1", "status"] == "no_match"

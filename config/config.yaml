@@ -488,8 +488,39 @@ place_media:
   user_agent: "reach-student-project (University of Tuebingen course project)"
   # A place of the source further away than this from our OSM point is not our place.
   max_match_distance_m: 250
+  # Places without a name (most sport pitches, many parks): searched as "<category> <nearest
+  # street>, <city>" and matched only this close (notes N38).
+  unnamed_street_max_m: 250
+  unnamed_max_match_distance_m: 75
+  # ... and only this close when their type has no category words below
+  unchecked_max_match_distance_m: 40
+  # Google categories (as Google writes them in German, substrings, case-insensitive) that
+  # confirm a match, per destination type or "type:label". A new destination type is searched
+  # without an entry (name and distance only, the crawl log names it): add its words here.
+  categories:
+    mensa: [Mensa, Kantine, Cafeteria, Restaurant, Café, Imbiss]
+    library: [Bibliothek, Bücherei, Archiv]
+    grocery: [Supermarkt, Discounter, Lebensmittel, Bio, Markt, Reformhaus, Feinkost, Asia]
+    pharmacy: [Apotheke]
+    doctor: [Arzt, Ärzt, Praxis, Medizin, Klinik, Psycho, Therap, Gesundheit, Zentrum]
+    park: [Park, Grünanlage, Garten, Spielplatz, Natur, Wald, Erholung, Friedhof, Aussicht]
+    place_of_worship: [Kirche, Gemeinde, Kapelle, Moschee, Synagoge, Tempel, Kloster, Pfarr, Relig, Gebet]
+    nightlife: [Bar, Kneipe, Club, Pub, Disco, Lounge, Biergarten, Cocktail, Wein, Brauerei, Lokal]
+    cinema_theatre: [Kino, Theater, Bühne, Konzert, Oper, Kabarett, Kultur, Veranstaltung]
+    main_station: [Bahnhof, Bahn]
+    university_sports: [Sport, Universität, Hochschul]
+    sport: [Sport, Fitness, Platz, Halle, Verein, Studio, Bad, Stadion, Anlage, Club, Center, Zentrum, Tennis, Fußball, Kletter, Boulder, Yoga, Tanz, Golf, Reit, Schwimm, Kampf, Bowling, Kegel, Billard, Skate, Ruder, Kanu, Segel, Schieß, Bogen, Eis]
+    sport:football: [Fußball, Sportplatz, Bolzplatz, Stadion, Sportanlage, Sportverein]
+    sport:tennis: [Tennis]
+    sport:swimming: [Schwimm, Bad]
+    sport:climbing: [Kletter, Boulder]
+    sport:fitness: [Fitness, Studio, Gym, Sport]
+    sport:yoga: [Yoga, Pilates]
+    sport:dance: [Tanz]
+    hobby: [Musik, Kunst, Atelier, Verein, Werkstatt, Schule, Club, Spiel, Chor, Theater, Kurs, Kultur, Bildung, Zentrum]
   # Photos per place (0 = none), downloaded in our own size into data/places/<snapshot>/.
-  photos_per_destination: 2
+  # 10 (Juju, 30 Nov 2026); the search answer often carries only about three.
+  photos_per_destination: 10
   photo_width_px: 640
   photo_height_px: 360
   # 0 = every destination and label of the latest run.

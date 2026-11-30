@@ -531,6 +531,16 @@ class PlaceMedia(_Model):
     user_agent: str = Field(min_length=1)
     # A place of the source further away than this from our point is not our place.
     max_match_distance_m: float = Field(default=250, gt=0)
+    # A place without a name is searched as "<category> <nearest street>, <city>" (the nearest
+    # address within unnamed_street_max_m) and must lie this close: with category words for its
+    # type unnamed_max_match_distance_m, without them unchecked_max_match_distance_m (notes N38).
+    unnamed_street_max_m: float = Field(default=250, gt=0)
+    unnamed_max_match_distance_m: float = Field(default=75, gt=0)
+    unchecked_max_match_distance_m: float = Field(default=40, gt=0)
+    # Destination type, or "type:label" for a sport/hobby category, → words of which one must
+    # occur in one of the source's categories (case-insensitive). A type without words (e.g. a
+    # new one) is still searched, by name and distance only.
+    categories: dict[str, list[str]] = Field(default_factory=dict)
     photos_per_destination: int = Field(default=2, ge=0, le=10)
     photo_width_px: int = Field(default=640, ge=64, le=2000)
     photo_height_px: int = Field(default=360, ge=64, le=2000)

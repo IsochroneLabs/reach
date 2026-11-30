@@ -165,6 +165,10 @@ def _place(data: list) -> PlaceDetails | None:
     website = _at(_at(data, 7) or [], 0)
     address = _at(data, 39)
     place_id = _at(data, 78)
+    # categories and business status at the positions gosom/google-maps-scraper reads
+    # (gmaps/entry.go, MIT): [13] the category list, [34][4][4] e.g. "Dauerhaft geschlossen"
+    categories = _at(data, 13)
+    status = _at(_at(_at(data, 34) or [], 4) or [], 4)
     return PlaceDetails(
         provider="google_maps",
         name=name,
@@ -180,6 +184,10 @@ def _place(data: list) -> PlaceDetails | None:
         hours=_hours(data),
         website=website if isinstance(website, str) and website.startswith("http") else None,
         photos=[],
+        categories=[c for c in categories if isinstance(c, str)]
+        if isinstance(categories, list)
+        else [],
+        business_status=status if isinstance(status, str) and status else None,
     )
 
 
