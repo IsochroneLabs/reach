@@ -85,22 +85,25 @@ test('the pinned POI card offers the other places and avoiding', async ({ page }
 test('hovering a WG square shows its card', async ({ page }) => {
   await page.getByRole('button', { name: 'Zoom out' }).click()
   await page.getByRole('button', { name: 'Zoom out' }).click()
-  await page.waitForTimeout(600)
-  // a square inside the visible map, not under another marker
-  const map = (await page.locator('.col-map').boundingBox())!
-  const markers = page.locator('.listing-marker:not(.is-selected)')
-  let marker = markers.first()
-  for (const m of await markers.all()) {
-    const b = await m.boundingBox()
-    if (b && b.x > map.x + 20 && b.x < map.x + map.width - 60 && b.y > map.y + 20 && b.y < map.y + map.height - 20) {
-      marker = m
-      break
-    }
-  }
   const card = page.locator('.listing-card-map')
-  // the map may still be settling after the zoom: hover again until the card holds still
+  // the open WG zooms the map to its routes when they arrive, which can undo the zoom out above:
+  // on every try take a square inside the map whose centre is on top, else zoom out once more
   await expect(async () => {
-    await marker.hover()
+    // a string, like the other page.evaluate calls: the test tsconfig has no DOM types
+    const index = await page.evaluate<number>(`(() => {
+      const map = document.querySelector('.col-map').getBoundingClientRect()
+      const squares = [...document.querySelectorAll('.listing-marker:not(.is-selected)')]
+      return squares.findIndex((el) => {
+        const b = el.getBoundingClientRect()
+        const x = b.x + b.width / 2
+        const y = b.y + b.height / 2
+        const inside = x > map.x + 20 && x < map.right - 60 && y > map.y + 20 && y < map.bottom - 20
+        return inside && el.contains(document.elementFromPoint(x, y))
+      })
+    })()`)
+    if (index < 0) await page.getByRole('button', { name: 'Zoom out' }).click()
+    expect(index, 'a WG square inside the map, not covered').toBeGreaterThanOrEqual(0)
+    await page.locator('.listing-marker:not(.is-selected)').nth(index).hover({ timeout: 1000 })
     await expect(card).toContainText('€', { timeout: 1000 })
     await expect(card).toContainText('Click for all details', { timeout: 1000 })
   }).toPass({ timeout: 10_000 })
