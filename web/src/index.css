@@ -45,14 +45,15 @@
   --accent-soft: var(--wash);
   --focus: var(--ink);
   --radius: 0;
-  /* monochrome fit ramp, low → high (design.md §6); MapView.tsx draws the same values */
-  --fit-0: #efefef;
-  --fit-1: #d2d2d2;
-  --fit-2: #b0b0b0;
-  --fit-3: #8c8c8c;
-  --fit-4: #686868;
-  --fit-5: #444444;
-  --fit-6: #1c1c1c;
+  /* fit wash on the map paper, low → high (design.md §6.1): petrol #2F7F8A → #26476B at the
+     opacity src/map/art.ts paints (washAlpha), composited on #F3F0E8 at fits 7, 21, … 93 */
+  --fit-0: #ebebe4;
+  --fit-1: #e3e6e0;
+  --fit-2: #d8deda;
+  --fit-3: #cdd5d3;
+  --fit-4: #c1cbcc;
+  --fit-5: #b3bec2;
+  --fit-6: #a4b0b9;
   --hatch: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='6' height='6'%3E%3Cpath d='M0 6L6 0' stroke='%23666666' stroke-width='1'/%3E%3C/svg%3E");
   font-family: var(--f-text);
   font-size: 100%;
@@ -385,6 +386,12 @@ dialog.about::backdrop { background: rgb(17 17 17 / 40%); }
 
 /* map extras */
 .map-wrap { position: absolute; inset: 0; }
+/* illustrated map (design.md §6.1): paper grain over the map picture, below markers and popups */
+.map .maplibregl-canvas-container::after {
+  content: ''; position: absolute; inset: 0; pointer-events: none; z-index: 0; mix-blend-mode: multiply; opacity: 0.45;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='240' height='240'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='3' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 .45 0 0 0 0 .4 0 0 0 0 .32 0 0 0 .22 0'/%3E%3C/filter%3E%3Crect width='240' height='240' filter='url(%23n)'/%3E%3C/svg%3E");
+}
+.map .maplibregl-marker, .map .maplibregl-popup { z-index: 1; }
 .map-hint { position: absolute; top: 3.1rem; left: var(--s-3); z-index: 5; background: var(--paper); border: 1px solid var(--ink); padding: 2px var(--s-2); font-size: var(--t-small); margin: 0; }
 .map-toggles {
   position: absolute; top: var(--s-3); left: var(--s-3); z-index: 6;
