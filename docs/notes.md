@@ -570,3 +570,33 @@ unofficial Google Maps scraper left uncommitted in the main checkout (`places/`,
 Google's terms and is not continued. OSM has opening hours for 1,836 of the 4,022 places. The
 sample data shows a sample photo (`web/public/sample-place.svg`), a rating and hours for every
 supermarket.
+
+## N34. WG search like WG-Gesucht, all facts of the open WG, choosing and avoiding POIs
+
+*30 Nov 2026, Juju's request* ("zu unübersichtlich … alle Infos zu dieser WG … filtern und
+spezifizieren wie in WG-Gesucht … POI mögen oder einen anderen auswählen"). Web only, no API or
+data-contract change; Juju chose the scope "WG detail + Check" and "the fields we have first".
+
+- **Open WG on top.** A WG opened from the list or the map shows all its facts at the top of the
+  results column: photos one at a time (all of the ad's photos, linked, never copied), warm and
+  cold rent, deposit, room and flat size, rooms, flat-share size, available from/until (or
+  open-ended), furnished, address, the features as words (14 normalised keys plus WG-Gesucht's
+  own words), the excerpt of the description, the trips and the link to the ad. The other ads
+  follow below under "More listings". Only the column scrolls, never the page.
+- **Filter and sort** (kept in this browser, `reach.v1.wgFilter`): kind, rent up to (warm, else
+  cold), size from, rooms from, flat share of at most, free by, open-ended only, furnished,
+  features (all of them), districts (any of them); sort by fit, rent, size or newest. A value an ad
+  does not state fails the filter on that value. The same filter thins out the WG squares on the
+  map; the open WG stays.
+- **WG squares** show a card on hover or focus (photo, title, kind and district, rent, size,
+  flat-share size, fit) and open the WG on click.
+- **Choosing a POI.** The point route already sends the nearest k places per type (k = 3 for
+  most types). In the WG's trips table ("change") and on the pinned POI card ("Choose another")
+  the student picks another of them (name, minutes, rating if known); the routes and labels
+  follow. "Avoid this place" removes it everywhere in this browser (`reach.v1.avoid`): the next
+  place of the type counts in every WG detail, and Check leaves it out of its trips table. The
+  avoided places are listed in the profile with "Count again" and an undo toast. The city grid
+  and the fit numbers are the API's and do not change (that would need an `avoid` list in the
+  student profile of the data contract; not done).
+- **More WG-Gesucht fields** (flatmates as a group, smoking, floor, heating, internet speed) would
+  need the parser, the data contract and a new crawl: deferred.
