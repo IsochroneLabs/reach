@@ -1,0 +1,308 @@
+% !TEX program = pdflatex
+% !TEX encoding = UTF-8 Unicode
+% Interim presentation (DS500), about 15 minutes. The supervisors asked three questions: who is
+% your user, how will they use it, what are you building to support it. The main slides answer
+% exactly these, in this order (User, Use case, Build); everything else is in the backup.
+% Team decision: no dates and no repository sources on the slides; external sources stay.
+% Every number comes from facts.tex next to this file, with its source as a comment there.
+\documentclass[aspectratio=169,10pt]{beamer}
+\usetheme{reach}
+\usetikzlibrary{fit,backgrounds}
+\input{facts}
+\input{figures/system}
+\input{figures/product}
+\input{figures/journey}
+\input{figures/needs}
+
+\title[reach $\cdot$ Interim presentation]{reach: where to live in Tübingen as a new student}
+\subtitle{Interim presentation, DS500 Data Science Project}
+\author{Rico, Konstantin, Nicholas}
+\institute{University of Tübingen}
+\date[DS500]{}
+
+\begin{document}
+
+{\setbeamertemplate{headline}{}\setbeamertemplate{footline}{}
+\begin{frame}
+  \titlepage
+\end{frame}}
+
+% ============================================================================================
+% Key message (pyramid): one sentence, three boxes answering the three questions.
+% Speaker: TBD
+\begin{frame}{reach shows new students how long their own everyday trips take from every part of
+  Tübingen, so they know where to look and which flat to take}
+  \centering
+  \begin{tikzpicture}[
+      box/.style={draw=ink,line width=0.6pt,text width=40mm,align=flush left,inner sep=2.5mm,
+        font=\footnotesize,text height=2.2ex,text depth=26mm,anchor=north}]
+    \node[fill=accent!20,text=ink,text width=132mm,align=center,inner sep=2.5mm,
+      font=\small\bfseries] (key) at (0,0)
+      {Every year about \factNewStudents{} new students move to Tübingen. They all have the same
+      problem: where is the best place for me to live?};
+    \node[box] (a) at (-46mm,-14mm) {{\usebeamercolor[fg]{alerted text}\bfseries User}\\[1mm]
+      Students new to Tübingen who choose a room from far away, without knowing the city};
+    \node[box] (b) at (0,-14mm) {{\usebeamercolor[fg]{alerted text}\bfseries Use case}\\[1mm]
+      \textbf{Find} before the search: where to look. \textbf{Check} with a listing in hand:
+      is this flat well located?};
+    \node[box] (c) at (46mm,-14mm) {{\usebeamercolor[fg]{alerted text}\bfseries Build}\\[1mm]
+      A web app that connects the students' diverse preferences with their needs};
+    \foreach \n in {a,b,c} \draw[ink,line width=0.6pt] (key.south) -- (\n.north);
+  \end{tikzpicture}
+\end{frame}
+
+% ============================================================================================
+\section{User}
+% Speaker: TBD (part 1, about 2 min)
+
+\begin{frame}{Our user is a student new to Tübingen who has to choose a room from far away,
+  without knowing the city}
+  \begin{columns}[T,onlytextwidth]
+    \column{0.30\textwidth}
+      \textbf{Who}\par\medskip
+      \textbf{Students}
+      \begin{itemize}\footnotesize
+        \item First-semester students
+        \item Master's students
+        \item Exchange students
+      \end{itemize}
+    \column{0.64\textwidth}
+      \textbf{Their situation}\par\smallskip
+      \begin{itemize}\footnotesize
+        \item They look for a room, often a WG, from far away or in a hurry, often before they
+              arrive
+        \item They compare listings in districts whose names mean nothing to them
+        \item They do not know the hills, which matter on foot and by bike
+        \item They do not know where the \factCampusSites{} campus sites are: in the valley
+              and on the hills
+        \item They do not know the bus network or when the buses run
+      \end{itemize}
+  \end{columns}
+\end{frame}
+
+\begin{frame}{Their need: know how long their own everyday trips will take before they commit to
+  a room}
+  \begin{columns}[T,onlytextwidth]
+    \column{0.52\textwidth}
+      \textbf{Six questions they have}\par\smallskip
+      \begin{enumerate}\footnotesize
+        \item How long to my campus for the first lecture?
+        \item Where are the places for my sport or hobby?
+        \item Are groceries, the Mensa, a doctor and the station easy to reach?
+        \item Can I get home at night after going out?
+        \item Bike or bus? Tübingen is hilly.
+        \item Is this flat worth its rent compared with the other one?
+      \end{enumerate}
+    \column{0.44\textwidth}
+      \textbf{What they do today, and why it fails}\par\smallskip
+      \begin{itemize}\footnotesize
+        \item One route at a time in Google Maps: one listing, one destination, one time of day
+        \item Asking in WG and semester chat groups: opinions, not their own trips
+        \item No comparison of several flats across all of their trips
+      \end{itemize}
+      \medskip
+      \textbf{Example: Artur} {\footnotesize\color{muted}(invented persona)}\par\smallskip
+      {\footnotesize Exchange master's in computer science: Sand and Morgenstelle; walks,
+      cycles, takes the bus; gym three times a week; goes out on Fridays.\par}
+  \end{columns}
+\end{frame}
+
+% ============================================================================================
+\section{Use case}
+% Speaker: TBD (part 2, about 3.5 min)
+
+\begin{frame}{One profile, two modes: Find and Check.}
+  \vspace{5mm}
+  \centering\productlinefigure\par
+\end{frame}
+
+\begin{frame}{Use case Find: before the search, the student sees which areas of the city fit their
+  profile}
+  \begin{columns}[T,onlytextwidth]
+    \column{0.55\textwidth}
+      \centering\resizebox{\linewidth}{!}{\findmockup}\par
+    \column{0.42\textwidth}
+      \footnotesize
+      \textbf{Situation:} admitted, no flat in view, often not in Tübingen yet\par\medskip
+      \textbf{Steps}
+      \begin{enumerate}\footnotesize
+        \item Open the app
+        \item Set your preferences
+        \item Get a personalised result
+      \end{enumerate}
+      \medskip
+      \textbf{Decision supported:} where to apply for rooms
+  \end{columns}
+\end{frame}
+
+\begin{frame}{Use case Check: with a listing in hand, the student scores its location and
+  compares up to three flats}
+  \begin{columns}[T,onlytextwidth]
+    \column{0.55\textwidth}
+      \centering\resizebox{\linewidth}{!}{\checkmockup}\par
+    \column{0.42\textwidth}
+      \footnotesize
+      \textbf{Situation:} a listing before writing or visiting\par\medskip
+      \textbf{Steps}
+      \begin{enumerate}\footnotesize
+        \item Paste the address or drop a pin
+        \item Read the fit, its rank in the city and each trip by mode and time of day
+        \item Add up to \factMaxPlaces{} flats and type in their rents
+      \end{enumerate}
+      \medskip
+      \textbf{Decision supported:} whether to write to a listing; which flat to take
+  \end{columns}
+\end{frame}
+
+\begin{frame}{A typical journey: from ``I got admitted'' to ``I apply to the WGs that suit me''}
+  \vspace{5mm}
+  \centering\journeyfigure\par
+  \vspace{4mm}
+  {\footnotesize\color{muted}Artur (invented persona). Rents are compared; they never enter the
+  fit.\par}
+\end{frame}
+
+% ============================================================================================
+\section{Build}
+% Speaker: TBD (part 3, about 4.5 min)
+
+\begin{frame}{Campus, hobbies and everyday places: use open data to provide needed insights}
+  \vspace{2mm}
+  \centering
+  \needsfigure{
+    {How long to my campus for the first lecture?}/{Bus timetable, campus sites, streets}/{Campus
+      trip on foot, by bike and by bus, arriving by \factMorningArrive{}},
+    {Where are the places for my sport or hobby?}/{OpenStreetMap places by type}/{Choose your
+      hobbies; the nearest place and the trip to it},
+    {Are groceries, the Mensa, a doctor and the station easy to reach?}/{OpenStreetMap, Mensa
+      list}/{On by default; time to each place}}\par
+  \vspace{3mm}
+\end{frame}
+
+\begin{frame}{Night trips, hills and rent are answered the same way}
+  \vspace{2mm}
+  \centering
+  \needsfigure{
+    {Can I get home at night after going out?}/{Bus timetable incl.\ night services}/{Way home
+      at \factNightDepart{} on Saturday, last bus},
+    {Bike or bus? Tübingen is hilly.}/{Elevation on every street}/{Mode next to every time;
+      hills slow walking and cycling},
+    {Is this flat worth its rent?}/{Rent typed in per listing}/{Flats side by side in Check;
+      rent never enters the fit}}\par
+  \vspace{3mm}
+\end{frame}
+
+% Part 3 — Build: data. Speaker: TBD
+% Sources and refresh: architecture.md §4. Slide shows external sources only.
+\begin{frame}{Data: four open sources give every possible home a trip to every everyday place}
+  \footnotesize
+  \renewcommand{\arraystretch}{1.3}
+  \begin{tabular}{@{}>{\raggedright\arraybackslash}p{36mm}
+                    >{\raggedright\arraybackslash}p{42mm}
+                    >{\raggedright\arraybackslash}p{58mm}@{}}
+    \toprule
+    \textbf{Source} & \textbf{What we take} & \textbf{Answers the question} \\
+    \midrule
+    OpenStreetMap {\color{muted}(weekly)} & streets, places, addresses
+      & Where are Mensa, gym, supermarket? \\
+    NVBW timetable {\color{muted}(weekly)} & every bus departure
+      & Bus by \factMorningArrive{}? Last bus home? \\
+    Zensus 2022, 100\,m grid & populated cells & Where could I live? \\
+    Elevation model & slope of every street & Bike or bus up the hill? \\
+    Campus list (ours) & \factCampusSites{} sites per programme & Which campus is mine? \\
+    \bottomrule
+  \end{tabular}\par
+  \vspace{5mm}
+  \centering
+  \begin{tikzpicture}[
+      datastep/.style={draw=ink,line width=0.6pt,fill=white,rounded corners=1.5pt,
+        text width=24mm,align=center,inner sep=1.5mm,font=\footnotesize,minimum height=10mm},
+      arr/.style={-{Stealth[length=1.6mm]},line width=0.6pt,ink}]
+    \node[datastep] (c) {each 100\,m cell};
+    \node[datastep,right=5mm of c] (d) {to every type of place};
+    \node[datastep,right=5mm of d] (m) {on foot, by bike, by bus};
+    \node[datastep,right=5mm of m,fill=ink,text=white] (o) {travel times for Find and Check};
+    \foreach \a/\b in {c/d,d/m,m/o} \draw[arr] (\a) -- (\b);
+  \end{tikzpicture}
+\end{frame}
+
+{\setbeamertemplate{headline}{}
+\begin{frame}
+  \vfill
+  {\Large\bfseries Thank you. Questions?\par}
+  \vskip4mm
+  {\color{accent}\rule{25mm}{2pt}}\par\vskip4mm
+ 
+  \vfill
+\end{frame}}
+
+% ============================================================================================
+\backupslides
+\section*{Backup}
+
+\begin{frame}{Backup: architecture at runtime}
+  \centering\architecturefigure\par
+  \vspace{3mm}
+  \begin{columns}[T,onlytextwidth]
+    \column{0.48\textwidth}
+      \begin{itemize}\footnotesize
+        \item The API reads only the \texttt{current} views of the last validated run; no
+              public ports for the database or the routing engines
+      \end{itemize}
+    \column{0.48\textwidth}
+      \begin{itemize}\footnotesize
+        \item Merge to \texttt{main}: CI $\rightarrow$ images $\rightarrow$ frontend and backend
+              $\rightarrow$ smoke test $\rightarrow$ rollback on failure
+      \end{itemize}
+  \end{columns}
+\end{frame}
+
+\begin{frame}{Backup: one automated refresh turns open data into validated travel times}
+  \vspace{2mm}
+  \centering\pipelinefigure\par
+  \vspace{5mm}
+  \begin{columns}[T,onlytextwidth]
+    \column{0.31\textwidth}\footnotesize\textbf{Idempotent stages,} each with a manifest and
+      a check of the previous one
+    \column{0.31\textwidth}\footnotesize\textbf{Raw times stored;} the fit is computed per
+      request, so no profile reaches the database
+    \column{0.31\textwidth}\footnotesize\textbf{Only publish writes} to PostGIS; heavy steps
+      run one after the other
+  \end{columns}
+\end{frame}
+
+\begin{frame}{Backup: we moved from a planner view to a student view, because the user's
+  question is personal}
+  \begin{columns}[T,onlytextwidth]
+    \column{0.47\textwidth}
+      \textbf{Before: planner view}\par\smallskip
+      \begin{itemize}\footnotesize
+        \item Cumulative opportunities within 15 minutes for every resident
+           
+        \item Same budget for everybody; 14 and 16 minutes are different worlds
+        \item Users: city planners
+      \end{itemize}
+    \column{0.47\textwidth}
+      \textbf{Now: student view}\par\smallskip
+      \begin{itemize}\footnotesize
+        \item Accessibility to \emph{one person's} activities at \emph{their} times
+              
+        \item A smooth decay replaces the threshold 
+        \item Users: students choosing where to live
+      \end{itemize}
+  \end{columns}
+  \vspace{5mm}
+  {\footnotesize Kept from the first version: 100\,m cells, routing along the street network,
+  automated validated runs and their validation experience.}
+\end{frame}
+% Backup: Mentimeter QR code. Needs figures/mentimeter_qr.png next to the deck.
+% Link: https://www.menti.com/alszrptotsnk (decoded from the QR code, 24 Nov 2026).
+\begin{frame}{Backup: tell us what you think, on Mentimeter}
+  \centering
+  \vspace{2mm}
+  \includegraphics[height=0.62\textheight]{figures/mentimeter_qr.png}\par
+  \vspace{3mm}
+  {\small Scan the code or open \texttt{menti.com/alszrptotsnk}\par}
+\end{frame}
+
+\end{document}
