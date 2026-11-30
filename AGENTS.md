@@ -59,6 +59,7 @@ is named.
 | Tests | `uv run pytest` · DB contract: `REACH_TEST_DATABASE_URL=<superuser URL> uv run pytest -m db` |
 | Local stack | `make up` (PostGIS, API, Valhalla and OpenTripPlanner once their graphs exist) |
 | Full refresh | `make refresh` · test clip: `make refresh REACH_CONFIG=config/test_clip.yaml` (transit from S1.7) |
+| WG-Gesucht ads | `make listings` (crawl + publish, ~20 min) · a shared snapshot: `make listings-publish` |
 | One pipeline stage | `make pipeline STAGE=<stage>` (stages: acquire, validate, tiles, transit, publish, cleanup) |
 | DB roles + migrations | `make migrate` (also run by `publish` when `DATABASE_URL_ADMIN` is set) |
 | Frontend | `cd web && npm ci && npm run dev` · checks: `npm run lint && npm run build && npm run test:e2e` |

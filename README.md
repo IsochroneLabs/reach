@@ -83,6 +83,11 @@ npm run lint && npm run build && npm run test:e2e      # web checks (Playwright:
 The test-clip refresh downloads the sources (~260 MB), builds Valhalla tiles without elevation,
 publishes into the local PostGIS and takes about a minute. All commands: [`AGENTS.md`](AGENTS.md).
 
+**WG-Gesucht ads** are data and never go through GitHub. To see the same ads as a teammate, copy
+their snapshot folder (`data/listings/<snapshot>/listings.parquet`, about 100 kB) into your
+`data/listings/` and run `make listings-publish`; `make listings` crawls a new snapshot politely
+and publishes it (notes N36).
+
 ## Data sources
 
 | Source | Used for | Licence |

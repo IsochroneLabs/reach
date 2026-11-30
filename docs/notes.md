@@ -738,7 +738,7 @@ anonymised or synthetic.
 
 | Scraper | Code | Run | Output | Rate, stop | Permission |
 |---|---|---|---|---|---|
-| WG-Gesucht ads | `reach_pipeline.listings` on `dev` | `uv run python -m reach_pipeline.listings.crawl`, then `… listings.publish` | `data/listings/<snapshot>/`, schema `lst_<snapshot>` | 20 s between requests; stops on a captcha page | SMP request not sent (N20, N26); demo only |
+| WG-Gesucht ads | `reach_pipeline.listings` on `dev` | `make listings` (= `… listings.crawl`, then `… listings.publish`); a shared snapshot: `make listings-publish` | `data/listings/<snapshot>/`, schema `lst_<snapshot>` | 20 s between requests; stops on a captcha page | SMP request not sent (N20, N26); demo only |
 | Alma course pages | `reach_pipeline.alma_courses`, `reach_pipeline.programmes` on `dev` | `uv run python -m reach_pipeline.alma_courses crawl` (cached pages are skipped, so it resumes), then `… programmes build` | cache `data/raw/alma/<semester>/courses/`; `config/programmes.csv`, `config/campus_buildings.csv` | one page at a time, 3 s apart, needs the university VPN | `robots.txt` disallows crawlers; team decision 27 Nov (N23a, N24) |
 | Google Maps place details | `reach_pipeline.places` on `exp/juju-place-media` only (not merged) | a local copy of the config with `place_media.enabled: true`, then `uv run python -m reach_pipeline.places.crawl --config <copy>` and `… places.preview --config <copy>` | `data/places/<snapshot>/places.parquet`, `photos.parquet`; preview `data/places/preview/index.html` | one request at a time, 2 s apart; stops on HTTP 403/429 or a captcha; writes every 25 places and resumes | none: Google's terms forbid it, the data and photos are Google's (N33) |
 
@@ -749,7 +749,12 @@ anonymised or synthetic.
   36, Nauklerstraße 47, Kupferbau, Neue Aula; Informatik; Medizin, which may need
   `programme_overrides`), commit the two CSVs, rerun `web/scripts/make-university.py` and
   `web/scripts/make-fixtures.ts` so outlines and fixtures carry building ids (N35), refresh.
-- *WG-Gesucht:* the snapshot of 27 Nov 2026 (60 ads) is current; no new crawl.
+- *WG-Gesucht:* the snapshot of 27 Nov 2026 (60 ads, `data/listings/20261127T090214Z/`) is
+  current; no new crawl. The code on `dev` is the code that made it. Teammates get the same ads
+  by copying Juju's snapshot folder (shared outside GitHub, not through the repository) into
+  `data/listings/` and running `make listings-publish` (tested on 30 Nov: 60 listings live in
+  the API). `make listings` wraps the documented crawl command; as a make target it has not run
+  yet. On the server the daily listings job (O24) is still to be set up with the server files.
 - *Google Maps:* Juju asked for a one-off look at what Google holds for all of Tübingen's POIs
   before deciding on the official Places API. The session of 27 Nov left the crawler
   uncommitted; it is now on `exp/juju-place-media` (snapshot commit plus fixes: one request per
