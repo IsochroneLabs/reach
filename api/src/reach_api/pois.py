@@ -1,7 +1,7 @@
 """Points of interest of a trip list: where each destination is, the campus share, the OSM
 details (opening hours, website, wheelchair) and the place details crawled from Google Maps
 (photos, rating, number of reviews, address, opening hours) so the app can show and label the
-places it routes to (notes N29, N38). Details come from `current.destination_details` and
+places it routes to (notes N29, N40). Details come from `current.destination_details` and
 `current.place_media`; runs without those tables give points only.
 """
 
@@ -81,7 +81,7 @@ async def decorate(
 
 
 async def _media(db: Database, ids: list[str]) -> dict[str, dict[str, Any]]:
-    """The crawled place details of the destinations, if the run has them (notes N38)."""
+    """The crawled place details of the destinations, if the run has them (notes N40)."""
     exists = await db.fetch(Q_MEDIA_EXIST)
     if not (exists and exists[0]["ok"]):
         return {}

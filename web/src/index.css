@@ -615,10 +615,10 @@ dialog.about::backdrop { background: rgb(17 17 17 / 40%); }
 /* the WG hover card has nothing to click: let the pointer through, so it never covers its square */
 .listing-popup { pointer-events: none; }
 
-/* Google Maps rating of a place in the trips table (N38) */
+/* Google Maps rating of a place in the trips table (N40) */
 .trip-rating { display: block; font-family: var(--f-mono); font-size: var(--t-micro); color: var(--grey-1); }
 
-/* photos of a POI, one at a time (N38) */
+/* photos of a POI, one at a time (N40) */
 .poi-card-gallery { margin: 0; }
 .poi-card-gallery-nav { display: flex; justify-content: center; align-items: center; gap: var(--s-2); margin: calc(-1 * var(--s-1)) 0 var(--s-1); }
 .poi-card-gallery-nav .btn-link { padding: 0 var(--s-1); font-size: var(--t-body); }

@@ -279,7 +279,7 @@ function cell(id: string, p: FitRequest): CellDetail {
         }
         if (type === 'grocery') {
           // sample opening hours, as OSM tags them (N29), and sample place details in the shape
-          // of the Google Maps crawl (N38); nothing here is real data of the source
+          // of the Google Maps crawl (N40); nothing here is real data of the source
           t.opening_hours = 'Mo-Sa 07:00-22:00; Su,PH off'
           t.open_in_window = true
           t.wheelchair = 'yes'

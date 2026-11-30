@@ -374,7 +374,7 @@ export function MapView({
     if (!ready || !map.current || !lib || !activePoi) return
     const box = document.createElement('div')
     box.className = 'poi-card'
-    // photos of the place (N33, N38): absolute, or paths below our own API; one at a time
+    // photos of the place (N33, N40): absolute, or paths below our own API; one at a time
     const photos = (activePoi.photos ?? [])
       .filter((p) => /^(https?:\/\/|\/)/.test(p))
       .map((p) => (p.startsWith('/') ? `${API_BASE}${p}` : p))

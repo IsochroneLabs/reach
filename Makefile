@@ -66,14 +66,14 @@ refresh: .env ## acquire, validate, tiles, transit graph, travel times, checks, 
 	$(PIPELINE) transit verify
 	@for stage in $(REFRESH_STAGES); do $(PIPELINE) $$stage || exit $$?; done
 
-# WG-Gesucht ads (arch. O24, notes N26/N36): a polite crawl (20 s between requests, about 20 min
+# WG-Gesucht ads (arch. O24, notes N26/N38): a polite crawl (20 s between requests, about 20 min
 # for 3 search pages and 60 ads) into data/listings/<snapshot>/, then publish_listings. The
 # snapshot is data and never goes through GitHub: a teammate's snapshot folder copied into
 # data/listings/ goes live with `make listings-publish`.
-listings: .env ## crawl WG-Gesucht politely and publish the snapshot (notes N36)
+listings: .env ## crawl WG-Gesucht politely and publish the snapshot (notes N38)
 	@rc=0; $(PIPELINE).listings.crawl --config $(REACH_CONFIG) || rc=$$?; \
 	if [ $$rc -eq 0 ] || [ $$rc -eq 3 ]; then $(MAKE) --no-print-directory listings-publish || exit $$?; fi; \
-	exit $$rc # 3 = blocked: the partial snapshot is published and the job still fails (N37)
+	exit $$rc # 3 = blocked: the partial snapshot is published and the job still fails (N39)
 
 listings-publish: .env ## publish the newest snapshot in data/listings (also one a teammate shared)
 	$(PIPELINE).listings.publish --config $(REACH_CONFIG)

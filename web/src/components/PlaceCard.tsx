@@ -60,7 +60,7 @@ interface Row {
   window: string
   byMode: Partial<Record<Mode, Trip>>
   share: number | null
-  /** Google Maps rating and reviews of the place, if the run has them (N38) */
+  /** Google Maps rating and reviews of the place, if the run has them (N40) */
   rating?: number
   reviews?: number
 }

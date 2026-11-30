@@ -34,18 +34,18 @@ export interface Poi {
   /** rating 0–5 for the stars, and its worded text with the number of reviews (N33) */
   rating?: number
   ratingLabel?: string
-  /** photo URLs, absolute or below the API base; the card pages through them (N38) */
+  /** photo URLs, absolute or below the API base; the card pages through them (N40) */
   photos?: string[]
   /** "open / closed at your trip time", worded; undefined = unknown */
   openLabel?: string
   /** credit link for photo and rating */
   source?: string
-  /** address of the place (N38) */
+  /** address of the place (N40) */
   address?: string
-  /** Google's category and business status, as Google writes them (N38) */
+  /** Google's category and business status, as Google writes them (N40) */
   category?: string
   businessStatus?: string
-  /** the opening hours come from Google Maps, not from OpenStreetMap (N38) */
+  /** the opening hours come from Google Maps, not from OpenStreetMap (N40) */
   hoursFromSource?: boolean
   /** the places of the same type the student can pick instead (N34); undefined for the campus */
   choices?: { id: string; label: string; current: boolean }[]

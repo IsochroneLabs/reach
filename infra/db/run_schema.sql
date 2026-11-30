@@ -47,7 +47,7 @@ CREATE TABLE destination_details (
     open_in_window boolean  -- open at the time of the type's trip window; NULL = unknown
 );
 
--- Place details crawled from Google Maps for a local preview (notes N36, N38): name, address,
+-- Place details crawled from Google Maps for a local preview (notes N38, N40): name, address,
 -- rating, number of reviews, opening hours and photos of a destination. The data is Google's;
 -- the tables stay empty on a computer or server without a crawl snapshot.
 CREATE TABLE place_media (

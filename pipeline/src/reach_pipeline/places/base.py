@@ -3,7 +3,7 @@
 One shape for every provider (`google.py` fills it); the crawl writes one row per destination
 and one row per photo. The opening hours are kept twice: as the weekly spans (to answer "is it
 open at the time of the trip window?") and in the OSM `opening_hours` syntax (to show them like
-the OSM ones, notes N29/N36).
+the OSM ones, notes N29/N38).
 """
 
 from __future__ import annotations
@@ -41,7 +41,7 @@ class PlaceDetails:
     website: str | None = None
     photos: list[Photo] = field(default_factory=list)
     # the source's categories, e.g. ["Supermarkt"], and its business status if it says one
-    # ("Dauerhaft geschlossen", "Vorübergehend geschlossen"), notes N38
+    # ("Dauerhaft geschlossen", "Vorübergehend geschlossen"), notes N40
     categories: list[str] = field(default_factory=list)
     business_status: str | None = None
     # the page the data came from (for the credit and for a manual check)

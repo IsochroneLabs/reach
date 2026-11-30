@@ -207,7 +207,7 @@ Done by **Socke** (the server's owner), never by an agent; target: reachable bef
    reboot test (all services `restart: unless-stopped`). The listings job `make listings` runs
    daily at night (03:30 Europe/Berlin, few other visitors on the site) under the same `flock`;
    a non-zero exit (3 = blocked, partial snapshot published) reaches the team through
-   `FAILURE_WEBHOOK_URL` (notes N37).
+   `FAILURE_WEBHOOK_URL` (notes N39).
 
 Home-server specifics: a power or internet outage takes reach offline (the frontend stays up and
 shows "API not reachable"); the team webhook reports failed deploys and refreshes; the owner keeps

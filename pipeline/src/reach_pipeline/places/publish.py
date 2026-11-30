@@ -1,4 +1,4 @@
-"""The crawled place details for the run schema (notes N38): `place_media` and `place_photos`.
+"""The crawled place details for the run schema (notes N40): `place_media` and `place_photos`.
 
 `places/crawl.py` writes snapshots to `data/places/<snapshot>/` (a full crawl and its resumed
 parts). `publish` takes every snapshot (newest wins per destination), keeps the matched places
