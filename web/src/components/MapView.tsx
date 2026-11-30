@@ -7,7 +7,19 @@ import workerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?url'
 import type { LonLat } from '../api/types'
 import type { Poi, RouteLine } from '../remote/listings'
 import { API_BASE, BASEMAP_STYLE } from '../config'
-import { cellRing } from '../geo/laea'
+import { cellCentre, cellRing } from '../geo/laea'
+import { loadBuildings, loadLabels, loadMeta, loadTrees } from '../map/data'
+import {
+  addHousesAndTrees,
+  addLandLabels,
+  addWashLayer,
+  applyView,
+  provideImages,
+  trackZoomClasses,
+  updateWash,
+  type MapViewMode,
+} from '../map/illustrated'
+import { illustratedStyle, type IllustratedMeta } from '../map/style'
 
 /** One cell to draw: fit (null = no data) and whether it is highlighted. */
 export interface DrawCell {
@@ -29,13 +41,7 @@ export interface MapMarker {
   onClick?: () => void
 }
 
-// Monochrome fit ramp, low → high (docs/design.md §6; same values as --fit-0 … --fit-6 in index.css).
-const RAMP = ['#efefef', '#d2d2d2', '#b0b0b0', '#8c8c8c', '#686868', '#444444', '#1c1c1c']
-const WASH = '#f1f1ef'
 const HATCH_INK = '#666666'
-
-/** Self-hosted streets, water, rail and green spaces (D5); cells are drawn on top. */
-const DEFAULT_BASEMAP = '/basemap/style.json'
 
 /** 6 px tile with one 45° line: cells without a fit are hatched, not coloured. */
 function hatchImage(): ImageData {
@@ -71,13 +77,16 @@ function toGeoJson(cells: DrawCell[]) {
 }
 
 /**
- * MapLibre map (lazy-loaded). Draws cells as 100 m squares from their ids, markers for ranks and
- * places, and a popup whose content is rendered by React. Knows nothing about Find or Check.
+ * MapLibre map (lazy-loaded) on the illustrated basemap (design.md §6.1): the fit as a watercolour
+ * wash with the 100 m cells invisible on top for clicks, 3D or flat, houses and trees in 3D,
+ * markers for ranks and places, and a popup whose content is rendered by React. Knows nothing
+ * about Find or Check.
  */
 export function MapView({
   bounds,
   cells,
   showCells,
+  view,
   markers,
   routes,
   pois,
@@ -93,8 +102,10 @@ export function MapView({
 }: {
   bounds: [LonLat, LonLat] | null
   cells: DrawCell[]
-  /** false = hide the 100 m grid and its legend (the map toggle) */
+  /** false = hide the fit wash and its legend (the map toggle) */
   showCells: boolean
+  /** illustrated map: 3D (terrain, oblique camera) or flat (design.md §6.1) */
+  view: MapViewMode
   markers: MapMarker[]
   /** live walk/bike routes of the selected listing (F4.5) */
   routes: RouteLine[]
@@ -140,6 +151,9 @@ export function MapView({
   const popupObj = useRef<Popup | null>(null)
   const [popupEl] = useState(() => document.createElement('div'))
   const [ready, setReady] = useState(false)
+  const meta = useRef<IllustratedMeta | null>(null)
+  const viewRef = useRef(view)
+  const housesRequested = useRef(false)
   const clickRef = useRef(onMapClick)
   const buildingRef = useRef<(props: Record<string, unknown>, point: LonLat) => void>(() => {})
   const closeRef = useRef<(() => void) | null>(null)
@@ -154,27 +168,36 @@ export function MapView({
     let cancelled = false
     ;(async () => {
       try {
-        const lib = await import('maplibre-gl')
-        await import('maplibre-gl/dist/maplibre-gl.css')
+        const [lib, illustrated] = await Promise.all([
+          import('maplibre-gl'),
+          // the illustrated basemap (D5: our own origin); a custom BASEMAP_STYLE replaces it
+          BASEMAP_STYLE ? Promise.resolve(null) : loadMeta(),
+          import('maplibre-gl/dist/maplibre-gl.css'),
+        ])
         if (cancelled || !box.current) return
         ml.current = lib
+        meta.current = illustrated
         lib.setWorkerUrl(workerUrl)
         const m = new lib.Map({
           container: box.current,
-          style: BASEMAP_STYLE || DEFAULT_BASEMAP,
+          style: illustrated ? illustratedStyle(illustrated) : BASEMAP_STYLE,
           bounds: bounds ?? undefined,
           // phones: keep the cells above the bottom sheet (peek ≈ 32 % of the height)
           fitBoundsOptions: {
             padding: window.innerWidth < 768 ? { top: 56, left: 12, right: 12, bottom: Math.round(window.innerHeight * 0.34) } : 24,
           },
           attributionControl: false,
-          dragRotate: false,
-          pitchWithRotate: false,
+          maxPitch: 72,
+          // the overview layer covers this much; beyond it the map would be bare
+          maxBounds: illustrated?.overview_bbox,
           maxZoom: 17,
           minZoom: 11,
+          canvasContextAttributes: { antialias: true },
         })
-        m.touchZoomRotate.disableRotation()
-        m.addControl(new lib.NavigationControl({ showCompass: false }), 'top-right')
+        provideImages(m)
+        trackZoomClasses(m)
+        // the compass turns the 3D view back to its bearing
+        m.addControl(new lib.NavigationControl({ visualizePitch: true }), 'top-right')
         m.getCanvas().setAttribute('aria-label', label)
         m.on('load', () => {
           // university buildings of the OSM extract, below the cells; the outlines go above
@@ -183,26 +206,25 @@ export function MapView({
             id: 'university-fill',
             type: 'fill',
             source: 'university',
-            paint: { 'fill-color': '#111111', 'fill-opacity': 0.05 },
+            paint: { 'fill-color': '#B4523A', 'fill-opacity': ['interpolate', ['linear'], ['zoom'], 11, 0.02, 13.5, 0.07] },
           })
           m.addLayer({
             id: 'university-fill-active',
             type: 'fill',
             source: 'university',
             filter: ['in', ['get', 'site'], ['literal', []]],
-            paint: { 'fill-color': '#111111', 'fill-opacity': 0.12 },
+            paint: { 'fill-color': '#B4523A', 'fill-opacity': ['interpolate', ['linear'], ['zoom'], 11, 0.06, 13.5, 0.2] },
           })
+          // the fit as a watercolour wash below the relief shading (design.md §6.1)
+          if (illustrated) addWashLayer(lib, m, illustrated.bbox, m.getLayer('hillshade') ? 'hillshade' : undefined)
           m.addSource('cells', { type: 'geojson', data: toGeoJson([]) })
           m.addImage('hatch', hatchImage())
           m.addLayer({
             id: 'cells-fill',
             type: 'fill',
             source: 'cells',
-            paint: {
-              // seven steps, not a gradient: the legend shows the same squares
-              'fill-color': ['step', ['get', 'fit'], WASH, 0, RAMP[0], 15, RAMP[1], 29, RAMP[2], 43, RAMP[3], 58, RAMP[4], 72, RAMP[5], 86, RAMP[6]],
-              'fill-opacity': ['case', ['<', ['get', 'fit'], 0], 0, 0.85],
-            },
+            // invisible: the wash shows the fit; the squares stay for clicks and the pointer
+            paint: { 'fill-color': '#000000', 'fill-opacity': 0 },
           })
           m.addLayer({
             id: 'cells-nodata',
@@ -212,32 +234,27 @@ export function MapView({
             paint: { 'fill-pattern': 'hatch' },
           })
           m.addLayer({
-            id: 'cells-line',
-            type: 'line',
-            source: 'cells',
-            // hairline in --rule: keeps the lowest step visible on the wash (1.01 : 1 without it)
-            paint: { 'line-color': '#d4d4d2', 'line-width': 0.5 },
-          })
-          m.addLayer({
             id: 'cells-outline',
             type: 'line',
             source: 'cells',
             filter: ['==', ['get', 'outline'], 1],
-            paint: { 'line-color': '#111111', 'line-width': 2.4 },
+            // better places nearby: a dashed petrol outline like the top areas of the mockup
+            layout: { 'line-join': 'round', 'line-cap': 'round' },
+            paint: { 'line-color': '#26476B', 'line-width': 2, 'line-dasharray': [2, 1.6] },
           })
           // university outlines above the cells: grey for all, ink for the programme's sites
           m.addLayer({
             id: 'university-line',
             type: 'line',
             source: 'university',
-            paint: { 'line-color': '#8f8f8b', 'line-width': 1 },
+            paint: { 'line-color': '#B4523A', 'line-width': 0.8, 'line-opacity': ['interpolate', ['linear'], ['zoom'], 11, 0, 13, 0.45] },
           })
           m.addLayer({
             id: 'university-line-active',
             type: 'line',
             source: 'university',
             filter: ['in', ['get', 'site'], ['literal', []]],
-            paint: { 'line-color': '#111111', 'line-width': 2.4 },
+            paint: { 'line-color': '#9A4430', 'line-width': ['interpolate', ['linear'], ['zoom'], 11, 0.6, 14, 2.2] },
           })
           // live routes of the selected listing (F4.5), above the cells and outlines
           m.addSource('routes', {
@@ -249,15 +266,28 @@ export function MapView({
             type: 'line',
             source: 'routes',
             layout: { 'line-cap': 'round', 'line-join': 'round' },
-            paint: { 'line-color': '#ffffff', 'line-width': 5, 'line-opacity': 0.9 },
+            paint: { 'line-color': '#FBF8F1', 'line-width': 8, 'line-opacity': 0.92 },
           })
           m.addLayer({
             id: 'routes-line',
             type: 'line',
             source: 'routes',
             layout: { 'line-cap': 'round', 'line-join': 'round' },
-            paint: { 'line-color': '#111111', 'line-width': 2.4 },
+            // walk dotted in petrol, bike dashed in terracotta (design.md §6.2)
+            paint: {
+              'line-color': ['match', ['get', 'mode'], 'bike', '#B4523A', '#26476B'],
+              'line-width': 3.6,
+              'line-dasharray': ['match', ['get', 'mode'], 'bike', ['literal', [2.2, 1.4]], ['literal', [0.1, 1.9]]],
+            },
           })
+          if (illustrated) {
+            loadLabels()
+              .then((labels) => {
+                if (!cancelled) addLandLabels(lib, m, labels)
+              })
+              .catch((e) => console.warn('names of hills and rivers not loaded', e))
+          }
+          applyView(m, viewRef.current, false)
           setReady(true)
           onReady?.()
         })
@@ -294,20 +324,46 @@ export function MapView({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
-  // cells
+  // cells: the invisible squares (clicks) and the wash painted from their centres
   useEffect(() => {
     if (!ready || !map.current) return
     ;(map.current.getSource('cells') as GeoJSONSource).setData(toGeoJson(cells))
+    if (meta.current) {
+      const wash = cells.flatMap((c) => {
+        const p = c.fit == null ? null : cellCentre(c.id)
+        return p ? [{ lon: p[0], lat: p[1], fit: c.fit! }] : []
+      })
+      updateWash(map.current, wash, meta.current.bbox)
+    }
   }, [ready, cells])
 
-  // grid visibility (map toggle): the layers exist once the style has loaded
+  // wash visibility (map toggle): the layers exist once the style has loaded
   useEffect(() => {
     if (!ready || !map.current) return
     const visibility = showCells ? 'visible' : 'none'
-    for (const id of ['cells-fill', 'cells-nodata', 'cells-line', 'cells-outline']) {
-      map.current.setLayoutProperty(id, 'visibility', visibility)
+    for (const id of ['fitwash', 'cells-fill', 'cells-nodata', 'cells-outline']) {
+      if (map.current.getLayer(id)) map.current.setLayoutProperty(id, 'visibility', visibility)
     }
   }, [ready, showCells])
+
+  // 3D or flat (map toggle)
+  useEffect(() => {
+    viewRef.current = view
+    if (!ready || !map.current) return
+    const m = map.current
+    const still = window.matchMedia('(prefers-reduced-motion: reduce)').matches
+    applyView(m, view, !still)
+    // houses and trees (≈ 9 MB, ≈ 0.7 s of map work) only for the 3D view: the flat view is the
+    // light one for weak devices. Loaded once, on the first switch to 3D.
+    if (view === '3d' && meta.current && !housesRequested.current) {
+      housesRequested.current = true
+      Promise.all([loadBuildings(), loadTrees()])
+        .then(([b, t]) => {
+          if (map.current === m) addHousesAndTrees(m, b, t)
+        })
+        .catch((e) => console.warn('houses and trees not loaded', e))
+    }
+  }, [ready, view])
 
   // routes of the selected listing
   useEffect(() => {
@@ -646,7 +702,9 @@ export function MapView({
       closeButton: false,
       closeOnClick: false,
       closeOnMove: false,
-      offset: 16,
+      // the WG marker is a pin standing on its point (38 px): open the card clear of it, never
+      // over it (a card over the pin swallowed the click)
+      offset: { top: [0, 8], bottom: [0, -44], left: [18, -19], right: [-18, -19], center: [0, -44], 'top-left': [10, 6], 'top-right': [-10, 6], 'bottom-left': [10, -44], 'bottom-right': [-10, -44] },
       maxWidth: '260px',
       className: 'poi-popup listing-popup',
     })
@@ -671,7 +729,15 @@ export function MapView({
         el.title = mk.title
         if (mk.selected) el.setAttribute('aria-pressed', 'true')
         el.setAttribute('aria-label', mk.title)
-        el.textContent = mk.text
+        // a pin like the mockup's (design.md §6.2); the shape is an inner element because
+        // MapLibre moves the button with its own transform
+        const shape = document.createElement('span')
+        shape.className = 'pin-shape'
+        shape.setAttribute('aria-hidden', 'true')
+        const label = document.createElement('span')
+        label.className = 'pin-text'
+        label.textContent = mk.text
+        el.append(shape, label)
         el.addEventListener('click', (ev) => {
           ev.stopPropagation()
           hideListingCard()
@@ -685,7 +751,7 @@ export function MapView({
           el.addEventListener('mouseleave', hideListingCard)
           el.addEventListener('blur', hideListingCard)
         }
-        return new lib.Marker({ element: el, anchor: 'center' }).setLngLat(mk.point).addTo(map.current!)
+        return new lib.Marker({ element: el, anchor: 'bottom' }).setLngLat(mk.point).addTo(map.current!)
       }
       if (mk.kind === 'poi') {
         const el = document.createElement('span')

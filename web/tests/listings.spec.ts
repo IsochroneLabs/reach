@@ -106,7 +106,9 @@ test('hovering a WG square shows its card', async ({ page }) => {
     await page.locator('.listing-marker:not(.is-selected)').nth(index).hover({ timeout: 1000 })
     await expect(card).toContainText('€', { timeout: 1000 })
     await expect(card).toContainText('Click for all details', { timeout: 1000 })
-  }).toPass({ timeout: 10_000 })
+    // 20 s: the illustrated map (relief shading, watercolour patterns) draws slower in the
+    // software GL of headless runs, and each zoom out above waits for a redraw
+  }).toPass({ timeout: 20_000 })
 })
 
 test('opening a WG from the map keeps the page in place', async ({ page }) => {

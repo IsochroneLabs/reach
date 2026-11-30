@@ -450,13 +450,13 @@ export function handle(method: string, path: string, body?: unknown): unknown {
     }
     if (path === '/route') {
       const b = body as { origin: LonLat; destination_id: string; mode: 'walk' | 'bike' }
+      // sample line, not routed: to the destination with one bend (east-west, then north-south)
+      // so the map can show the route style; the live API returns Valhalla's line
+      const to = D.destinations.find((d) => d.id === b.destination_id)?.point ?? [b.origin[0] + 0.01, b.origin[1] + 0.005]
       return {
         type: 'Feature',
         properties: { time_s: 600, length_m: 1200, mode: b.mode },
-        geometry: {
-          type: 'LineString',
-          coordinates: [b.origin, [b.origin[0] + 0.01, b.origin[1] + 0.005]],
-        },
+        geometry: { type: 'LineString', coordinates: [b.origin, [to[0], b.origin[1]], to] },
       }
     }
     if (path === '/addresses/search') return search((body as { q: string }).q)
