@@ -86,7 +86,6 @@ export const de: Record<TextKey, string> = {
   'profile.supermarkets.group': 'Art des Ladens',
   'profile.supermarkets.count': '{n} Orte',
   'profile.supermarkets.any': 'Jeder Supermarkt',
-  'map.chosenPlaces': 'Deine gewählten Orte',
   'profile.examples': 'Beispielprofile',
   'profile.examples.applied': 'Beispielprofil „{name}“ übernommen.',
   'profile.reset': 'Zurück zum Standardprofil',

@@ -31,12 +31,30 @@ export interface DestinationLabel {
   destinations: number
 }
 
-/** PROPOSED (F2.4): GET /api/label-destinations, labelled destinations for the map. */
-export interface LabelDestination {
-  destination_id: string
-  destination_type: string
+/**
+ * GET /api/places (N42): every place of every type except the campus, one entry per place, with
+ * its labels (brands, groups, sport and hobby categories) and the same details as a trip.
+ */
+export interface Place
+  extends Pick<
+    Trip,
+    | 'destination_id'
+    | 'destination_type'
+    | 'name'
+    | 'opening_hours'
+    | 'website'
+    | 'wheelchair'
+    | 'open_in_window'
+    | 'rating'
+    | 'review_count'
+    | 'photos'
+    | 'place_url'
+    | 'address'
+    | 'category'
+    | 'business_status'
+    | 'opening_hours_source'
+  > {
   labels: string[]
-  name: string | null
   point: LonLat
 }
 

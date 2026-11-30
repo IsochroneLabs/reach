@@ -1,7 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from 'react'
 
 import { getApi } from '../api/client'
-import type { CampusSite, DestinationType, LabelDestination, Meta, Persona, Programme } from '../api/types'
+import type { CampusSite, DestinationType, Meta, Persona, Place, Programme } from '../api/types'
 import { resolveKey } from '../state/labels'
 import { useI18n } from '../i18n/i18n'
 
@@ -12,8 +12,8 @@ export interface Refs {
   sites: CampusSite[]
   programmes: Programme[]
   personas: Persona[]
-  /** PROPOSED (F2.4): labelled destinations for the map */
-  labelDestinations: LabelDestination[]
+  /** every place except the campus, for the place pins of the map (N42) */
+  places: Place[]
 }
 
 export type RefsState =
@@ -41,11 +41,11 @@ export function RefsProvider({ children }: { children: ReactNode }) {
           api.campusSites(ctrl.signal),
           api.programmes(ctrl.signal),
           api.personas(ctrl.signal),
-          api.labelDestinations(ctrl.signal),
+          api.places(ctrl.signal),
         ]),
       )
-      .then(([meta, types, sites, programmes, personas, labelDestinations]) =>
-        setState({ kind: 'ok', refs: { meta, types, sites, programmes, personas, labelDestinations } }),
+      .then(([meta, types, sites, programmes, personas, places]) =>
+        setState({ kind: 'ok', refs: { meta, types, sites, programmes, personas, places } }),
       )
       .catch((e: unknown) => {
         if (ctrl.signal.aborted) return

@@ -277,22 +277,7 @@ function cell(id: string, p: FitRequest): CellDetail {
           const share = weights.find(([x]) => x === site)?.[1] ?? 0
           t.share = Math.round((1000 * share) / (wsum || 1)) / 1000
         }
-        if (type === 'grocery') {
-          // sample opening hours, as OSM tags them (N29), and sample place details in the shape
-          // of the Google Maps crawl (N40); nothing here is real data of the source
-          t.opening_hours = 'Mo-Sa 07:00-22:00; Su,PH off'
-          t.open_in_window = true
-          t.wheelchair = 'yes'
-          t.rating = 4.2
-          t.review_count = 118
-          t.address = 'Beispielstraße 1, 72074 Tübingen'
-          t.category = 'Supermarkt'
-          t.place_url = 'https://www.google.com/maps/search/?api=1&query=example'
-          if (typeof location !== 'undefined') {
-            const photo = new URL('/sample-place.svg', location.origin).href
-            t.photos = [photo, `${photo}?2`]
-          }
-        }
+        if (type === 'grocery') Object.assign(t, samplePlaceDetails())
         if (mode === 'transit') {
           const walkOnly = row[9] < 0
           t.legs = {
@@ -424,6 +409,28 @@ function withAlternatives(trips: Trip[]): Trip[] {
   return out
 }
 
+/**
+ * Sample opening hours, as OSM tags them (N29), and sample place details in the shape of the
+ * Google Maps crawl (N40) for the supermarkets; nothing here is real data of the source.
+ */
+function samplePlaceDetails(): Partial<Trip> {
+  const t: Partial<Trip> = {
+    opening_hours: 'Mo-Sa 07:00-22:00; Su,PH off',
+    open_in_window: true,
+    wheelchair: 'yes',
+    rating: 4.2,
+    review_count: 118,
+    address: 'Beispielstraße 1, 72074 Tübingen',
+    category: 'Supermarkt',
+    place_url: 'https://www.google.com/maps/search/?api=1&query=example',
+  }
+  if (typeof location !== 'undefined') {
+    const photo = new URL('/sample-place.svg', location.origin).href
+    t.photos = [photo, `${photo}?2`]
+  }
+  return t
+}
+
 /** Latency of the sample API, so loading states are visible as with a real server. */
 const DELAY_MS = 120
 
@@ -437,10 +444,18 @@ export function handle(method: string, path: string, body?: unknown): unknown {
       case '/campus-sites': return D.campus_sites
       case '/programmes': return D.programmes
       case '/personas': return D.personas
-      case '/label-destinations':
+      case '/places':
+        // every sample place except the campus; the supermarkets carry the sample details of a trip
         return D.destinations
-          .filter((d) => d.labels.length)
-          .map((d) => ({ destination_id: d.id, destination_type: d.type, labels: d.labels, name: d.name, point: d.point }))
+          .filter((d) => d.type !== 'campus_site')
+          .map((d) => ({
+            destination_id: d.id,
+            destination_type: d.type,
+            labels: d.labels,
+            name: d.name,
+            point: d.point,
+            ...(d.type === 'grocery' ? samplePlaceDetails() : {}),
+          }))
       case '/health': return { status: 'ok', version: '0.0.0', build_sha: 'fixtures' }
     }
   }

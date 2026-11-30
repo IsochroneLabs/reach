@@ -24,6 +24,10 @@ export interface Poi {
   /** e.g. "12 min by bike" */
   detail: string
   campus: boolean
+  /** the destination type whose symbol the pin shows (N42) */
+  icon?: string
+  /** the place behind the marker, so a place pin is not drawn twice (N42) */
+  destinationId?: string
   /** open at the time of the trip window; undefined = unknown */
   open?: boolean
   /** more facts for the info card on hover or click (opening hours, access, …), worded */

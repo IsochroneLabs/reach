@@ -197,9 +197,6 @@ button, input, select { font: inherit; color: inherit; }
   font-size: var(--t-micro); font-weight: 600; color: var(--ink); text-shadow: 0 0 2px var(--paper), 0 0 2px var(--paper), 0 0 2px var(--paper);
   pointer-events: none; white-space: nowrap;
 }
-.poi { display: inline-flex; align-items: center; gap: 0.25rem; pointer-events: none; white-space: nowrap; }
-.poi-dot { width: 8px; height: 8px; background: var(--ink); border: 1.5px solid var(--paper); flex: none; }
-.poi-text { font-size: var(--t-micro); font-weight: 600; color: var(--ink); text-shadow: 0 0 2px var(--paper), 0 0 2px var(--paper), 0 0 2px var(--paper); }
 .pin {
   display: grid; place-items: center; width: 24px; height: 24px; background: var(--ink); border: 2px solid var(--paper);
   outline: 1px solid var(--ink); cursor: pointer;
@@ -678,14 +675,17 @@ dialog.about::backdrop { background: rgb(17 17 17 / 40%); }
 .map.is-far .area-label, .map.is-far .land-label.is-hill { display: none; }
 .map.is-mid .land-label.is-hill { font-size: 10px; opacity: 0.8; }
 
-/* chosen places (favourite shops, sport): a small petrol dot with its name */
-.map .poi-dot { width: 10px; height: 10px; border-radius: 50%; background: var(--m-petrol-2); border: 2px solid var(--m-paper); box-shadow: 0 1px 3px rgb(70 55 35 / 0.3); }
-.map .poi-text { color: var(--m-ink); font-family: var(--f-text); font-size: 11px; text-shadow: var(--m-halo); }
 
 /* destinations of the open WG: dot + name and minutes on a halo, no box; campus terracotta */
 .map .poi-marker .poi-dot { width: 12px; height: 12px; background: var(--m-paper); border: 3px solid var(--m-petrol); }
 .map .poi-marker.is-campus .poi-dot { width: 14px; height: 14px; border-radius: 50%; background: var(--m-terra); border: 2px solid var(--m-paper); }
 .map .poi-marker.is-closed .poi-dot { border-style: dashed; }
+/* the trip's places carry their type's symbol (N42): dark petrol, the campus terracotta */
+.poi-dot.poi-icon { display: grid; place-items: center; width: 24px; height: 24px; border-radius: 50%; background: var(--ink); border: 2px solid var(--paper); }
+.poi-icon svg { width: 15px; height: 15px; fill: none; stroke: #fff; stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round; }
+.map .poi-marker .poi-dot.poi-icon { width: 24px; height: 24px; background: var(--m-petrol); border: 2px solid var(--m-paper); box-shadow: var(--m-shadow); }
+.map .poi-marker.is-campus .poi-dot.poi-icon { width: 24px; height: 24px; border-radius: 50%; background: var(--m-terra); }
+.map .poi-marker.is-closed .poi-dot.poi-icon { border-style: dashed; }
 .map .poi-label {
   background: none; border: 0; padding: 0 2px; color: var(--m-ink); text-shadow: var(--m-halo);
   display: flex; flex-direction: column; line-height: 1.2;

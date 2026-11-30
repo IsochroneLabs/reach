@@ -1,12 +1,13 @@
 import { lazy, Suspense, useMemo, useState } from 'react'
 
 import type { LonLat } from '../api/types'
+import { resolveKey } from '../state/labels'
 import { nearbyCells } from '../logic/nearby'
 import { defaultView, type MapViewMode } from '../map/illustrated'
 import { cellCentre, cellIdAt } from '../geo/laea'
 import { useI18n } from '../i18n/i18n'
 import { useFit } from '../remote/fit'
-import { useListings } from '../remote/listings'
+import { useListings, type Poi } from '../remote/listings'
 import { useRefs } from '../remote/refs'
 import { MAX_PLACES } from '../settings'
 import { useStore } from '../state/store'
@@ -14,6 +15,7 @@ import { usePanels } from '../state/panels'
 import { storage } from '../state/storage'
 import type { DrawCell, MapMarker } from './MapView'
 import { useToast } from './Toast'
+import { usePoiFacts } from './poiFacts'
 
 const MapView = lazy(() => import('./MapView').then((m) => ({ default: m.MapView })))
 const CELLS_KEY = 'reach.v1.cells'
@@ -42,7 +44,7 @@ export function FitLegend() {
 
 /** The map of Find and Check: cell fits, rank markers, place pins, popups. */
 export function MapArea() {
-  const { t } = useI18n()
+  const { t, label } = useI18n()
   const refs = useRefs()
   const fit = useFit()
   const { state, dispatch } = useStore()
@@ -100,25 +102,40 @@ export function MapArea() {
     dispatch({ type: 'addPlace', place: { point, cellId, label } })
   }
 
-  // chosen destinations: favourite supermarkets and sport/hobby categories (F2.5)
-  const pois: MapMarker[] = useMemo(() => {
+  // every place of the student's destination types and sport/hobby categories, as pins with a
+  // symbol and the same card as a trip (N42); with favourite supermarkets only those (F2.5)
+  const poiFacts = usePoiFacts()
+  const places: Poi[] = useMemo(() => {
     if (refs.kind !== 'ok') return []
     const keys = Object.entries(state.profile.destinations).filter(([, v]) => v.importance > 0).map(([k]) => k)
-    const favourites = 'grocery' in state.profile.destinations ? (state.profile.labels?.grocery ?? []) : []
-    return refs.refs.labelDestinations
-      .filter((d) =>
-        d.destination_type === 'grocery'
-          ? d.labels.some((l) => favourites.includes(l))
-          : d.labels.some((l) => keys.includes(`${d.destination_type}:${l}`)),
+    const types = new Set(keys.filter((k) => !k.includes(':') && k !== 'campus_site'))
+    const categories = new Set(keys.filter((k) => k.includes(':')))
+    const favourites = types.has('grocery') ? (state.profile.labels?.grocery ?? []) : []
+    const name = (key: string) => {
+      const r = resolveKey(key, refs.refs.types)
+      return r ? label(r.name) : key
+    }
+    return refs.refs.places
+      .filter((p) =>
+        p.destination_type === 'grocery' && favourites.length
+          ? p.labels.some((l) => favourites.includes(l))
+          : types.has(p.destination_type) || p.labels.some((l) => categories.has(`${p.destination_type}:${l}`)),
       )
-      .map((d) => ({
-        key: `poi-${d.destination_id}`,
-        point: d.point,
-        text: d.name ?? '',
-        kind: 'poi' as const,
-        title: `${t('map.chosenPlaces')}: ${d.name ?? ''}`,
-      }))
-  }, [refs, state.profile, t])
+      .map((p) => {
+        const category = p.labels.find((l) => categories.has(`${p.destination_type}:${l}`))
+        const kind = name(category ? `${p.destination_type}:${category}` : p.destination_type)
+        return {
+          ...poiFacts(p),
+          key: `place|${p.destination_id}`,
+          point: p.point,
+          name: p.name ?? kind,
+          detail: kind,
+          campus: false,
+          icon: p.destination_type,
+          destinationId: p.destination_id,
+        }
+      })
+  }, [refs, state.profile, label, poiFacts])
 
   // the programme's teaching buildings get the stronger outline and their share of campus time on
   // the building card (F3.4/F4.5, N31/N35); without a programme, the default campus mix
@@ -211,15 +228,15 @@ export function MapArea() {
       const c = cellCentre(a.best_cell_id)
       return c ? [{ key: `label-${a.area_id}`, point: c, text: a.name, kind: 'label' as const, title: a.name }] : []
     })
-    if (state.mode === 'find') return pois.concat(listingPins, labels, pins)
-    return pois.concat(state.places.map((p) => ({
+    if (state.mode === 'find') return [...listingPins, ...labels, ...pins]
+    return state.places.map((p) => ({
       key: p.id,
       point: p.point,
       text: p.id,
       kind: 'pin' as const,
       title: `${t('check.place', { id: p.id })}: ${p.label ?? t('check.pin')}`,
-    })))
-  }, [state.mode, state.places, state.nearbyOf, fit.data, t, pois, listingPins])
+    }))
+  }, [state.mode, state.places, state.nearbyOf, fit.data, t, listingPins])
 
   const popupData = popupCell && fit.data?.cells[popupCell]
   const popup =
@@ -268,6 +285,7 @@ export function MapArea() {
             markers={markers}
             routes={routes}
             pois={listings.pois}
+            places={places}
             poiText={{
               close: t('poi.close'),
               website: t('poi.website'),

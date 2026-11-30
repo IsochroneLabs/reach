@@ -1,5 +1,5 @@
 import type { Page } from '@playwright/test'
-import { expect, test } from './open'
+import { expect, placeNames, test } from './open'
 
 // Profile panel (S2.3) on sample data. On phones the panel is the "Profile" tab of the sheet.
 
@@ -108,7 +108,12 @@ test('favourite supermarkets and a sport category: reasons, map and link', async
   const first = page.getByTestId('area').first()
   await expect(first.getByText(/Lidl/)).toBeVisible()
   await expect(first.getByText(/Tennis club/)).toBeVisible()
-  await expect(page.locator('.poi', { hasText: 'Lidl Südstadt' })).toHaveCount(1)
+  // the favourite supermarkets and the tennis clubs are place pins (N42) unless a trip of the open
+  // WG already labels them; the other supermarkets are not
+  await expect.poll(async () => (await placeNames(page)).some((n) => n.startsWith('Lidl'))).toBe(true)
+  const names = await placeNames(page)
+  expect(names.some((n) => n.startsWith('Tennis club'))).toBe(true)
+  expect(names.filter((n) => /Rewe|Edeka|Aldi|Alnatura|Fitness/i.test(n))).toHaveLength(0)
 
   await page.reload()
   await openProfile(page)
