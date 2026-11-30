@@ -871,6 +871,10 @@ computer that publishes has a crawl snapshot (`data/places/`, notes N38).
 - **Open:** Google's terms do not allow storing and showing their data in a public app; before the
   hosted app shows any of it the team needs the official Places API (with its attribution rules) or
   another source. Until then this stays a local preview.
+- **Resumed crawls (30 Nov, evening):** a newer `failed` search (no readable answer) no longer
+  hides an older answer of the same place, and the snapshot files are inputs of `publish`, so a
+  new or resumed crawl alone republishes. Before, 20 places lost their details after the first
+  refresh crawl stopped, and `publish` skipped as "up to date".
 
 ## N41. Every building of a programme on the map
 
