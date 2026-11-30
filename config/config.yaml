@@ -456,12 +456,12 @@ listings:
   base_url: https://www.wg-gesucht.de
   # Search result pages for Tübingen (city id 127), 20 ads per page; {page} counts from 0.
   # Checked by hand 27 Nov 2026 (one request per path). The crawl follows the pagination of page
-  # 0 to the last page; max_search_pages is only a cap (30 Nov 2026: 16 pages of WG rooms).
+  # 0 to the last page, without a cap: every ad in Tübingen, the app filters (Juju 30 Nov 2026;
+  # 16 pages of WG rooms that day). `--max-pages N` limits a test run.
   search_paths:
     wg_room: /wg-zimmer-in-Tuebingen.127.0.1.{page}.html
     studio: /1-zimmer-wohnungen-in-Tuebingen.127.1.1.{page}.html
     flat: /wohnungen-in-Tuebingen.127.2.1.{page}.html
-  max_search_pages: 40
   # Polite crawling: one request at a time, at least request_interval_s apart; generic client name,
   # no personal contact data (AGENTS.md).
   request_interval_s: 20

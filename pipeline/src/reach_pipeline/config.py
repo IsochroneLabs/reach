@@ -497,7 +497,8 @@ class Listings(_Model):
     source: Literal["wg_gesucht"]
     base_url: str = Field(pattern=r"^https://")
     search_paths: dict[Literal["wg_room", "studio", "flat"], str] = Field(min_length=1)
-    max_search_pages: int = Field(ge=1)
+    # None = every page the pagination links to (Juju 30 Nov 2026: all ads, the app filters)
+    max_search_pages: int | None = Field(default=None, ge=1)
     request_interval_s: float = Field(ge=10)
     # On a block or captcha page: wait block_pause_s and try again, at most block_retries times;
     # then a partial snapshot is written and the next run continues (notes N37).

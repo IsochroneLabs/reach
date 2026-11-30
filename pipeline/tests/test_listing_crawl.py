@@ -158,7 +158,7 @@ def test_parse_total_and_last_page() -> None:
 def test_search_reads_every_page_and_counts_against_the_total(tmp_path, monkeypatch) -> None:
     monkeypatch.setattr(crawl.time, "sleep", lambda s: None)
     cfg = _cfg(tmp_path)
-    lst = cfg.listings.model_copy(update={"max_search_pages": 40})
+    lst = cfg.listings.model_copy(update={"max_search_pages": None})  # no cap
     pages = _site([[90000001, 90000002], [90000003, 90000004], [90000005]], total=5)
     seen: list[str] = []
     client = httpx.Client(base_url=lst.base_url, transport=_transport(pages, seen))
@@ -176,7 +176,7 @@ def test_search_reads_every_page_and_counts_against_the_total(tmp_path, monkeypa
 def test_a_block_is_waited_out_then_continued_from_the_partial_rows(tmp_path, monkeypatch) -> None:
     monkeypatch.setattr(crawl.time, "sleep", lambda s: None)
     cfg = _cfg(tmp_path)
-    lst = cfg.listings.model_copy(update={"max_search_pages": 40, "block_retries": 1})
+    lst = cfg.listings.model_copy(update={"max_search_pages": None, "block_retries": 1})
     cfg = cfg.model_copy(update={"listings": lst})
     _run_dir(tmp_path)
     pages = _site([[90000001, 90000002, 90000003]], total=3)

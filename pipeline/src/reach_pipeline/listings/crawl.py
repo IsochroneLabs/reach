@@ -115,12 +115,12 @@ def patient_get(fetcher: Fetcher, cfg: Listings, url: str) -> str:
 
 
 def search(
-    fetcher: Fetcher, cfg: Listings, max_pages: int
+    fetcher: Fetcher, cfg: Listings, max_pages: int | None
 ) -> tuple[list[SearchHit], dict[str, tuple[int | None, int]]]:
     """Ads on every search page of every kind, and per kind (ads the search says, ads found).
 
-    A kind is read up to the last page its pagination links to (at most `max_pages`); it stops
-    early at a page without new ads.
+    A kind is read up to the last page its pagination links to; `max_pages` caps a test run
+    (None = no cap). It stops early at a page without new ads.
     """
     hits: dict[str, SearchHit] = {}
     counts: dict[str, tuple[int | None, int]] = {}
@@ -129,7 +129,7 @@ def search(
         total: int | None = None
         kind_ids: set[str] = set()
         page = 0
-        while page <= min(last, max_pages - 1):
+        while page <= (last if max_pages is None else min(last, max_pages - 1)):
             raw = patient_get(fetcher, cfg, path.format(page=page))
             found = parse_search(raw, cfg.base_url)
             if page == 0:
@@ -149,9 +149,9 @@ def search(
             if not new:
                 break
             page += 1
-        if last >= max_pages:
+        if max_pages is not None and last >= max_pages:
             log.warning(
-                "listings %s: %d pages, only %d read (max_search_pages)", kind, last + 1, max_pages
+                "listings %s: %d pages, only %d read (--max-pages)", kind, last + 1, max_pages
             )
         counts[kind] = (total, len(kind_ids))
     return list(hits.values()), counts

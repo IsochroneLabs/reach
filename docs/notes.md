@@ -738,8 +738,8 @@ flats, a few houses), the app showed 60. Cause: the crawl of 27 Nov read one sea
 the result with the site's own count, and a block lost the whole crawl.
 
 - **Every page.** Page 0 of each kind links to its last page (16 pages of WG rooms on 30 Nov); the
-  crawl reads up to there and stops early at a page without new ads. `max_search_pages` is a cap
-  only, raised from 10 to 40.
+  crawl reads up to there and stops early at a page without new ads. No cap any more (Juju: all
+  ads in Tübingen, the app's filters narrow them down); `--max-pages N` limits a test run.
 - **Checked.** The active chip of the search (`WG-Zimmer (318)`, else the page description) is the
   site's count per kind. The crawl logs found vs. advertised per kind and warns below
   `min_complete_share` (0.95). Houses (`haeuser-in-…`) are not a kind of the data contract and stay
