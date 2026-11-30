@@ -92,9 +92,10 @@ publishes into the local PostGIS and takes about a minute. All commands: [`AGENT
 | [NVBW](https://www.nvbw.de/) GTFS, naldo network | Stops, timetables | dl-de/by-2-0 and ODbL |
 | [Destatis](https://www.destatis.de/) Zensus 2022, 100 m grid: population; average net cold rent | Where people live; rent (optional) | dl-de/by-2-0 |
 | Elevation tiles downloaded by Valhalla | Hills for walking and cycling | per source, attribution in the app |
+| [Mapterhorn](https://mapterhorn.com) elevation tiles (LGL BW DGM 1 / DGM ALS_3, Copernicus GLO-30), cached once | Relief of the illustrated map | dl-de/by-2-0 (LGL), Copernicus licence; attribution in the app |
 | `config/campus.yaml` (team) | Campus sites per programme | – |
 
-No public data APIs are called at runtime. Data is never committed to the repository.
+No public data APIs are called at runtime. Pipeline data is never committed to the repository; the generated basemap files in `web/public/basemap/` are the exception (public map data served from our own origin, D5).
 
 ## Documentation
 
