@@ -16,11 +16,13 @@ explaining the differences in plain language.
 | **In progress** | Product v1.1 (`docs/rico-two-modes`, draft PR #87) · S2.1 screen plan confirmed 24 Nov 2026 (PR #89) · Phase 2 web app on fixtures, stacked on #89: S2.2 app shell (`feature/rico-app-shell`, PR #90) → S2.3 profile panel (`feature/rico-profile-panel`, PR #91) → S2.4 result map (`feature/rico-result-map`, PR #92) → S2.5 place check (`feature/rico-place-check`) → S2.6 compare (`feature/rico-compare`); next: S2.7 quality (axe, keyboard), CI step for unit tests; basemap demo done (N18), production tiles open; decisions of 24 Nov: D5 proposal N18, API gaps N17, default campus mix in `config/campus.yaml` |
 | **Phase 1 core (Juju's session, 27 Nov 2026)** | Juju decided "nothing depends on Rico": S1.3 fit formula settled (methodology v1.4-draft), S1.4 data contract v1.1.0/v1.2.0 draft, S1.6 destinations and address cells, S1.7 OpenTripPlanner + stage `transit`, S1.8 `travel_times`, S1.9 `validate_results` + `publish` of all tables, S1.10 fit API — branch `feature/juju-core-destinations` (stacked on #99); full-city run 20261127T080940Z; demo integration with the web stack on `feature/juju-e2e-demo` (not for merge); F3.2–F3.4 Alma shares (notes N24); API image dependencies fixed (pandas/numpy, 27 Nov 2026); F4.5 point routing done (`POST /api/place`, notes N27); open: S1.5 server files, F4.7 remainder (filters, gallery, Check), F4.8 UI, F4.9 schedule |
 | **App fixes (Juju, 27 Nov 2026)** | N29 (`fix/juju-campus-pois`, PR #109): campus routes, labelled destinations, OSM opening hours · N30 (`fix/juju-campus-sites`): campus sites from the official address list (+ Altstadt, Cyber Valley), weekly time removed (methodology v1.5, data contract v1.4.0), foldable/resizable columns, POI info cards; full refresh for the new sites · N31 (`feature/juju-programme-buildings`): campus at building level from Alma's course pages (modules, programmes), real programmes with search (methodology v1.6, data contract v1.5.0) |
-| **Next** | set required checks on `dev` → preview URL from a `dev` push + `workflow_dispatch` of `deploy.yml` with target preview → S0.6 release PR v0.1.0 on instruction · bring the docs stack `docs/juju-t1-decision` … `docs/juju-fit-formula` (PRs #83–#86, merged only into each other) into `dev` · align its methodology and API proposal with product v1.1 (notes N16) |
+| **Next** | set required checks on `dev` → preview URL from a `dev` push + `workflow_dispatch` of `deploy.yml` with target preview → S0.6 release PR v0.1.0 on instruction |
 | **Extensions** | [`docs/extension_plan.md`](extension_plan.md), phases F0–F5 (programmes from Alma, favourite supermarkets and sport/hobby categories, daily WG-Gesucht listings with application text, design *Atelier*). QF1–QF6 decided by Juju 26 Nov 2026 and recorded as architecture O22–O27 (v1.3-draft) and methodology v1.2-draft on `docs/juju-extension-plan`; `product.md` v1.2 and AGENTS.md rule 6 updated; open: WG-Gesucht permission (N20), Alma reachability (N21); F1.1 in review (#96: `docs/design.md`, prototype; pick type pairing A/B; blackletter wordmark dropped); F2.1 done (`docs/juju-destination-labels`: taxonomy in config, counts in `osm_tagging.md` §5); F2.2 done (`feature/juju-destination-labels`: labels in `validate`, V10); F2.3 building block `targets.py` (`feature/juju-label-travel-times`), routing waits for S1.8; F2.5 profile panel on fixtures (#100); F1.2 tokens and fonts (#101); F1.3 *Find*/*Check* and monochrome map (#102); F4.1 listing contract **proposed** (#103); F4.2 parser + anonymised fixtures (#104); F4.4 crawl and F4.6 listing API (`feature/juju-listing-crawl`, merged into `feature/juju-listings-ui`); F4.7 listings in *Find* with the fit of the cell, photo-first cards, map markers and detail (`feature/juju-listings-ui`, draft PR #107); F4.8 application-text module (#105); a real crawl on 27 Nov 2026 published 60 ads (N26); publish now keeps empty text values, names unnamed destinations and replaces changed `current` views; F4.5 point routing done (`POST /api/place`, `/api/route`, N27/N28, draft PR #108); map routes and university outlines (N28); open: F4.7 remainder (filters, gallery, listing places in *Check*), F4.8 UI, F4.9 daily schedule, F5, F3.5; waiting: SMP's permission (N20) |
 | **Blocked** | S0.5 preview check and S0.6: Cloudflare account, API token and the GitHub environments `preview`/`production` (a human sets them up, `docs/deployment.md`) |
-| **Decided** | T1 → O17 OpenTripPlanner (PR #82, in `dev`); D1–D4 as O18–O21, fit formula proposal and API shapes on the Juju docs stack, **not yet in `dev`** |
-| **Open decisions** | D5 basemap (demo: self-hosted simplified GeoJSON, notes N18; production target: self-hosted PMTiles) · fit formula (proposal on the stack) · default campus mix without a programme (recommendation: Tal + Morgenstelle equal, §7) · Zensus rent: keep as reference or drop (notes N16) · API gaps for the app: data date, populated flag per cell, address search via POST (`docs/app_screens.md` §9) |
+| **Ready for the team** | S1.0 reference-trip sheet: 30 pairs, collection 1–12 Dec for Tue 15 / Sat 19 Dec (`docs/reference_trips.md`) |
+| **Decided** | T1 → O17 OpenTripPlanner for transit and bike + transit; M5, M6 · D1–D4 → O18–O21: Konstantin's 16 GB home server, Cloudflare Tunnel, own domain, previews on the production API (23 Nov 2026; Juju docs stack #82–#86 brought into `dev` 30 Nov 2026) · fit formula M1 (27 Nov 2026) |
+| **Human to do for S1.5** | Socke: server setup from the runbook in `docs/deployment.md` before 7 Dec; a team member buys the domain and creates tunnel, Access service token and the `production` secrets |
+| **Open decisions** | D5 basemap (demo: self-hosted simplified GeoJSON, notes N18; production target: self-hosted PMTiles) · default campus mix without a programme (recommendation: Tal + Morgenstelle equal, §7) · Zensus rent: keep as reference or drop (notes N16) · API gaps for the app: data date, populated flag per cell, address search via POST (`docs/app_screens.md` §9) |
 | **PRs** | [#78](https://github.com/IsochroneLabs/reach/pull/78) sources of truth (merged) · [#79](https://github.com/IsochroneLabs/reach/pull/79) T1 spike report (closed, not merged) · [#80](https://github.com/IsochroneLabs/reach/pull/80) foundation (merged) · [#81](https://github.com/IsochroneLabs/reach/pull/81) walking skeleton (merged) · [#82](https://github.com/IsochroneLabs/reach/pull/82) T1 as O17 (merged) · #83–#86 docs stack (merged into each other, not into `dev`) |
 | **Deviations** | S0.4 and S0.5 were built on `feature/juju-phase0` and `feature/juju-delivery-skeleton` instead of the `rico-…` branches named below (at Juju's request; Rico to confirm) |
 | **Risks now** | naldo GTFS feed ends 12 Dec 2026 (notes N14): v0.2.0 on 14 Dec needs a newer feed |
@@ -199,7 +201,7 @@ deployed (or its PR waiting for approvals).
 
 Code steps start after T1 and the fit formula are confirmed. Step plan first, wait, then commits.
 
-### S1.0 Reference trips for V1 — 1 Dec to 12 Dec (runs alongside)
+### S1.0 Reference trips for V1 — 1 Dec to 12 Dec (runs alongside) · sheet ready 23 Nov 2026 (`docs/reference_trips.md`)
 
 - Team collects ≥ 25 cell × destination pairs per mode: transit from the naldo/DB journey planner
   at the same trip window, walk/bike from a routing website or measured trips. I prepare the pair
@@ -217,7 +219,7 @@ Code steps start after T1 and the fit formula are confirmed. Step plan first, wa
 - **Done when:** recommendation presented, your human said yes, recorded as an O-decision in
   `architecture.md` (version + change log), AGENTS.md rule updated.
 
-### S1.2 D1–D4 deployment decisions — target 3 Dec
+### S1.2 D1–D4 deployment decisions — target 3 Dec · decided 23 Nov 2026 (O18–O21: team home server, Tunnel, own domain)
 
 - **Branch:** `docs/rico-deploy-decisions`.
 - **Work:** D1 bwCloud vs. Hetzner (RAM, cost within 20 €, public IP/ports, how Actions reach
@@ -226,7 +228,7 @@ Code steps start after T1 and the fit formula are confirmed. Step plan first, wa
 - **Done when:** decisions recorded in `architecture.md`; runbook outline in `deployment.md`, so
   your human can book the server right away (I never create or book one).
 
-### S1.3 Fit formula — target 4 Dec
+### S1.3 Fit formula — target 4 Dec · proposal written 23 Nov 2026 (methodology §6), waiting for the yes
 
 - **Branch:** `docs/rico-fit-formula`.
 - **Work:** final proposal in `methodology.md`: smooth time decay around the user's "fine" time
@@ -236,7 +238,7 @@ Code steps start after T1 and the fit formula are confirmed. Step plan first, wa
   several campus sites by days per week instead of the mean (M7).
 - **Done when:** confirmed and recorded (version + change log).
 
-### S1.4 Data contract for results — target 5 Dec
+### S1.4 Data contract for results — target 5 Dec · proposal written 23 Nov 2026 (`docs/data_contract.md`), waiting for the yes
 
 - **Branch:** `docs/rico-data-contract-results`.
 - **Tables (proposal, details in the step plan):** `cells` (origin kind: populated / address),

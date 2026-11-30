@@ -100,12 +100,13 @@ No public data APIs are called at runtime. Data is never committed to the reposi
 | Document | Content |
 |---|---|
 | [`docs/product.md`](docs/product.md) | User, questions, use cases, non-goals |
-| [`docs/architecture.md`](docs/architecture.md) | System, decisions (O-numbers, D1–D5) |
+| [`docs/architecture.md`](docs/architecture.md) | System, decisions (O-numbers, D5) |
 | [`docs/methodology.md`](docs/methodology.md) | Travel times, fit, validation (V-numbers) |
 | [`docs/app_screens.md`](docs/app_screens.md) | Web app screens, components, state, texts EN/DE (draft, S2.1) |
 | [`docs/data_contract.md`](docs/data_contract.md) | Tables, files, API responses |
 | [`docs/deployment.md`](docs/deployment.md) | Environments, workflows, secrets, runbook |
 | [`docs/implementation_plan.md`](docs/implementation_plan.md) | Steps, status, dates, risks |
+| [`docs/reference_trips.md`](docs/reference_trips.md) | Reference trips for V1: pairs and how to collect them |
 | [`docs/glossary.md`](docs/glossary.md) | Terms |
 | [`docs/notes.md`](docs/notes.md) | Findings and open points |
 | [`docs/osm_tagging.md`](docs/osm_tagging.md) | OSM tags per destination type |
