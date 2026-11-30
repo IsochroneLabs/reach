@@ -4,6 +4,7 @@ All notable changes to this project are documented in this file.
 
 ## [Unreleased]
 
+- Place pins (N42): every place of the student's destination types and sport/hobby categories is a round pin with its type's symbol from district zoom on, with the same card as a trip (photo, rating, address, opening hours); the trip markers of an open WG show the symbol too; `GET /api/places` (data contract v1.7.0)
 - University buildings (N41): every building of a programme is outlined, also those merged into one destination; buildings mapped as OSM relations (Hörsaalzentrum Morgenstelle, university library, clinics) are on the map; neighbour houses in the old town no longer count as university buildings
 - POI cards (N40): photo, Google rating with the number of reviews, address, opening hours and a link to the place on Google Maps from the local crawl snapshot; Check shows the rating per destination; the WG detail lists the other destinations again next to at most three campus buildings (data contract v1.6.0)
 - Google Maps place details crawl for a local preview (N38, N40): every POI of the run, also those without a name, matched by name, distance and Google's category; rating, number of reviews, opening hours, category, business status and up to 10 photos per place into `data/places/`; switched off in the repository, a local copy of the config switches it on
