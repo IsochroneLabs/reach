@@ -91,7 +91,9 @@ publishes into the local PostGIS and takes about a minute. All commands: [`AGENT
 | [NVBW](https://www.nvbw.de/) GTFS, naldo network | Stops, timetables | dl-de/by-2-0 and ODbL |
 | [Destatis](https://www.destatis.de/) Zensus 2022, 100 m grid: population; average net cold rent | Where people live; rent (optional) | dl-de/by-2-0 |
 | Elevation tiles downloaded by Valhalla | Hills for walking and cycling | per source, attribution in the app |
-| `config/campus.yaml` (team) | Campus sites per programme | – |
+| `config/campus.yaml` (team), `config/university_buildings.csv` (university address list) | Campus areas, official university buildings | – |
+| [Alma](https://alma.uni-tuebingen.de/) course pages, crawled offline (notes N24, N31, N36) | Programmes and their teaching buildings (`config/programmes.csv`, `config/campus_buildings.csv`) | University of Tübingen; crawled politely by team decision |
+| [WG-Gesucht](https://www.wg-gesucht.de/) ads, crawled offline (notes N26, N36) | Open rooms and flats in *Find* (demo) | SMP GmbH & Co. KG; permission not yet requested, demo only |
 
 No public data APIs are called at runtime. Data is never committed to the repository.
 
