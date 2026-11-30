@@ -244,7 +244,8 @@ def run(
     done = previous(root)
     known: set[str] = set()
     if done is not None and not refresh:
-        known = set(done["destination_id"])
+        # a place whose search failed is asked again; an answer without a match is not
+        known = set(done.loc[done["status"].ne("failed"), "destination_id"])
 
     snapshot_id = datetime.now(UTC).replace(microsecond=0).strftime("%Y%m%dT%H%M%SZ")
     out_dir = root / snapshot_id
@@ -257,7 +258,7 @@ def run(
     )
     rows: list[dict[str, Any]] = []
     photos: list[dict[str, Any]] = []
-    matched = skipped = 0
+    matched = skipped = failures = 0
     todo = int((~places["destination_id"].isin(known)).sum())
     unnamed = places["name"].eq("")
     streets = nearest_streets(places[unnamed], vdir, media.unnamed_street_max_m)
@@ -285,20 +286,25 @@ def run(
                 continue
             query = query_of(cfg, row, streets.get(row.Index))
             candidates = []
+            failed = False
             try:
                 if query is not None:
                     candidates = own.search(query, photo_limit=media.photos_per_destination)
             except Blocked:
                 raise
-            except ExternalError as exc:
-                # one place may fail without stopping the crawl
+            except Exception as exc:  # noqa: BLE001 - one place may fail without stopping
                 log.warning("places: %s failed: %s", destination_id, exc)
-                candidates = []
-            except Exception as exc:
-                log.warning("places: %s failed: %s", destination_id, exc)
-                candidates = []
+                failed = True
+            failures = failures + 1 if failed else 0
+            if failures > media.max_consecutive_failures:
+                raise ExternalError(
+                    f"places: {failures} searches in a row failed; stopped so as not to keep "
+                    "asking Google (run again later: the crawl continues where it stopped)"
+                )
             distance, place, status = choose(row, candidates, media)
-            if query is None:
+            if failed:
+                status = "failed"  # asked again by the next run
+            elif query is None:
                 status = "no_query"  # no name and no street nearby: nothing to search for
             now = datetime.now(UTC).isoformat()
             if place is None:
