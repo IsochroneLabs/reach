@@ -5,6 +5,9 @@ All notable changes to this project are documented in this file.
 ## [Unreleased]
 
 - POI cards (N38): photo, Google rating with the number of reviews, address, opening hours and a link to the place on Google Maps from the local crawl snapshot; Check shows the rating per destination; the WG detail lists the other destinations again next to at most three campus buildings (data contract v1.6.0)
+- Google Maps place details crawl for a local preview (N36, N38): every POI of the run, also those without a name, matched by name, distance and Google's category; rating, number of reviews, opening hours, category, business status and up to 10 photos per place into `data/places/`; switched off in the repository, a local copy of the config switches it on
+- WG-Gesucht crawl reads every search page instead of one per kind (all ~370 Tübingen ads instead of 60), checks the result against the site's count, waits out a block and resumes a stopped crawl (N37)
+- Interim deck of 25 Nov 2026 (`slides/2026-11-25-interim/`): user, use and build of the two modes *Find* and *Check*, with team feedback, Mentimeter QR code and the rendered PDF
 - University buildings (N35): the programme's teaching buildings are outlined building by building, and a click on any university building shows its name, address, institutes and the student's share of campus time there
 - WG search (N34): an opened WG shows all facts of the ad on top with the other ads below, filters and sort like WG-Gesucht for list and map, hover cards on the WG squares, and POIs can be swapped for another nearby place or avoided (kept in the browser, listed in the profile)
 - *Find* opens on the map alone (both columns folded), shows every WG as a clickable square that opens its detail, and the POI card shows photo, rating and opening hours instead of the trip time (N33; photo and rating source still open)
