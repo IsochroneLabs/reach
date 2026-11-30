@@ -19,3 +19,9 @@ export const FIT_EQUAL_DELTA = 3
 export const APPLICATION_MAX_CHARS = 1200
 /** Hobbies named in an application text at most. */
 export const APPLICATION_MAX_HOBBIES = 3
+/** Illustrated map, 3D view (design.md §6.1): camera pitch in degrees. */
+export const MAP_3D_PITCH = 62
+/** Illustrated map, 3D view: bearing in degrees; −24 lets the Neckar run across the city. */
+export const MAP_3D_BEARING = -24
+/** Illustrated map: zoom steps closer when the view tilts to 3D (and back when it turns flat). */
+export const MAP_3D_ZOOM_IN = 0.7
