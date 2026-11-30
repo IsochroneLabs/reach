@@ -204,7 +204,10 @@ Done by **Socke** (the server's owner), never by an agent; target: reachable bef
    `workflow_dispatch` on `dev` against the server; then the rollback test with a deliberately
    broken SHA (S1.5 check).
 8. **Later** (S3.1, S3.2): scheduled refresh with `flock`, nightly `pg_dump`, restore test,
-   reboot test (all services `restart: unless-stopped`).
+   reboot test (all services `restart: unless-stopped`). The listings job `make listings` runs
+   daily at night (03:30 Europe/Berlin, few other visitors on the site) under the same `flock`;
+   a non-zero exit (3 = blocked, partial snapshot published) reaches the team through
+   `FAILURE_WEBHOOK_URL` (notes N37).
 
 Home-server specifics: a power or internet outage takes reach offline (the frontend stays up and
 shows "API not reachable"); the team webhook reports failed deploys and refreshes; the owner keeps

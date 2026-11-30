@@ -1,6 +1,6 @@
 # Architecture — reach
 
-> **Status:** v1.5-draft (30 Nov 2026). Target architecture of the rebuild. Every change bumps the
+> **Status:** v1.6-draft (30 Nov 2026). Target architecture of the rebuild. Every change bumps the
 > version and adds a line to the [Change log](#change-log). Decisions are listed in
 > [Section 13](#13-decisions); items marked **[OPEN]** are settled before the related code is
 > written. What is computed (destinations, travel times, fit, validation) is defined in
@@ -235,7 +235,7 @@ same `flock`, so they never run at the same time (O16):
 
 | Step | Output | Notes |
 |---|---|---|
-| `listings_acquire` | raw search and detail pages + provenance | Tübingen search pages from config; detail pages only for new or changed listing ids; polite rate limit; stops and notifies on captcha or unexpected page structure, never bypasses bot protection |
+| `listings_acquire` | raw search and detail pages + provenance | every Tübingen search page the pagination links to, checked against the site's count per kind; detail pages only for new or changed listing ids; polite rate limit (30 s); on a captcha or HTTP 403/429 it waits and tries again a few times, then writes a partial snapshot, exits non-zero and notifies; stops on an unexpected page structure; never bypasses bot protection (no changed user agent, no proxies, no captcha solving) (notes N37) |
 | `listings_validate` | listings (GeoParquet, EPSG:25832) with geocode precision; report (V12) | parse with one field spec; contact data stripped, no names stored; geocoding against `current.addresses` (house → street → district) |
 | `listings_travel_times` | raw times listing × destination × mode × trip window | point routing of §6.5 for new, moved or re-routed listings only |
 | `publish_listings` | schema `lst_<id>`, `listings` views switched atomically | the second and only other writer of results (exception to O7, O24); keeps the last 3 snapshots; listings missing from the source for N days (config) are dropped |
@@ -378,6 +378,7 @@ reach/
 
 | Version | Date | Change | Why |
 |---|---|---|---|
+| v1.6-draft | 2026-11-30 | §7 listings job: `listings_acquire` reads every search page, checks the site's count, waits out a block a few times, then writes a partial snapshot, fails and notifies; never bypasses bot protection; daily run at night | Juju 30 Nov 2026: 60 of ~370 ads, a block lost the whole crawl (notes N37); confirmed "wait, retry, partial snapshot" instead of stopping at once |
 | v1.5-draft | 2026-11-30 | O18–O21 (D1–D4: home server with 16 GB, Cloudflare Tunnel, own domain, previews on the production API), settled 23 Nov 2026 on the Juju docs stack (#84) and now brought into `dev`; §3, §9, §12 updated, D1–D4 removed from the open decisions | The docs stack #82–#86 had been merged only into itself, never into `dev` |
 | v1.4-draft | 2026-11-26 | O22: supermarket groups next to brands, clustering of same-label features | F2.1 (Juju's decision to cluster unbranded supermarkets in the pipeline) |
 | v1.3-draft | 2026-11-26 | Settled O22–O27: destination labels (brands, sport and hobby categories), programmes from Alma (per semester, `campus.yaml` as overrides), daily WG-Gesucht listings job with its own schema and `publish_listings`, point routing for listings and *Check*, application text in the browser (LLM variant planned), design direction *Atelier*; §1, §3, §4, §5.3, §6.3, §6.5 (new), §7, §8, §9, §10, §12 updated | Team decisions QF1–QF6 after the interim presentation (Juju, `docs/extension_plan.md`) |

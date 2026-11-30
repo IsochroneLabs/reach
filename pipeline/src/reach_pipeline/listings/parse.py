@@ -478,6 +478,22 @@ class SearchHit:
     url: str
 
 
+def parse_total(raw: str) -> int | None:
+    """How many ads the search says it has for its kind: the active chip `WG-Zimmer (318)`, else
+    the page description `318 WG-Zimmer in …`; None if the page does not say."""
+    m = re.search(r'wgg-chip-active"[^>]*>[^<(]*\((\d+)\)', raw) or re.search(
+        r'<meta name="[Dd]escription" content="(\d+)\s', raw
+    )
+    return int(m.group(1)) if m else None
+
+
+def parse_last_page(raw: str, path: str) -> int | None:
+    """The highest page index the pagination links to (`path` holds `{page}`); None if none."""
+    pattern = re.escape(path).replace(re.escape("{page}"), r"(\d+)")
+    pages = [int(p) for p in re.findall(pattern, raw)]
+    return max(pages) if pages else None
+
+
 def parse_search(raw: str, base_url: str) -> list[SearchHit]:
     """Ads on a search result page, in page order, without duplicates."""
     hits: dict[str, SearchHit] = {}
