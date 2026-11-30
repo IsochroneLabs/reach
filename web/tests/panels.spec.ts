@@ -11,6 +11,8 @@ test.beforeEach(async ({ page, isMobile }) => {
     )
   }
   await page.setViewportSize({ width: 1400, height: 900 })
+  // the WG and POI markers are clicked where the flat map shows them (map3d.spec.ts covers 3D)
+  await page.addInitScript(() => localStorage.setItem('reach.v1.view', 'flat'))
   await page.goto('/')
 })
 

@@ -19,7 +19,8 @@ export const API_BASE: string = (
 export const USE_FIXTURES: boolean = import.meta.env.VITE_API_FIXTURES === '1' || !API_BASE
 
 /**
- * Optional basemap style URL (D5). Empty = the bundled self-hosted style at /basemap/style.json
+ * Optional basemap style URL (D5). Empty = the bundled illustrated map at /basemap/illustrated/
+ * (design.md §6.1); another style is drawn flat, without relief, houses and trees
  * (public OSM data, no third-party tile host). Must point to our own origin (A6).
  */
 export const BASEMAP_STYLE: string = import.meta.env.VITE_BASEMAP_STYLE ?? ''
