@@ -9,7 +9,7 @@ is not here is either plain English or needs an entry first.
 | Term | Meaning |
 |---|---|
 | **student** | The only user: a student moving to Tübingen who does not know the city yet (first semester, master's, exchange). |
-| **student profile** | The user's preferences (degree, programme and semester, modes, favourite supermarkets, sport and hobby categories, destinations, importance, trips per week, fine times). Starts as the default profile and is edited in the profile panel. Lives only in the browser (URL and `localStorage`), never stored on the server. |
+| **student profile** | The user's preferences (programme with degree, modes, favourite supermarkets, sport and hobby categories, destinations, importance, fine times). Starts as the default profile and is edited in the profile panel. Lives only in the browser (URL and `localStorage`), never stored on the server. |
 | **default profile** | The profile the app opens with before the user changes anything; without a programme it uses the default campus mix (`docs/product.md`). |
 | **profile panel** | The panel next to the map (bottom sheet on mobile) where the student edits the profile; replaces the onboarding questionnaire of product v1.0. |
 | **persona** | A predefined student profile for demos and tests, offered as "example profiles" in the profile panel (`config/personas.yaml`). |
@@ -32,10 +32,13 @@ is not here is either plain English or needs an entry first.
 | **destination type** | Group of destinations with one meaning for the student: `campus_site`, `mensa`, `grocery`, `sport`, `hobby`, … (`config/config.yaml`, `docs/osm_tagging.md`). |
 | **destination label** | Subgroup inside a destination type that the student chooses between: the brand and the group (organic, international, discounter, …) for `grocery`, the category for `sport` and `hobby` (tennis, climbing, choir, …), the religion for `place_of_worship` (architecture O22, methodology §3.1). A destination can carry several labels. |
 | **favourite supermarkets** | The brands and groups a student picks; the grocery term then uses only these supermarkets (methodology §6). |
-| **sport category / hobby category** | Label of the types `sport` and `hobby`; every chosen category is its own fit term, scored on the time to the nearest amenity only (no trips per week). |
-| **campus site** | University location: a cluster of buildings derived from Alma and the sites of `config/campus.yaml` (manual overrides win); a programme maps to one or more sites. |
+| **sport category / hobby category** | Label of the types `sport` and `hobby`; every chosen category is its own fit term, scored on the time to the nearest amenity only. |
+| **campus site** | A teaching building: one official university building, or several closer than 60 m (`config/campus_buildings.csv`, built from Alma and the university's address list); a programme maps to one or more sites (notes N31). |
+| **campus area** | A group of campus sites (Tal, Morgenstelle, Sand, Schnarrenberg, Altstadt, Cyber Valley; `areas` in `config/campus.yaml`), used for display and the default campus mix. |
 | **Alma** | The university's course catalogue (HISinOne); the pipeline reads its public part once per semester for programmes, compulsory courses, rooms and buildings (architecture O23). |
-| **programme site share** | Share of a programme's weekly hours of compulsory sessions in one semester held at a campus site; weights the campus term (methodology §3.2). |
+| **programme** | A degree and a subject studied as major as Alma lists it ("Informatik (Bachelor)"); PO versions merged (`config/programmes.csv`). |
+| **programme site share** | Share of a programme's weekly hours of compulsory sessions (per parallel group) held at a campus site; weights the campus term (methodology §3.2). |
+| **compulsory course** | A course with at least one non-elective module for the programme (module names per `alma.elective_modules`); programmes with < 2 compulsory hours use all their courses. |
 | **mode** | How the student travels: `walk`, `bike`, `transit`, optionally `bike_transit` (bike to a stop, park, ride, walk). No car. |
 | **routing profile** | A mode with its settings (speed, costing options, engine), e.g. `walk` = Valhalla `pedestrian` at 5.0 km/h. |
 | **trip window** | When a trip happens: weekday, reference date, time and direction (e.g. arrive at campus by 8:10 on a Tuesday; return home after 0:30 on a Friday night). Defined in `config/config.yaml`. |
