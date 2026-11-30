@@ -6,6 +6,7 @@ import { placeName, useRank } from './places'
 import type { CellState } from '../remote/cells'
 import { useDestName, useRefs } from '../remote/refs'
 import type { Place } from '../state/profile'
+import { useAvoided } from '../state/avoid'
 import { useStore } from '../state/store'
 import { DataNote } from './DataNote'
 import { FitBadge } from './FindResults'
@@ -90,7 +91,10 @@ function TripsTable({ detail, modes }: { detail: CellDetail; modes: Mode[] }) {
   const [openLegs, setOpenLegs] = useState<string | null>(null)
   const typeLabel = useDestName()
   const chosen = state.profile.modes
-  const rows = rowsOf(detail, typeLabel)
+  // places the student avoids (N34) are left out; the city fit is still the server's
+  const avoided = useAvoided()
+  const avoid = new Set(avoided.map((a) => a.destination_id))
+  const rows = rowsOf({ ...detail, trips: detail.trips.filter((tr) => !avoid.has(tr.destination_id)) }, typeLabel)
   const campusRows = rows.filter((r) => r.type === 'campus_site')
   const firstCampus = campusRows[0]?.key
   return (

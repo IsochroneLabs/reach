@@ -42,15 +42,23 @@ test('Find opens the best WG immediately and expands the others', async ({ page,
     'href',
     /wg-gesucht\.de/,
   )
+  // the open WG is on top with all its facts, the other ads follow below (N34)
+  const detail = page.getByTestId('listing-detail')
+  const first = await detail.locator('h3').innerText()
+  await expect(page.getByRole('heading', { name: 'More listings' })).toBeVisible()
+  await expect(page.locator('.listing-card', { hasText: first })).toHaveCount(0)
   await page.locator('.listing-card').first().click()
-  await expect(page.getByTestId('listing-detail')).toHaveCount(0)
-  await page.locator('.listing-card').nth(1).click()
-  await expect(page.getByTestId('listing-detail')).toBeVisible()
+  await expect(detail.locator('h3')).not.toHaveText(first)
+  await expect(page.locator('.listing-card', { hasText: first })).toHaveCount(1) // back in the list
+  await detail.getByRole('button', { name: /Back to the list/ }).click()
+  await expect(detail).toHaveCount(0)
 })
 
 test('the grid toggle hides the fit cells but keeps the WGs', async ({ page, isMobile }) => {
   test.skip(!!isMobile, 'the bottom sheet peek hides the listing list')
   await page.goto('/')
+  // an open WG hides the grid; close it so the student's grid choice shows
+  await page.getByTestId('listing-detail').getByRole('button', { name: /Back to the list/ }).click()
   await expect(page.locator('.legend')).toBeVisible()
   await page.getByRole('button', { name: 'Grid', exact: true }).click()
   await expect(page.locator('.legend')).toHaveCount(0)

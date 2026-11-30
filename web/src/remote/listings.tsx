@@ -1,10 +1,12 @@
-import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from 'react'
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 
 import { getApi } from '../api/client'
 import { ApiError, type Listing, type LonLat, type Mode } from '../api/types'
+import { applyFilter } from '../logic/listingFilter'
 import { FIT_DEBOUNCE_MS } from '../settings'
 import { normalise, profileKey, type StudentProfile } from '../state/profile'
 import { useStore } from '../state/store'
+import { useWgFilter } from '../state/wgFilter'
 import { useRefs } from './refs'
 
 /** One live route line drawn on the map (F4.5): walk or bike only. */
@@ -38,11 +40,17 @@ export interface Poi {
   openLabel?: string
   /** credit link for photo and rating */
   source?: string
+  /** the places of the same type the student can pick instead (N34); undefined for the campus */
+  choices?: { id: string; label: string; current: boolean }[]
+  onChoose?: (id: string) => void
+  onAvoid?: () => void
 }
 
 export interface ListingsState {
   /** current listings with the fit of their cell, best first; null while loading */
   data: Listing[] | null
+  /** the listings that pass the student's filter, in the chosen order (N34); null while loading */
+  shown: Listing[] | null
   updating: boolean
   error: string | null
   selected: Listing | null
@@ -128,9 +136,12 @@ export function ListingsProvider({ children }: { children: ReactNode }) {
   // do not show a listing from a previous answer after the profile changed
   const items = data && data.key === key ? data.items : null
   const selected = items?.find((l) => l.listing_id === selectedId) ?? null
+  const filter = useWgFilter()
+  const shown = useMemo(() => (items ? applyFilter(items, filter) : null), [items, filter])
 
   const value: ListingsState = {
     data: items,
+    shown,
     updating,
     error,
     selected,

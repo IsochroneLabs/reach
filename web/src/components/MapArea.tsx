@@ -46,7 +46,7 @@ export function MapArea() {
   const { state, dispatch } = useStore()
   const toast = useToast()
   const listings = useListings()
-  const { data: listingsData, select: selectListing, selected: selectedListing, routes } = listings
+  const { shown: listingsData, select: selectListing, selected: selectedListing, routes } = listings
   const [popupCell, setPopupCell] = useState<string | null>(null)
   const [failed, setFailed] = useState(false)
   const [loaded, setLoaded] = useState(false)
@@ -124,10 +124,21 @@ export function MapArea() {
   const listingPins: MapMarker[] = useMemo(() => {
     if (!listingsData) return []
     const selectedId = selectedListing?.listing_id
-    return listingsData
+    // the filter thins out the map (N34), but the open WG stays even when it no longer passes
+    const list =
+      selectedListing && !listingsData.some((l) => l.listing_id === selectedId)
+        ? [...listingsData, selectedListing]
+        : listingsData
+    const kindKey = { wg_room: 'listings.kind.wg_room', studio: 'listings.kind.studio', flat: 'listings.kind.flat' } as const
+    return list
       .filter((l) => l.point)
       .map((l) => {
         const eur = l.rent_total_eur ?? l.rent_cold_eur
+        const facts = [
+          eur != null ? t('listings.eur', { eur }) : t('listings.noRent'),
+          l.size_m2 != null ? t('listings.sizeValue', { size: l.size_m2 }) : null,
+          l.household_size != null ? t('listings.householdValue', { n: l.household_size }) : null,
+        ]
         return {
           key: `listing-${l.listing_id}`,
           point: l.point!,
@@ -137,6 +148,16 @@ export function MapArea() {
             .filter(Boolean)
             .join(' · '),
           selected: l.listing_id === selectedId,
+          card: {
+            photo: l.image_urls?.[0],
+            title: l.title ?? t('listings.untitled'),
+            lines: [
+              [t(kindKey[l.kind]), l.district].filter(Boolean).join(' · '),
+              facts.filter(Boolean).join(' · '),
+              l.fit != null ? `${t('find.area.fit')}: ${l.fit}` : '',
+            ].filter(Boolean),
+            hint: t('listings.mapHint'),
+          },
           onClick: () => {
             selectListing(l.listing_id)
             showResults()
@@ -221,6 +242,8 @@ export function MapArea() {
               more: t('poi.more'),
               hours: t('poi.hours'),
               source: t('poi.source'),
+              choose: t('poi.choose'),
+              avoid: t('poi.avoid'),
             }}
             universitySites={universitySites}
             focus={selectedListing?.point ?? state.focus}
