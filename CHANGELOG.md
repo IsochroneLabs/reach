@@ -4,6 +4,7 @@ All notable changes to this project are documented in this file.
 
 ## [Unreleased]
 
+- *Find* opens on the map alone (both columns folded), shows every WG as a clickable square that opens its detail, and the POI card shows photo, rating and opening hours instead of the trip time (N33; photo and rating source still open)
 - Campus at building level from Alma's real programmes (N31): each course's modules and programmes are read from its Alma page; a programme's teaching buildings are weighted by its compulsory session hours (per parallel group); the profile searches Alma's programmes (subject and degree) and names the buildings with their shares (methodology v1.6, data contract v1.5.0)
 - Campus sites from the university's official address list (N30): Alma buildings map to official buildings and from there to the nearest site; new sites Altstadt and Cyber Valley; Medicine, Data Science/ML, Computer science, Economics, humanities and social sciences get corrected site shares (Medicine and Data Science were wrongly sent to the Tal)
 - Weekly travel time and trips per week removed from profile, results, comparison, API and data (methodology v1.5, data contract v1.4.0)

@@ -1,4 +1,5 @@
-import { expect, test, type Page } from '@playwright/test'
+import type { Page } from '@playwright/test'
+import { expect, test } from './open'
 
 // Profile panel (S2.3) on sample data. On phones the panel is the "Profile" tab of the sheet.
 

@@ -142,6 +142,18 @@ export interface Trip {
   wheelchair?: string
   /** open at the time of the trip window; missing = unknown (N29) */
   open_in_window?: boolean
+  /**
+   * PLANNED (N33), not served yet: place details of a source still to be chosen. The POI card
+   * shows them as soon as the API sends them.
+   */
+  /** rating of the place at the source, 0–5 */
+  rating?: number
+  /** number of reviews behind the rating */
+  review_count?: number
+  /** photo URLs of the place, absolute or below the API base */
+  photos?: string[]
+  /** the page of the place at the source (credit link for photo and rating) */
+  place_url?: string
 }
 
 /** PROPOSED (N17): per destination type, what it adds to the fit. */
