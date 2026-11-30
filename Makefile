@@ -71,8 +71,9 @@ refresh: .env ## acquire, validate, tiles, transit graph, travel times, checks, 
 # snapshot is data and never goes through GitHub: a teammate's snapshot folder copied into
 # data/listings/ goes live with `make listings-publish`.
 listings: .env ## crawl WG-Gesucht politely and publish the snapshot (notes N36)
-	@$(PIPELINE).listings.crawl --config $(REACH_CONFIG) || [ $$? -eq 3 ] # 3: partial snapshot (N37)
-	@$(MAKE) --no-print-directory listings-publish
+	@rc=0; $(PIPELINE).listings.crawl --config $(REACH_CONFIG) || rc=$$?; \
+	if [ $$rc -eq 0 ] || [ $$rc -eq 3 ]; then $(MAKE) --no-print-directory listings-publish || exit $$?; fi; \
+	exit $$rc # 3 = blocked: the partial snapshot is published and the job still fails (N37)
 
 listings-publish: .env ## publish the newest snapshot in data/listings (also one a teammate shared)
 	$(PIPELINE).listings.publish --config $(REACH_CONFIG)
