@@ -71,7 +71,7 @@ There is no questionnaire and no question before the first result. The app opens
 
 | # | Preference | Choice | Default |
 |---|---|---|---|
-| 1 | Programme | degree (bachelor/master), programme (search over the course catalogue, Alma) and semester → campus sites weighted by weekly hours of compulsory courses | none; default campus mix; semester 1 |
+| 1 | Programme | search over Alma's programmes (subject and degree: Bachelor, Master, Staatsexamen, …) → teaching buildings weighted by weekly hours of compulsory courses, shown under the field | none; default campus mix |
 | 2 | Getting around | walk, bike, bus (multi-select; bike + bus if available) | all |
 | 3 | Destinations | Mensa, supermarket, main station, library, sport and hobby categories (tennis, climbing, swimming, fitness, choir, …), going out, culture, place of worship, doctor, … | Mensa, supermarket, main station |
 | 3a | Favourite supermarkets | brands (REWE, Lidl, ALDI SÜD, EDEKA, …), multi-select | any supermarket |
@@ -121,7 +121,7 @@ are gone when the user clears them.
 
 | Version | Date | Change | Why |
 |---|---|---|---|
-| v1.3-draft | 2026-11-27 | No trips per week and no weekly travel time; side columns fold and the results column can be widened (three places side by side in *Check*); destinations of a listing are labelled on the map with opening hours on hover or click | Juju, 27 Nov 2026 (notes N29, N30) |
+| v1.3-draft | 2026-11-27 | Programme search over Alma's real programmes, campus at building level (no semester: Alma gives none); no trips per week and no weekly travel time; side columns fold and the results column can be widened (three places side by side in *Check*); destinations of a listing are labelled on the map with opening hours on hover or click | Juju, 27 Nov 2026 (notes N29, N30) |
 | v1.2-draft | 2026-11-26 | Current WG-Gesucht listings in *Find* and *Check* (daily), favourite supermarkets, sport and hobby categories (time to the place only), programme from Alma with degree and semester, application text, design *Atelier*; non-goal "no scraping of listing sites" replaced by data limits; cut order extended | Decisions QF1–QF6 of 26 Nov 2026 (Juju), architecture O22–O27 |
 | v1.1-draft | 2026-11-24 | Two modes *Find* (was U1) and *Check* (was U2 + U3); map with defaults and a profile panel instead of the onboarding questionnaire; rent entered per listing in *Check*, never in the fit; English first; non-users named; cut order adapted | Team decisions E1–E5 of 24 Nov 2026 (Rico) |
 | v1.0-draft | 2026-11-21 | Product for the student rebuild: user, questions, U1–U3, non-goals, onboarding draft | Rebuild brief of 21 Nov 2026 |

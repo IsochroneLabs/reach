@@ -1,6 +1,6 @@
 # Methodology — reach
 
-> **Status:** v1.5-draft (27 Nov 2026). Binding definition of **what** is computed: origins,
+> **Status:** v1.6-draft (27 Nov 2026). Binding definition of **what** is computed: origins,
 > destinations, modes, trip windows, travel times, the fit, explanations and validation.
 > [`architecture.md`](architecture.md) describes **how**. Every change bumps the version and adds
 > a line to the [Change log](#change-log). **[OPEN]** items are decided before the related code;
@@ -76,30 +76,41 @@ and known gaps: `docs/osm_tagging.md` §5, notes N23.
 
 ### 3.2 Programmes and campus sites (Alma)
 
-The programme a student studies decides where they have lectures (architecture O23):
+The programme a student studies decides where they have lectures (architecture O23). A **campus
+site** is a teaching building: one official university building, or several closer than
+`cluster_radius_m` (60 m). Sites are grouped into **campus areas** (Tal, Morgenstelle, Sand,
+Schnarrenberg, Altstadt, Cyber Valley) for display and the default mix (notes N31).
 
-1. **Input:** the public Alma course catalogue of the current semester, read once per semester.
-   For each programme *p* (name and degree: bachelor, master, state examination, …) the
-   **compulsory** modules with their recommended semester *σ*, their courses and the course sessions
-   (weekday, start, end, room, building).
-2. **Buildings → sites:** each building Alma names is matched to an entry of the university's
-   official address list of its buildings (`config/university_buildings.csv`, built by
-   `reach_pipeline.uni_buildings` from the list and one page per building); the address is located
-   in the OSM address index of the clipped extract (or, for the few addresses OSM lacks, at the
-   OSM building given in `config/campus.yaml`), and the building belongs to its **nearest campus
-   site**. Buildings with many hours that are far from every site form new sites: Altstadt and
-   Cyber Valley were added this way on 27 Nov 2026 (notes N30); 99.6 % of the sessions with a
-   room are matched.
-3. **Weekly hours per site:** *h(p, σ, s)* = weekly hours of compulsory sessions of programme *p*
-   in semester *σ* held at site *s*; the **site share** *π(p, σ, s) = h(p, σ, s) / Σ_s' h(p, σ, s')*.
-4. **Profile:** the student picks the degree (bachelor or master), the programme and the semester
-   (default: 1; master's students count from their master's semester 1). Without a programme the
-   default campus mix of `config/campus.yaml` applies.
-5. **Overrides and fallback:** entries in `config/campus.yaml` win over Alma; if Alma is not
-   available for a programme, the programme → site table of `config/campus.yaml` is used with equal
-   shares, and the app says so.
+1. **Input:** the public Alma course catalogue of the current semester, read once per semester
+   (`reach_pipeline.alma`, `alma_courses`): all sessions of one reference teaching week (course,
+   parallel group, weekday, start, end, room, building) and, for every course with a room, its
+   tab "Module / Studiengänge": the modules it belongs to (with the code `degree|subject|major|PO`
+   and the module name) and the programmes (degree, subject, major or minor, PO version).
+2. **Buildings:** each building Alma names is matched to an entry of the university's official
+   address list (`config/university_buildings.csv`, `reach_pipeline.uni_buildings`); the address
+   is located in the OSM address index of the clipped extract (or at the OSM building given in
+   `config/campus.yaml` where OSM lacks the address) and belongs to its nearest campus area.
+   99.6 % of the sessions with a room are matched (notes N30).
+3. **Course hours per building:** *h(c, b)* = weekly hours of course *c* in building *b* divided by
+   the number of its parallel groups (a student attends one group).
+4. **Compulsory courses:** a programme *p* is a degree and a subject studied as major (PO versions
+   merged). A module code is the programme whose courses overlap its own most (Jaccard ≥ 0.3); a
+   course is **compulsory** for *p* if one of its modules for *p* has a name that is not elective
+   (`alma.elective_modules`: "Wahl…", "Elective", "Profil…", "Vertiefung", "Studienbereich", …).
+   Courses in more programmes than Alma lists on one page (300) are open to everyone and left out.
+5. **Site shares:** *h(p, s) = Σ_c h(c, s)* over the compulsory courses of *p*; the **site share**
+   *π(p, s) = h(p, s) / Σ_s' h(p, s')*, sites below `min_share` (5 %) dropped and the rest
+   renormalised. A programme with fewer than `min_compulsory_h` (2) compulsory hours in the week
+   (many masters) uses all its courses instead and the app says so (basis "all").
+6. **Profile:** the student searches the programme (subject and degree). Without a programme the
+   default campus mix applies: the area shares of `default_mix`, each split over the area's sites
+   by their weekly hours.
+7. **Overrides:** `programme_overrides` in `config/campus.yaml` win over Alma (basis "override"),
+   for programmes Alma does not show with rooms.
 
-Elective modules are not counted (their sites are unknown before the student chooses them).
+The result is written to `config/campus_buildings.csv` and `config/programmes.csv` by
+`reach_pipeline.programmes build`, reviewed and committed. Alma gives no recommended semester on
+the course pages, so the shares are over all semesters of the programme in the current term.
 
 ## 4. Modes and travel time
 
@@ -161,8 +172,8 @@ importance *w_d* ∈ {0, 1, 2, 3} and fine time *t_d* (minutes):
 1. **Best time per type:** *T_d(i)* = minimum over the allowed modes of the travel time to the
    nearest destination of type *d* in the type's trip window. Which destinations count follows
    the profile (decided 26 Nov 2026):
-   - **`campus_site`:** the weighted mean over the sites of the student's programme and
-     semester, *T_campus(i) = Σ_s π(p, σ, s) · T_s(i)* with the site shares of §3.2 (closes M7).
+   - **`campus_site`:** the weighted mean over the teaching buildings of the student's programme,
+     *T_campus(i) = Σ_s π(p, s) · T_s(i)* with the site shares of §3.2 (closes M7).
    - **`grocery` with favourite supermarkets:** the nearest supermarket among the chosen brands
      only (minimum over their destinations); no brand chosen → every supermarket.
    - **`sport` and `hobby`:** every chosen category *c* is its own term *d = (type, c)* with its own
@@ -234,7 +245,7 @@ travel times to the student's own destinations per mode and trip window, and its
 ## 8.2 Application text
 
 For a listing the app drafts a message the student can send to apply (architecture O26). Inputs:
-the student profile (programme, degree, semester, chosen sport and hobby categories), the listing
+the student profile (programme with degree, chosen sport and hobby categories), the listing
 (title, flatmates, move-in date, what the flat is looking for) and up to five personal lines the
 student types (name, age, about me), kept only in `localStorage`. Output: a short text in German
 or English in one of three tones (casual, friendly, formal) from templates. Rules: never invent a
@@ -281,7 +292,7 @@ Validation is graded. Results per release in `docs/validation.md` (*planned, S1.
 | M3 | Area value from cell fits | median fit of the populated cells plus the best cell, with the share of cells above the city median |
 | M4 | Rent in the fit or as a filter | filter/label only |
 | M8 | Defaults for sport and hobby categories (fine time, importance) | 20 min, "important"; check in user-test round 1 (S2.0) |
-| M9 | Programmes whose compulsory courses spread over many sites or are mostly online | show the shares as they are; programmes with < 2 weekly hours of compulsory sessions in a semester fall back to `config/campus.yaml` |
+| M9 | Programmes whose compulsory courses spread over many sites or are mostly online | show the shares as they are; programmes with < 2 weekly compulsory hours use all their courses (basis "all", §3.2 step 5) |
 
 Settled:
 
@@ -290,12 +301,13 @@ Settled:
 | M1 | Fit formula | §6 as proposed: logistic decay with *a* = 1.25, *p* = 4 (0.71 at the fine time, not the 0.9 calibration discussed earlier), importance-weighted mean; parameters in config (Juju, 27 Nov 2026) |
 | M5 | Bike + transit | OTP `BICYCLE_PARKING` (bike to a stop, park, ride); still the first cut if time runs short (§4, 23 Nov 2026) |
 | M6 | Transit time inside a window | the wait at home counts: arrival − window time for depart-at, required arrival − latest departure for arrive-by (§4, 23 Nov 2026) |
-| M7 | Several campus sites per programme | weighted by the weekly hours of compulsory sessions per site from Alma, for the programme, degree and semester the student picks (§3.2, §6 step 1; 26 Nov 2026) |
+| M7 | Several campus sites per programme | weighted by the weekly hours of compulsory sessions per teaching building from Alma, for the programme and degree the student picks (§3.2, §6 step 1; 26 Nov 2026; buildings and no semester since 27 Nov 2026, N31) |
 
 ## Change log
 
 | Version | Date | Change | Why |
 |---|---|---|---|
+| v1.6-draft | 2026-11-27 | §3.2 rewritten: campus sites are teaching buildings (official buildings within 60 m merged) grouped into areas; programmes are Alma's real programmes (degree + subject); compulsory courses from each course's modules and programmes (detail page), hours per parallel group; no semester (Alma gives none); default mix split over an area's buildings by hours; overrides in `programme_overrides` | Juju, 27 Nov 2026: "WiWi is Mohlstraße, Nauklerstraße, Kupferbau, Neue Aula, not the whole Tal"; module-prefix patterns and 14 programme groups gave wrong buildings (notes N31) |
 | v1.5-draft | 2026-11-27 | Weekly travel time and trips per week removed (§3 table, §6 step 4, worked example, §8.1); §3.2 step 2: Alma buildings are mapped to the university's official address list and from there to the nearest campus site; new sites Altstadt and Cyber Valley | Juju, 27 Nov 2026: the weekly time was "a pointless feature"; students were sent to the Tal although Medicine, Data Science and parts of Computer Science teach elsewhere (notes N30) |
 | v1.4-draft | 2026-11-27 | §6 settled (M1): formula as proposed with *a* = 1.25, *p* = 4 from config, unreachable = 0, worked example with two cells | Juju confirmed the proposal on 27 Nov 2026 so that the fit API (S1.10) can be built |
 | v1.3-draft | 2026-11-26 | §3.1: supermarkets get a group next to the brand (organic, package-free, international, discounter, full-range, village and farm shop, other); all 25 sport categories offered; clustering of same-label features within 75 m or one sports centre; offer rule (≥ 1 destination, no remark on the count) | F2.1 taxonomy measured on the extract; Juju's decisions of 26 Nov 2026 (groups clustered in the pipeline, "everything in") |

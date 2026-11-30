@@ -336,7 +336,8 @@ may add `sport=*`, `organic=only` or `brand` by hand (N9); re-count in F2.2 on t
 ## N24. Alma: polite crawl of the day view decided; shares from one reference week
 
 **Status:** decided 27 Nov 2026 (Juju: "als akademisches Projekt dürfen wir es"; another course
-group crawled Alma before) · **Related:** N21, N23a (branch `docs/juju-alma-recon`), architecture
+group crawled Alma before); the building and programme patterns below are superseded by N30
+(official address list) and N31 (course pages, buildings, real programmes) · **Related:** N21, N23a (branch `docs/juju-alma-recon`), architecture
 O23, methodology §3.2, extension plan F3.2–F3.4
 
 Alma's `robots.txt` disallows all crawlers except Googlebot (N23a). Juju decided on 27 Nov 2026 that
@@ -501,3 +502,43 @@ comparison shows three places side by side. Hovering or focusing a labelled dest
 card with trip window, campus share, open/closed at that time, OSM opening hours, wheelchair access
 and website; a click pins it until its × is pressed.
 
+
+## N31. Campus by building from Alma's course pages: compulsory courses of real programmes
+
+**Status:** built 27–30 Nov 2026 (Juju: "die Uni Gebäude sind immer noch falsch … als WiWi
+Mohlstraße, Naukler, Kupferbau, manche Sachen Neue Aula"); course crawl **in progress** · **Related:**
+N24 (day view), N30 (official address list), methodology §3.2 v1.6-draft, data contract v1.5.0
+
+N30 mapped Alma rooms to six campus *areas*; a programme then got a share per area, so an economics
+student was routed to "Tal" in general. Juju's decisions of 27 Nov 2026: crawl every course page
+of the reference week politely (3,027 pages at ≥ 3 s, behind the university VPN), campus at the
+level of the **teaching building**, real Alma programmes with a search in the profile.
+
+How it works (`reach_pipeline.alma_courses`, `reach_pipeline.programmes`):
+
+1. The day view of the reference week (N24) gives every session with room, building and the
+   course id. Each course page with a room is fetched once (cached as
+   `data/raw/alma/<semester>/courses/<unit_id>.html.gz`); its tab "Module / Studiengänge" lists the
+   modules (short text `degree|subject|H/N|PO-module`) and the programmes the course belongs to.
+2. A module code is matched to a programme name by the overlap of their courses (Jaccard ≥ 0.3).
+   A course is **compulsory** for a programme if one of its modules for that programme is not an
+   elective by name (`alma.elective_modules` in `config/campus.yaml`: Wahl, Profil, Vertiefung,
+   Schwerpunkt, …). Courses open to every programme (more rows than Alma shows) are left out.
+3. Weekly hours per course (sessions of the week, parallel groups divided by their number) are
+   summed per programme × building. Basis `compulsory` if the programme has ≥ 2 h of compulsory
+   courses, else `all` its courses; `override` from `programme_overrides`. Buildings within 60 m
+   are one building; shares < 5 % are dropped and the rest renormalised.
+4. Output: `config/campus_buildings.csv` (teaching buildings = campus sites, with their area) and
+   `config/programmes.csv` (programme, degree, subject, basis, buildings, shares), generated, in git.
+
+**Interim numbers (340 of 2,409 course pages, 30 Nov 2026):** 225 programmes (127 on compulsory
+courses, 94 on all courses), 39 teaching buildings (Tal 19, Sand 7, Morgenstelle 6, Altstadt 5,
+Cyber Valley 2). International Economics B.Sc. already lands on Brechtbau, Nauklerstraße 47,
+Kupferbau and Mohlstraße 36; Economics and Business Administration B.Sc. is still on basis `all`
+and drawn to Morgenstelle by electives. The crawl stopped twice on a lost VPN connection; a job
+resumes it whenever Alma answers (one request per 5 minutes while waiting).
+
+**Open after the full crawl:** check WiWi (Mohlstraße 36, Nauklerstraße 47, Kupferbau, Neue Aula),
+Informatik and Medizin; Humanmedizin (Staatsexamen) is not among the first 340 pages: if Alma does
+not list it with rooms, it needs a `programme_overrides` entry from someone who knows the teaching
+buildings. The persona "Marie" points at `staatsexamen-humanmedizin` until then.
