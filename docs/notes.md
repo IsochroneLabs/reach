@@ -205,6 +205,17 @@ API is built, take, change or reject each point and the app follows.
    `GET /api/personas` → `[{persona, label: {en, de}, profile}]` (from `config/campus.yaml` and
    `config/personas.yaml`). Without them the app would have to copy YAML into the bundle.
 
+6. **Destination labels (F2.5, extension plan; added 27 Nov 2026):** `GET /api/destination-types`
+   adds `labels: [{label, kind: brand|group|category, name: {en, de}, destinations}]`; the fit
+   profile adds `labels: {grocery: [label]}` (favourite supermarkets: the grocery term is the
+   nearest of the chosen brands and groups, QF3) and takes sport and hobby categories as their own
+   keys in `destinations` (`"sport:tennis": {importance, fine_time_min}`, never in the weekly time,
+   QF4); `sport` and `hobby` are containers and never a term themselves. `GET
+   /api/label-destinations` → `[{destination_id, destination_type, labels, name, point}]` draws
+   the chosen places on the map. The fixtures replace `gym`, `climbing`, `swimming`,
+   `sports_club` and `music` with `sport`/`hobby` categories (methodology v1.3-draft §3);
+   `config/personas.yaml` still uses the old types until S1.6 changes `destination_types`.
+
 Also used by *Check*, smaller: `POST /api/cell/{id}` adds `weekly_min`, `populated` and
 `fit_parts: [{destination_type, minutes, mode, score, weight, share}]` (share of the fit per
 destination for the trips table), and `legs` of a transit trip carry `first_stop`, `first_route`,
@@ -214,8 +225,16 @@ with a real API.
 
 ## N18. Basemap (D5): self-hosted vector tiles — proposal for a new O-decision
 
-**Status:** proposal, waiting for Rico's yes before it goes into `architecture.md` ·
+**Status:** implemented for the demo on 27 Nov 2026 as a self-hosted GeoJSON; the O-number and
+Rico's yes for the vector-tile build are still open ·
 **Related:** D5, A6, `docs/app_screens.md` §5.1, decided in principle 24 Nov 2026
+
+**Demo implementation (27 Nov 2026, Juju's request):** `web/public/basemap/` ships a 4.5 MB
+simplified GeoJSON of roads, water, green spaces and rail (21,017 features) from the 27 Nov OSM
+extract, plus a hand-written monochrome MapLibre style; `MapView` loads `/basemap/style.json` when
+`VITE_BASEMAP_STYLE` is empty. No tile host, no glyphs, no new npm package; the file is public OSM
+data, not pipeline data. Limits: no buildings, footpaths or labels, one file for the city instead
+of tiles. The vector-tile build below stays the production target.
 
 **Proposal (O-number on acceptance):** The basemap is a vector-tile extract of public
 OpenStreetMap data for the routing area (z ≤ 15), built in CI from a public Protomaps build and
@@ -252,3 +271,368 @@ fewer modes spread much more (Lena, walk + bus: 52–98). Cause: with all modes 
 usually the bike, and the proposal scores 0.9 at the fine time, so short trips saturate. To check
 on real times in S1.10: whether the map needs a relative colour scale next to the absolute fit, or
 whether the default fine times are too generous.
+
+## N20. Daily WG-Gesucht crawl: permission pending, legal risk accepted for now
+
+**Status:** decided 27 Nov 2026 (Juju: the crawl is allowed for the academic project; run it at a
+low rate with the data minimisation of O24; the request of appendix A is still worth sending) · **Related:** architecture O24, methodology §8.1, `docs/extension_plan.md` §1 C1,
+appendix A
+
+The team chose the daily server crawl (QF1 = A, Juju, 26 Nov 2026). The WG-Gesucht AGB (read 26 Nov
+2026) say in §7 (12) "Eine Vervielfältigung der Angebote des Internetportals ist nur mit vorheriger
+Zustimmung der SMP GmbH & Co. KG gestattet" and protect the "gesamte Daten- und Datenbankstruktur"
+(§8 (4)); systematic extraction is also covered by the database right (§ 87b UrhG); photos belong to
+the uploaders; listings carry personal data of third parties. `robots.txt` does not disallow the
+listing pages. **To do:** send the request of appendix A before the crawl runs in production and
+record the answer here; keep the data minimisation of O24; keep `listings.enabled` switchable so the
+app works without listings; if SMP refuses, switch the crawl off and fall back to the import in
+the student's browser (extension plan F4.3). `product.md` v1.2 (26 Nov 2026) replaced the non-goal
+"no scraping of listing sites" by data limits (no contact data, no photo copies, WG-Gesucht only).
+
+**Requests so far (27 Nov 2026, Juju's go "scrape it with a low rate"):** for the parser fixtures
+(F4.2) 9 pages were fetched by hand: 3 search pages (WG rooms, 1-room flats, flats) and 6 ads, at
+least 20 s apart, with a generic user agent, no login, `robots.txt` read first (listing pages not
+disallowed). Raw pages stay in `data/listings_raw/` on Juju's machine (git-ignored); the committed
+fixtures are reduced and anonymised (`pipeline/tests/fixtures/listings/README.md`). No crawl runs
+until the permission is recorded here.
+
+## N21. Alma was not reachable from outside the university network
+
+**Status:** answered by N23a (27 Nov 2026) · **Related:** architecture O23, §4, extension plan F3.1
+
+On 26 Nov 2026 `alma.uni-tuebingen.de` refused connections from outside (connection refused on
+443); the university says the public course catalogue needs no login. **To do (F3.1):** test from
+eduroam/VPN and from the server of D1; if the server cannot reach Alma, run the semester crawl from
+a team machine inside the network and hand the raw pages to `acquire` as a file source, or ask the
+university for an export (extension plan appendix B).
+
+## N23a. Alma recon (F3.1): reachable via VPN, but robots.txt disallows every crawler
+
+**Status:** open, decision needed · **Related:** architecture O23, methodology §3.2, extension
+plan F3.1–F3.4, N21
+
+Checked on 27 Nov 2026 from the university VPN with two requests (generic user agent):
+
+- **Reachable:** `https://alma.uni-tuebingen.de/` answers inside the VPN (HTTP 200, a redirect page
+  into HISinOne); from outside it refuses connections (N21). Whether the server of D1 can reach it
+  is unknown until the server exists.
+- **robots.txt** (`https://alma.uni-tuebingen.de/robots.txt`): `User-Agent: *` → `Disallow: /`.
+  Only `Googlebot` gets a few allowed paths (public course search, sitemap, published course
+  pages). An automated crawler of ours is therefore **not allowed**, whatever the terms of use say.
+  I stopped after these two requests: no catalogue page, module tree or iCal export was fetched,
+  so page structure, exports and crawl time are not answered.
+- **uni-tuebingen.de** (`robots.txt` read the same day) allows crawlers except `/typo3/` and one
+  styleguide path: programme pages and the departments' address pages may be read.
+
+**Options:**
+
+1. **Ask the university for an export** (extension plan appendix B): programmes → modules with
+   recommended semester → courses with weekday, time and building, once per semester, as CSV or
+   JSON. Clean and allowed; answer time unknown. *Recommended, in parallel with 2.*
+2. **Programme → department → building from uni-tuebingen.de** (crawler allowed): every
+   programme page names its faculty/department; the department pages list their buildings and
+   addresses; buildings are matched to the campus sites of `config/campus.yaml`. Gives the
+   *sites* of a programme and an even semester-independent share, not the course timetable;
+   methodology §3.2 (shares per semester from course hours) would change to "shares from the
+   department's buildings" until the export arrives (ask first: methodology change).
+3. **Manual collection by the team** for the 10–15 largest programmes from the Alma pages in a
+   browser (a person, not a crawler), stored as a reviewed table in `config/campus.yaml`.
+4. Keep the current hand-made programme → site table (`config/campus.yaml`, [VERIFY]).
+
+**To do:** Juju decides between 1–4; F3.2 (`alma` source in `acquire`) is not built as planned
+while robots.txt disallows it.
+
+## N22. AGENTS.md rule 6 needs the listings writer
+
+**Status:** settled 26 Nov 2026 (Juju's yes; rule 6 extended) · **Related:** architecture O7, O24
+
+AGENTS.md architecture rule 6 says "Only `publish` writes results to PostGIS". With O24,
+`publish_listings` writes the `lst_<id>` schemas and the `listings` views. **To do:** extend rule 6
+to "Only `publish` and `publish_listings` write …; the API reads only `current` and `listings`"
+after the team's yes.
+
+## N23. OSM gaps for sport, hobby and supermarket labels
+
+**Status:** open · **Related:** methodology §3.1, `docs/osm_tagging.md` §5, V10, N9
+
+Measured 26 Nov 2026 on the routing-area extract (F2.1):
+
+- **Under-mapped indoor sports:** yoga 3, martial arts 3, squash/badminton 2, rowing 1
+  destination(s); clubs that train in school halls are rarely mapped. These categories are offered
+  ("everything in") without a remark in the app (Juju, 27 Nov 2026: "it is as it is").
+- **Outdoor equipment counts as a place:** most `table_tennis` (55) and many `basketball` (53)
+  and `chess` (6) destinations are tables, hoops and boards in parks and school yards, not clubs.
+- **School pitches** usually carry no `access` tag and count as public.
+- **Supermarkets in `other`:** Bonus (2), Emmiy, Schmackes (Wanne) have no tag that tells their
+  kind; 18 of 87 supermarkets have no `brand`.
+
+**To do:** spot checks of V10 (10 supermarkets, 10 sport places); team members who know a place
+may add `sport=*`, `organic=only` or `brand` by hand (N9); re-count in F2.2 on the current extract.
+
+## N24. Alma: polite crawl of the day view decided; shares from one reference week
+
+**Status:** decided 27 Nov 2026 (Juju: "als akademisches Projekt dürfen wir es"; another course
+group crawled Alma before); the building and programme patterns below are superseded by N30
+(official address list) and N31 (course pages, buildings, real programmes) · **Related:** N21, N23a (branch `docs/juju-alma-recon`), architecture
+O23, methodology §3.2, extension plan F3.2–F3.4
+
+Alma's `robots.txt` disallows all crawlers except Googlebot (N23a). Juju decided on 27 Nov 2026 that
+the team crawls it anyway, politely: `python -m reach_pipeline.alma crawl` fetches the public day
+view "Tagesaktuelle Veranstaltungen" (no login) for the weekdays of one reference teaching week
+(`alma.reference_week`), two requests per day (`rate_limit_s` = 20 s apart), user agent naming the
+course project, once per semester; pages are kept under `data/raw/alma/<semester>/`. One page holds
+a whole day (≈ 1 150 sessions with title, time, module number, room and building). Lecturer names
+are never parsed or stored outside the raw pages; committed fixtures are synthetic.
+
+**Deviation from F3.1–F3.3 as planned:** instead of programme → module tree → courses, the
+programme of a session comes from its **module number prefix** and the site from its **building
+name**, both by patterns in `config/campus.yaml` (`alma.programme_numbers`,
+`alma.building_sites`). `shares` sums the weekly session hours per programme × site. Sessions
+without a number (≈ 45 %) or room do not count. This gives the sites and shares of the larger
+programmes; humanities and social sciences have few prefixed numbers. Methodology §3.2 (shares
+from course hours) is met in spirit; the module-tree path stays possible later. **To do:** decide
+whether the API weights a programme's sites by these shares (data contract: a `shares` array next
+to `programmes.sites`) or keeps equal weights; review the building patterns against the
+"buildings without site" list the command logs.
+
+## N25. Label destinations far outside the cells slow the transit routing
+
+**Status:** open · **Related:** methodology §3.1, `stages/travel_times.py`, N23
+
+The full-city run of 27 Nov 2026 routes every cell to the nearest sport/hobby category even when
+that is far away, e.g. `sport:golf` (Golfclub Schönbuch, ≈ 5 km north of the last cell).
+OpenTripPlanner cannot link that point to its street graph ("Couldn't link …" in the OTP log),
+and each failed query takes about 1 s instead of 20 ms, so the transit step drops from ≈ 230 to
+≈ 60 queries/s for a while. **To do:** in `travel_times`, query each destination point once
+first and skip the points OTP cannot link (time = unreachable, counted in the result report); or
+limit label destinations to the routing area minus a margin in `validate`.
+
+## N26. Listings in the demo: cell fit, hotlinked photos, permission still open
+
+**Status:** building block 27 Nov 2026 · **Related:** F4.4, F4.6, F4.7, architecture O24, notes N20, data contract *Listings*
+
+A real crawl of the Tübingen WG-Gesucht search pages (one page per kind, 20 s between requests,
+60 ads) ran on 27 Nov 2026: snapshot `data/listings/20261127T090214Z` (60 listings, 386 image links),
+published as `lst_20261127t090214z`. A second attempt the same morning stopped after 18 minutes on
+a captcha page of a detail ad and wrote no snapshot (the crawler stops on a block page, as
+designed); the 09:02 UTC snapshot stays current. *Find* shows the listings behind the toggle with
+the fit and weekly
+time of the listing's **cell**, not of its point; F4.5 point routing is not built yet. 45 of the
+60 fall into a populated cell, and `street`/`marker` geocodes are labelled "address approximate".
+Images stay links to the source; some WG-Gesucht images answer 403 and the card then shows the
+hatched placeholder. The SMP permission request (extension plan appendix A) is still not sent
+(N20); the crawl stays local to the demo until it is.
+
+## N27. Point routing (F4.5): warm latency, cold OTP, cell vs point
+
+**Status:** done 27 Nov 2026 (Juju's task) · **Related:** F4.5, architecture O25, V11, data contract
+`POST /api/place`
+
+`POST /api/place` routes one point to the nearest k per weighted type and label and all campus
+sites: walk and bike as one Valhalla matrix each, transit and bike + transit as one OTP query per
+target and window (concurrency 4), transit capped by walking. The fit is derived from those times
+with the same code as `/api/cell`; no cache (O25). The listing detail uses the point and falls back
+to the cell if the engines fail; the list's fit stays the cell fit.
+
+Measured on the local stack (27 Nov 2026, 11 targets, default profile): 0.22–0.26 s warm;
+3.5 s on the first call after OTP started (graph warm-up). V11 on the same point: median difference
+to the cell times 0 min, maximum 1 min; fit 99 vs 99, weekly 133 vs 137 min. Geocoding of listing
+addresses moved to `listings/geocode.py` (house → street → marker) and still runs in the crawl; the
+API takes the resulting point. The OTP client in `api/otp.py` is a small copy of
+`reach_pipeline.otp` (the API image should not pull in DuckDB/GeoPandas); keep the two in sync or
+extract a shared package later.
+
+## N28. Routes and university outlines on the map
+
+**Status:** demo 27 Nov 2026 · **Related:** F4.5, F4.7, F3.4, D5/N18
+
+The listing detail asks `POST /api/route` for the fastest walk or bike trip of each destination
+(four at most) and draws the Valhalla lines above the cells; transit trips have no geometry in the
+API and stay in the table. Opening a listing flies the map to its point at zoom 14.5 and hides the
+other WG markers. `university.geojson` (214 OSM footprints, 64 KB) outlines university buildings;
+the selected programme's campus sites (default mix Tal + Morgenstelle) get the ink outline and a
+stronger fill, the other sites a grey hairline. It is OSM data, not Alma: the Alma pipeline only
+has site shares, no building geometry. The filter is `amenity=university`, `building=university`,
+operator Universität Tübingen/Universitätsklinikum, or a campus name within 2.5 km of a site.
+
+**Integration (27 Nov 2026):** *Find* no longer toggles between areas and WGs. The WGs are the
+primary list (best fit first, top six, the best one opened below the list); the grid hides while a
+WG is open, the routes and university outlines are visible, and the areas are a secondary,
+collapsible section.
+
+## N29. Wrong campus, unlabelled destinations and opening hours
+
+**Status:** fixed 27 Nov 2026 (Juju: "es wird sehr oft zum falschen Campus geroutet, die Wege sind
+unklar, da die POIs nicht angezeigt werden") · **Related:** F4.5, F4.7, F3.4, data contract v1.3.0
+
+**Causes.** (1) The listing detail drew one route per destination type to the *fastest* trip; for
+the campus that was the nearest of all four sites, so a biology student was routed to Sand or the
+Tal. (2) `POST /api/place` routed to all campus sites, not only the student's. (3) The site points
+were rough coordinates from S0.3: Tal, Sand and Schnarrenberg lay 250–300 m from the lecture
+buildings (Morgenstelle 14 m). (4) The map showed lines but not where they end or what is there.
+Also, label keys (`sport:tennis`) never showed a row in the listing trips (looked up by type).
+
+**Fixes.** The API routes only the student's campus sites (`campus_weights`: campus days, else
+programme with Alma shares, else default mix) and each trip carries `point` and, for campus sites,
+`share`; the app shows every campus site of the student with its share and draws a route to each
+of them; the trips' destinations are labelled markers on the map (name, minutes, mode; campus as
+a square). Site points in `config/campus.yaml` now sit at the main lecture buildings (checked
+against OSM); they take effect with the next full refresh, because `publish` now takes the campus
+geometry from the run's `validate` output instead of re-reading `campus.yaml` (no half update).
+
+**Opening hours.** `publish` writes `destination_details` from the OSM tags that `validate`
+already exports (`opening_hours`, `website`/`contact:website`, `wheelchair`): 689 destinations of
+run 20261127T080940Z, 429 with opening hours. `open_in_window` says whether the place is open at
+the time of its type's trip window (e.g. supermarket on Tuesday 18:00); `opening_hours.py` reads
+the common subset (91 % of the tagged values; PH/SH rules are ignored because reference dates are
+never holidays) and leaves the rest unknown. **Google Maps was not scraped**: its terms forbid
+extracting content, the data would be Google's, not ours to publish, and AGENTS.md rule 8 keeps
+the app on OSM. If the team needs more (popular times, ratings), the paid Places API would be the
+legal route (ask first: paid product, new service).
+
+## N30. Campus by the official address list, no weekly time, foldable columns, POI cards
+
+**Status:** done 27 Nov 2026 (Juju: "Wege pro Woche und Stunden pro Woche komplett entfernen";
+"gefühlt müssen alle ins Tal"; POI details on hover and click; both side columns foldable, the
+right one wider) · **Related:** N24, N29, methodology v1.5, data contract v1.4.0
+
+**How the campus was validated before, and why it was wrong.** Alma buildings were matched to
+sites by hand-written name patterns (`alma.building_sites`) that were never checked against an
+official source, and programmes by module-number prefixes. Two errors made "everyone goes to the
+Tal": (1) `S\d` counted for Medicine, but the S-modules (S100 "Explorative Datenanalyse", S110,
+S420, …) are economics, so Medicine got 90 % Tal; (2) `QDS` (the psychology master Quantitative
+Data Science) counted for Data Science/ML, so that got 78 % Tal. Cyber Valley (Maria-von-Linden-
+Straße) was folded into Morgenstelle although it is 1.2 km from it, and the Altstadt buildings
+(Schloss, Alte Aula, Burse, Pfleghof) into the Tal although they are 750–1 000 m from it. Nested
+room brackets ("Hörsaal A1 (A-206) (Cyber Valley Campus, MVL1 (EG))") lost the building name.
+
+**Now.** `reach_pipeline.uni_buildings` fetches the university's address list (116 buildings, each
+with its map sheet A–D, address and institutes; 3 s between requests, raw pages kept in
+`data/raw/uni_buildings/`), locates each address in our OSM address index (3 addresses OSM lacks
+are placed at the OSM building via `building_points` in `campus.yaml`) and assigns the nearest
+campus site → `config/university_buildings.csv` (reviewed, committed, < 25 kB). Alma buildings map
+to an official building (`alma.building_addresses`), never directly to a site; 99.6 % of the
+sessions with a room match (unmatched: "Metropol", "Villa Köstlin", 17 h). Two sites were added
+where many hours are far from every site: **Altstadt** and **Cyber Valley**. Shares from the Alma
+week (sites < 10 % dropped): Computer science Morgenstelle 56 / Sand 18 / Cyber Valley 13 / Tal 13;
+Data Science/ML Cyber Valley 68 / Morgenstelle 18 / Tal 14; Economics Tal 90 / Morgenstelle 10.
+Medicine is not in Alma's day view: Schnarrenberg + Morgenstelle from the faculty's teaching
+buildings on the list (Elfriede-Aulhorn-Straße 8/10, Hörsaalzentrum). Humanities (Tal 85 /
+Altstadt 15) and social sciences (Tal 70 / Altstadt 30) are faculty estimates from sessions
+without a programme in the faculty's buildings; sports science → Sand (Institut für
+Sportwissenschaft, Wilhelmstraße 124, 650 m). The new sites need new travel times: `publish` now
+fails if `campus.yaml` names a site the run did not route.
+
+**Open.** Programmes are still 14 coarse groups; a student of e.g. Geosciences (GUZ, Morgenstelle)
+or Bioinformatics (Sand) has no own entry. Medicine shares from the medical faculty's timetable
+(not in Alma) would replace the equal weights. Default mix without programme unchanged (Tal 50 /
+Morgenstelle 50, team decision of 24 Nov 2026).
+
+**Weekly time removed.** Trips per week were guesses the student had to make; the weekly sum added
+nothing the per-trip times do not show. Removed from config, run schema, API, app, fixtures and
+docs; old links with a fourth destination part still load (ignored).
+
+**App.** Both side columns fold (buttons at their inner edge, remembered in localStorage) and the
+results column can be dragged wider (or with the arrow keys; double-click/Home = default), so the
+comparison shows three places side by side. Hovering or focusing a labelled destination shows a
+card with trip window, campus share, open/closed at that time, OSM opening hours, wheelchair access
+and website; a click pins it until its × is pressed.
+
+
+## N31. Campus by building from Alma's course pages: compulsory courses of real programmes
+
+**Status:** built 27–30 Nov 2026 (Juju: "die Uni Gebäude sind immer noch falsch … als WiWi
+Mohlstraße, Naukler, Kupferbau, manche Sachen Neue Aula"); course crawl **in progress** · **Related:**
+N24 (day view), N30 (official address list), methodology §3.2 v1.6-draft, data contract v1.5.0
+
+N30 mapped Alma rooms to six campus *areas*; a programme then got a share per area, so an economics
+student was routed to "Tal" in general. Juju's decisions of 27 Nov 2026: crawl every course page
+of the reference week politely (3,027 pages at ≥ 3 s, behind the university VPN), campus at the
+level of the **teaching building**, real Alma programmes with a search in the profile.
+
+How it works (`reach_pipeline.alma_courses`, `reach_pipeline.programmes`):
+
+1. The day view of the reference week (N24) gives every session with room, building and the
+   course id. Each course page with a room is fetched once (cached as
+   `data/raw/alma/<semester>/courses/<unit_id>.html.gz`); its tab "Module / Studiengänge" lists the
+   modules (short text `degree|subject|H/N|PO-module`) and the programmes the course belongs to.
+2. A module code is matched to a programme name by the overlap of their courses (Jaccard ≥ 0.3).
+   A course is **compulsory** for a programme if one of its modules for that programme is not an
+   elective by name (`alma.elective_modules` in `config/campus.yaml`: Wahl, Profil, Vertiefung,
+   Schwerpunkt, …). Courses open to every programme (more rows than Alma shows) are left out.
+3. Weekly hours per course (sessions of the week, parallel groups divided by their number) are
+   summed per programme × building. Basis `compulsory` if the programme has ≥ 2 h of compulsory
+   courses, else `all` its courses; `override` from `programme_overrides`. Buildings within 60 m
+   are one building; shares < 5 % are dropped and the rest renormalised.
+4. Output: `config/campus_buildings.csv` (teaching buildings = campus sites, with their area) and
+   `config/programmes.csv` (programme, degree, subject, basis, buildings, shares), generated, in git.
+
+**Interim numbers (340 of 2,409 course pages, 30 Nov 2026):** 225 programmes (127 on compulsory
+courses, 94 on all courses), 39 teaching buildings (Tal 19, Sand 7, Morgenstelle 6, Altstadt 5,
+Cyber Valley 2). International Economics B.Sc. already lands on Brechtbau, Nauklerstraße 47,
+Kupferbau and Mohlstraße 36; Economics and Business Administration B.Sc. is still on basis `all`
+and drawn to Morgenstelle by electives. The crawl stopped twice on a lost VPN connection; a job
+resumes it whenever Alma answers (one request per 5 minutes while waiting).
+
+**Open after the full crawl:** check WiWi (Mohlstraße 36, Nauklerstraße 47, Kupferbau, Neue Aula),
+Informatik and Medizin; Humanmedizin (Staatsexamen) is not among the first 340 pages: if Alma does
+not list it with rooms, it needs a `programme_overrides` entry from someone who knows the teaching
+buildings. The persona "Marie" points at `staatsexamen-humanmedizin` until then.
+
+## N33. The map first: folded columns, every WG on the map, POI cards with photo, rating and hours
+
+*29 Nov 2026, Juju's request.* Three changes to *Find*, web only:
+
+- **The app opens on the map alone.** Both side columns start folded on every visit; only the
+  width of the results column is remembered (`reach.v1.panels`). The best WG opens only once the
+  results column is on screen, so a folded column opens nothing by itself. The white map Juju saw
+  after folding the profile was the grid bug fixed on #110 (`e6b2f50`); the working copy in use
+  did not have it yet.
+- **Every WG is on the map**, not only the open one (before: the open one, or the first ten).
+  A click opens the WG's detail in the results column (on phones the sheet at half height) and
+  draws its routes and destinations; the open WG is drawn inverted.
+- **POI card:** the trip-window line ("Sat, leave at 10:00") is gone. The card shows a photo, a
+  star rating with the number of reviews, "open / closed at your trip time" and the OSM opening
+  hours, one line per rule with the days in the app's language. It opens above or below the
+  marker, wherever it fits.
+
+**Source of photo and rating: open.** Juju chose "UI first, source later". The card reads the
+planned optional trip fields `rating`, `review_count`, `photos` (absolute or below the API base)
+and `place_url` (credit link); the API does not send them yet, and the data contract is unchanged
+until the team decides. Options: Wikimedia Commons via the OSM tags `wikimedia_commons` /
+`wikidata` (919 of 4,022 destinations and labels in the 27 Nov run, licence credit needed, no
+ratings), or the Google Places API (key and billing account, Google's caching limits). The
+unofficial Google Maps scraper left uncommitted in the main checkout (`places/`, "N31/N32") breaks
+Google's terms and is not continued. OSM has opening hours for 1,836 of the 4,022 places. The
+sample data shows a sample photo (`web/public/sample-place.svg`), a rating and hours for every
+supermarket.
+
+## N34. WG search like WG-Gesucht, all facts of the open WG, choosing and avoiding POIs
+
+*30 Nov 2026, Juju's request* ("zu unübersichtlich … alle Infos zu dieser WG … filtern und
+spezifizieren wie in WG-Gesucht … POI mögen oder einen anderen auswählen"). Web only, no API or
+data-contract change; Juju chose the scope "WG detail + Check" and "the fields we have first".
+
+- **Open WG on top.** A WG opened from the list or the map shows all its facts at the top of the
+  results column: photos one at a time (all of the ad's photos, linked, never copied), warm and
+  cold rent, deposit, room and flat size, rooms, flat-share size, available from/until (or
+  open-ended), furnished, address, the features as words (14 normalised keys plus WG-Gesucht's
+  own words), the excerpt of the description, the trips and the link to the ad. The other ads
+  follow below under "More listings". Only the column scrolls, never the page.
+- **Filter and sort** (kept in this browser, `reach.v1.wgFilter`): kind, rent up to (warm, else
+  cold), size from, rooms from, flat share of at most, free by, open-ended only, furnished,
+  features (all of them), districts (any of them); sort by fit, rent, size or newest. A value an ad
+  does not state fails the filter on that value. The same filter thins out the WG squares on the
+  map; the open WG stays.
+- **WG squares** show a card on hover or focus (photo, title, kind and district, rent, size,
+  flat-share size, fit) and open the WG on click.
+- **Choosing a POI.** The point route already sends the nearest k places per type (k = 3 for
+  most types). In the WG's trips table ("change") and on the pinned POI card ("Choose another")
+  the student picks another of them (name, minutes, rating if known); the routes and labels
+  follow. "Avoid this place" removes it everywhere in this browser (`reach.v1.avoid`): the next
+  place of the type counts in every WG detail, and Check leaves it out of its trips table. The
+  avoided places are listed in the profile with "Count again" and an undo toast. The city grid
+  and the fit numbers are the API's and do not change (that would need an `avoid` list in the
+  student profile of the data contract; not done).
+- **More WG-Gesucht fields** (flatmates as a group, smoking, floor, heating, internet speed) would
+  need the parser, the data contract and a new crawl: deferred.

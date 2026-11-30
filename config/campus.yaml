@@ -1,24 +1,34 @@
-# Campus sites, Mensa list, university sports and programme → site table (meth. §3, notes N8).
-# DRAFT (S0.3) from general knowledge: every name, programme assignment and coordinate is
-# [VERIFY] — the team checks it against the university's own information in S1.6, and the pipeline
-# matches each site to an OSM feature within match_radius_m and checks that it is routable (V3).
-# Coordinates: approximate [lon, lat] in EPSG:4326, only used to find the OSM feature.
+# Campus areas, Mensa list, university sports and the Alma matching rules (meth. §3, §3.2, notes
+# N8, N30, N31). The routed campus destinations are teaching buildings, generated together with the
+# programmes by `uv run python -m reach_pipeline.programmes build` into campus_buildings.csv and
+# programmes.csv next to this file (reviewed and committed). Coordinates: [lon, lat] in EPSG:4326,
+# checked against OSM on 27 Nov 2026 (notes N29); the pipeline routes to these points (meth. §3).
 
 match_radius_m: 250
 
-sites:
+# Areas group the teaching buildings for display and the default mix; every official building
+# belongs to its nearest area (config/university_buildings.csv, notes N30).
+areas:
   tal:
-    name: Tal (Wilhelmstraße, Neue Aula, Kupferbau)
-    point: [9.0620, 48.5250]
+    name: Tal (Neue Aula, Kupferbau, Brechtbau)
+    point: [9.0600, 48.5258]   # Wilhelmstraße between Neue Aula, Kupferbau and Brechtbau (OSM)
   morgenstelle:
     name: Morgenstelle
-    point: [9.0350, 48.5370]
+    point: [9.0352, 48.5371]   # Hörsaalzentrum Morgenstelle (OSM)
   sand:
-    name: Sand
-    point: [9.0670, 48.5340]
+    name: Sand (Computer science, sports science)
+    point: [9.0712, 48.5348]   # Sand 1–14 (OSM addresses)
   schnarrenberg:
     name: Schnarrenberg (University Hospital)
-    point: [9.0400, 48.5320]
+    point: [9.0381, 48.5302]   # CRONA-Kliniken (OSM)
+  # Added 27 Nov 2026 (notes N30): the official address list puts Altstadt (Karte D) and the
+  # Cyber Valley campus (Karte C) 750–1 270 m from every other site; both teach many hours.
+  altstadt:
+    name: Altstadt (Alte Aula, Burse, Schloss)
+    point: [9.0557, 48.5198]   # Alte Aula, Münzgasse 30 (OSM building=university)
+  cyber_valley:
+    name: Cyber Valley (Maria-von-Linden-Straße)
+    point: [9.0561, 48.5389]   # Tübingen AI Research Building, Maria-von-Linden-Straße 6 (OSM)
 
 mensas:
   mensa_wilhelmstrasse:
@@ -37,26 +47,91 @@ university_sports:
     point: [9.0700, 48.5300]
 
 # Default campus mix while the student has chosen no programme (product v1.1, notes N16; decided
-# 24 Nov 2026): site → share of the campus time. Read by the API once `programme` is optional
-# (notes N17); the web app names these sites in the profile panel.
+# 24 Nov 2026): area → share of the campus time. Inside an area the share is split over its
+# teaching buildings by their weekly session hours (notes N31).
 default_mix:
   tal: 0.5
   morgenstelle: 0.5
 
-# Programme → sites the student travels to for lectures (several = mean time, meth. §6).
-programmes:
-  computer_science: {label: {en: Computer science, de: Informatik}, sites: [sand, morgenstelle]}
-  # [VERIFY] site(s) of the Data Science / Machine Learning programmes.
-  data_science_ml: {label: {en: Data science / machine learning, de: Data Science / Machine Learning}, sites: [sand]}
-  mathematics: {label: {en: Mathematics, de: Mathematik}, sites: [morgenstelle]}
-  physics: {label: {en: Physics, de: Physik}, sites: [morgenstelle]}
-  chemistry: {label: {en: Chemistry, de: Chemie}, sites: [morgenstelle]}
-  biology: {label: {en: Biology, de: Biologie}, sites: [morgenstelle]}
-  pharmacy: {label: {en: Pharmacy, de: Pharmazie}, sites: [morgenstelle]}
-  medicine: {label: {en: Medicine, de: Medizin}, sites: [morgenstelle, schnarrenberg]}
-  economics: {label: {en: Economics and business, de: Wirtschaftswissenschaft}, sites: [tal]}
-  law: {label: {en: Law, de: Rechtswissenschaft}, sites: [tal]}
-  humanities: {label: {en: Humanities, de: Geisteswissenschaften}, sites: [tal]}
-  social_sciences: {label: {en: Social sciences, de: Sozialwissenschaften}, sites: [tal]}
-  psychology: {label: {en: Psychology, de: Psychologie}, sites: [tal]}
-  sports_science: {label: {en: Sports science, de: Sportwissenschaft}, sites: [tal]}
+# Programmes Alma does not show with rooms in the reference week (basis "override"); they win over
+# Alma. Buildings are ids of campus_buildings.csv.
+programme_overrides: {}
+
+# Alma courses → programme × building hours (`reach_pipeline.programmes build`, notes N31).
+alma:
+  max_session_h: 6             # longer entries are all-day blocks or placeholders
+  # degrees offered in the profile (as Alma writes them) → label
+  degrees:
+    Bachelor: {en: Bachelor, de: Bachelor}
+    Master: {en: Master, de: Master}
+    Bachelor of Education: {en: Bachelor of Education, de: Bachelor of Education}
+    Master of Education: {en: Master of Education, de: Master of Education}
+    Staatsexamen: {en: State examination, de: Staatsexamen}
+    Magister / Magistra Theologiae: {en: Magister Theologiae, de: Magister Theologiae}
+  # a module whose name matches is elective; a course counts as compulsory for a programme if one
+  # of its modules for that programme does not match (case-insensitive regexes)
+  elective_modules: [Wahl, Elective, Freie, Profil, Ergänzung, Erweiterung, Vertiefung, Schwerpunkt,
+    "Speciali[sz]", "Focus Module", Studienbereich, Kontext, Interdisziplin, Interdisciplin, Optional,
+    "Studium Generale", Schlüsselqualifikation, Überfachlich, Fachübergreifend, Zusatz]
+  min_compulsory_h: 2          # fewer compulsory hours in the week → use all courses (basis "all")
+  cluster_radius_m: 60         # official buildings closer than this are one destination
+  min_share: 0.05              # buildings with less of a programme's hours are dropped
+  # official building (title in config/university_buildings.csv, from the university's address
+  # list) → case-insensitive regexes on the building Alma prints after the room; first match wins.
+  building_addresses:
+    "Brechtbau – Neuphilologikum – Wilhelmstraße 50": [Neuphilologicum, Brechtbau]
+    "Auf der Morgenstelle 16": [Hörsaalzentrum, "Verfügungsgeb\\. Morgenstelle"]
+    "Auf der Morgenstelle 10": ["^C-Bau"]
+    "Auf der Morgenstelle 14": ["^D-Bau"]
+    "Auf der Morgenstelle 18": ["^A-Bau"]
+    "Auf der Morgenstelle 8": ["^B-Bau"]
+    "Auf der Morgenstelle 6": ["^H-Bau"]
+    "Auf der Morgenstelle 24": ["^F-Bau", "\\bAdM 24\\b"]
+    "Auf der Morgenstelle 28": ["^E-Bau", "\\bAdM 28\\b"]
+    "Auf der Morgenstelle 3": ["\\bAdM 3\\b"]
+    "Auf der Morgenstelle 32-34": [IFIB, ZMBP, "\\bAdM 3[24]\\b"]
+    "Schnarrenbergstraße 94-96": [Geo- und Umweltforschungszentrum, "\\bGUZ\\b"]
+    "Maria-von-Linden-Straße 1": ["MVL ?1\\b"]
+    "Maria-von-Linden-Straße 6": ["MVL ?6\\b", Cyber Valley]
+    "Sand 1": ["Informatik/Astronomie"]
+    "Sand 13 und 14": ["Informatik Sand 1[34]"]
+    "Sand 6/7": ["Informatik/Kriminologie", Kriminologie]
+    "Hegelbau – Wilhelmstraße 36": [Hegelbau]
+    "Geschwister-Scholl-Platz": ["Neue Aula"]
+    "Hölderlinstraße 5 – Kupferbau": [Kupferbau]
+    "Schleichstraße 4": ["Alte Frauenklinik", "Psychologisches Institut"]   # psychology
+    "Keplerstraße 2": ["OSA-Keplerstr", Oberschulamt]
+    "Mohlstraße 36": ["WiWi Sem Mohl", Mohlstr]
+    "Nauklerstraße 47": ["WiWi Naukler"]
+    "Nauklerstraße 35": ["Nauklerstr\\. 35"]
+    "Liebermeisterstraße 12 bis 16": [Theologicum]
+    "Liebermeisterstraße 18": ["Liebermeisterstr\\. 18"]
+    "Hölderlinstraße 12 (Eckgebäude mit Sigwartstraße 10)": ["Hölderlinstraße/Sigwartstraße"]
+    "Wilhelmstraße 22": ["Haus der Sprachen"]
+    "Rümelinstraße 19-23": [Geographie]
+    "Lothar-Meyer-Bau – Wilhelmstraße 56": [Lothar-Meyer]
+    "Melanchthonstraße 36": [Politikwissenschaft]
+    "Alte Physik – Gmelinstraße 6": ["Alte Physik"]
+    "Wilhelmstraße 26": [Universitätskasse]
+    "Wilhelmstraße 19": ["VG Wilhelmstraße", "\\bSSC\\b"]
+    "Nauklerstraße 2 und 2/1 (mit Wilhelmstraße 9)": ["Alte Archäologie", "\\bESSC\\b"]
+    "Wilhelmstraße 124": [Sportwissenschaft, SPORTHALLE, "\\bIfS\\b", "Wächterstr\\. 67"]   # Institut für Sportwissenschaft
+    "Wilhelmstraße 133": [Sinologie, Koreanistik]
+    "Wilhelmstraße 113": ["\\bAOI\\b", Orient]
+    "Wilhelmstraße 90": [Japanologie]
+    "Wächterstraße 76": ["\\bZDV\\b"]
+    "Europastraße 6": ["Empirische Bildungsforschung"]
+    "Alte Aula – Münzgasse 30": ["ALTE AULA"]
+    "Bursagasse 1": [BURSE]
+    "Münzgasse 11": ["\\bIfE\\b"]   # Institut für Erziehungswissenschaft
+    "Burgsteige 11 – Schloss Hohentübingen": [Schloss, HASPELTURM, "KALTE HERBERGE"]
+    "Schulberg 2": [PFLEGHOF, Musikwiss]
+    "Hintere Grabenstr. 26": [Weltethos, "Hintere Grabenstraße"]
+    "Doblerstraße 33": ["Forum Scientiarum"]
+
+# Official buildings missing from the OSM address index (no house number in OSM): [lon, lat] of the
+# OSM building (notes N30).
+building_points:
+  "Geschwister-Scholl-Platz": [9.05885, 48.52476]     # Neue Aula (OSM: Wilhelmstraße 7)
+  "Schnarrenbergstraße 94-96": [9.03748, 48.53516]    # GUZ
+  "Schulberg 2": [9.0568, 48.5203]                    # Pfleghof

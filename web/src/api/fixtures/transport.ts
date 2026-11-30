@@ -6,7 +6,7 @@
  * computes the fit on the server (architecture rule 5) and this file is never used with an API.
  * Also used by Playwright (tests/fixtures.ts) to answer /api/* requests.
  */
-import { cellCentre } from '../../geo/laea.ts'
+import { cellCentre, cellIdAt } from '../../geo/laea.ts'
 import {
   ApiError,
   type AddressHit,
@@ -16,6 +16,7 @@ import {
   type FitPart,
   type FitRequest,
   type FitResponse,
+  type Listing,
   type LonLat,
   type Mode,
   type Reason,
@@ -28,12 +29,18 @@ type TimeRow = number[] // [dest, walk_s, bike_s, transit_s, access_s, wait_s, r
 
 const D = data as unknown as {
   meta: unknown
-  destination_types: { destination_type: string; trip_window: string; fine_time_min: number; trips_per_week: number; label: { en: string } }[]
+  destination_types: {
+    destination_type: string
+    trip_window: string
+    fine_time_min: number
+    label: { en: string }
+    labels?: { label: string; kind: string }[]
+  }[]
   campus_sites: { site_id: string; default_share: number }[]
   programmes: { programme: string; sites: string[] }[]
   personas: unknown[]
   areas: { area_id: string; name: string }[]
-  destinations: { id: string; type: string; name: string; point: LonLat }[]
+  destinations: { id: string; type: string; name: string; point: LonLat; labels: string[] }[]
   stops: string[]
   routes: string[]
   last_night: (string | null)[]
@@ -48,6 +55,21 @@ const cellIndex = new Map(D.cells.map((c, i) => [c[0], i]))
 const targetIndex = new Map(D.targets.map((t, i) => [t, i]))
 const typeInfo = new Map(D.destination_types.map((t) => [t.destination_type, t]))
 const areaName = new Map(D.areas.map((a) => [a.area_id, a.name]))
+const isContainer = (type: string) => !!typeInfo.get(type)?.labels?.some((l) => l.kind === 'category')
+
+/** A profile key (`grocery`, `sport:tennis`) → its type, category and term defaults. */
+function keyInfo(key: string) {
+  const [type, category = null] = key.split(':') as [string, string?]
+  const info = typeInfo.get(type)
+  if (!info) return null
+  if (category == null ? isContainer(type) : !targetIndex.has(key)) return null
+  return {
+    type,
+    category,
+    trip_window: info.trip_window,
+    fine_time_min: info.fine_time_min,
+  }
+}
 
 // Fit proposal (methodology §6): s = 1 / (1 + (T / (a·t))^p); 0.9 at the fine time, 0.1 at twice.
 const P = Math.log2(81)
@@ -58,7 +80,6 @@ interface TypeTime {
   type: string
   weight: number
   fine: number
-  trips: number
   minutes: number | null
   mode: Mode | null
   /** target row used (for reasons): the fastest campus site, or the nearest destination */
@@ -68,8 +89,11 @@ interface TypeTime {
 function validate(p: FitRequest): void {
   if (!Array.isArray(p.modes) || p.modes.length === 0) throw new ApiError(422, 'modes: at least one mode')
   for (const [t, v] of Object.entries(p.destinations ?? {})) {
-    if (!typeInfo.has(t)) throw new ApiError(422, `destinations.${t}: unknown destination type`)
+    if (!keyInfo(t)) throw new ApiError(422, `destinations.${t}: unknown destination type or category`)
     if (![0, 1, 2, 3].includes(v.importance)) throw new ApiError(422, `destinations.${t}.importance: 0–3`)
+  }
+  for (const l of p.labels?.grocery ?? []) {
+    if (!targetIndex.has(`grocery:${l}`)) throw new ApiError(422, `labels.grocery: unknown supermarket ${l}`)
   }
   if (p.programme && !D.programmes.some((x) => x.programme === p.programme))
     throw new ApiError(422, `programme: unknown programme ${p.programme}`)
@@ -92,14 +116,19 @@ function bestMode(row: TimeRow, modes: Mode[]): [number | null, Mode | null] {
   return best
 }
 
+/** Targets of one key: grocery with favourites → the nearest of each chosen label (QF3). */
+function targetsOf(key: string, p: FitRequest): string[] {
+  if (key === 'grocery' && p.labels?.grocery?.length) return p.labels.grocery.map((l) => `grocery:${l}`)
+  return [key]
+}
+
 function typeTimes(ci: number, p: FitRequest): TypeTime[] {
   const rows = D.times[ci]
   const out: TypeTime[] = []
   for (const [type, v] of Object.entries(p.destinations)) {
     if (v.importance === 0) continue
-    const info = typeInfo.get(type)!
+    const info = keyInfo(type)!
     const fine = v.fine_time_min ?? info.fine_time_min
-    const trips = v.trips_per_week ?? info.trips_per_week
     if (type === 'campus_site') {
       // M7: weighted mean over the sites; mode chosen per site
       let sum = 0
@@ -113,25 +142,28 @@ function typeTimes(ci: number, p: FitRequest): TypeTime[] {
         wsum += w
         if (!fastest || min < fastest.min) fastest = { min, mode, row }
       }
-      out.push({ type, weight: v.importance, fine, trips, minutes: wsum ? sum / wsum : null, mode: fastest?.mode ?? null, row: fastest?.row ?? null })
+      out.push({ type, weight: v.importance, fine, minutes: wsum ? sum / wsum : null, mode: fastest?.mode ?? null, row: fastest?.row ?? null })
     } else {
-      const row = rows[targetIndex.get(type)!]
-      const [min, mode] = bestMode(row, p.modes)
-      out.push({ type, weight: v.importance, fine, trips, minutes: min, mode, row })
+      // the minimum over the targets (one, or the chosen supermarkets)
+      let best: { min: number | null; mode: Mode | null; row: TimeRow } | null = null
+      for (const target of targetsOf(type, p)) {
+        const row = rows[targetIndex.get(target)!]
+        const [min, mode] = bestMode(row, p.modes)
+        if (!best || (min != null && (best.min == null || min < best.min))) best = { min, mode, row }
+      }
+      out.push({ type, weight: v.importance, fine, minutes: best?.min ?? null, mode: best?.mode ?? null, row: best?.row ?? null })
     }
   }
   return out
 }
 
-function fitOf(tt: TypeTime[]): { fit: number | null; weekly: number | null; parts: FitPart[] } {
+function fitOf(tt: TypeTime[]): { fit: number | null; parts: FitPart[] } {
   const wsum = tt.reduce((s, t) => s + t.weight, 0)
-  if (!wsum) return { fit: null, weekly: null, parts: [] }
+  if (!wsum) return { fit: null, parts: [] }
   const scored = tt.map((t) => ({ t, s: score(t.minutes, t.fine) }))
   const points = scored.reduce((s, x) => s + x.t.weight * x.s, 0)
-  const weekly = tt.reduce((s, t) => s + (t.minutes == null ? 0 : t.trips * 2 * t.minutes), 0)
   return {
     fit: Math.round((100 * points) / wsum),
-    weekly: Math.round(weekly),
     parts: scored.map(({ t, s }) => ({
       destination_type: t.type,
       minutes: t.minutes == null ? null : Math.round(t.minutes),
@@ -155,7 +187,7 @@ function reasonsOf(tt: TypeTime[]): Reason[] {
     name: t.type === 'campus_site' ? null : destName(t.row),
     minutes: t.minutes == null ? null : Math.round(t.minutes),
     mode: t.mode,
-    trip_window: typeInfo.get(t.type)!.trip_window,
+    trip_window: keyInfo(t.type)!.trip_window,
   })
   const strengths = scored
     .filter((x) => x.s >= 0.75)
@@ -188,16 +220,15 @@ function median(xs: number[]): number {
 function fit(p: FitRequest): FitResponse {
   validate(p)
   const cells: CellFits = {}
-  const byArea = new Map<string, { ids: string[]; fits: number[]; weekly: number[] }>()
+  const byArea = new Map<string, { ids: string[]; fits: number[] }>()
   const perCell = D.cells.map(([id, area, pop], ci) => {
     const tt = typeTimes(ci, p)
     const r = fitOf(tt)
-    cells[id] = [r.fit, r.weekly, pop]
+    cells[id] = [r.fit, pop]
     if (pop && r.fit != null) {
-      const a = byArea.get(area) ?? { ids: [], fits: [], weekly: [] }
+      const a = byArea.get(area) ?? { ids: [], fits: [] }
       a.ids.push(id)
       a.fits.push(r.fit)
-      a.weekly.push(r.weekly ?? 0)
       byArea.set(area, a)
     }
     return tt
@@ -212,7 +243,6 @@ function fit(p: FitRequest): FitResponse {
       fit: Math.round(median(a.fits)),
       best_cell_id: best,
       best_cell_fit: a.fits[bi],
-      weekly_min: Math.round(median(a.weekly)),
       reasons: reasonsOf(perCell[cellIndex.get(best)!]),
     }
   })
@@ -228,15 +258,35 @@ function cell(id: string, p: FitRequest): CellDetail {
   const rows = D.times[ci]
   const trips: Trip[] = []
   const types = Object.entries(p.destinations).filter(([, v]) => v.importance > 0).map(([t]) => t)
+  const weights = campusWeights(p)
+  const wsum = weights.reduce((a, [, w]) => a + w, 0)
   for (const type of types) {
-    const w = typeInfo.get(type)!.trip_window
-    const targets = type === 'campus_site' ? campusWeights(p).map(([s]) => `campus_site/${s}`) : [type]
+    const w = keyInfo(type)!.trip_window
+    const targets = type === 'campus_site' ? campusWeights(p).map(([s]) => `campus_site/${s}`) : targetsOf(type, p)
+    const seen = new Set<number>()
     for (const target of targets) {
       const row = rows[targetIndex.get(target)!]
+      if (seen.has(row[0])) continue // two chosen labels, same supermarket
+      seen.add(row[0])
       const dest = D.destinations[row[0]]
       for (const mode of ['walk', 'bike', 'transit'] as Mode[]) {
         const s = row[MODE_COL[mode]]
-        const t: Trip = { destination_type: type, destination_id: dest.id, name: dest.name, mode, trip_window: w, minutes: s >= 0 ? Math.round(s / 60) : null }
+        const t: Trip = { destination_type: type, destination_id: dest.id, name: dest.name, mode, trip_window: w, minutes: s >= 0 ? Math.round(s / 60) : null, point: dest.point }
+        if (type === 'campus_site') {
+          const site = target.split('/')[1]
+          const share = weights.find(([x]) => x === site)?.[1] ?? 0
+          t.share = Math.round((1000 * share) / (wsum || 1)) / 1000
+        }
+        if (type === 'grocery') {
+          // sample opening hours, as OSM tags them (N29), and sample place details (N33): the real
+          // source of photo and rating is not chosen yet
+          t.opening_hours = 'Mo-Sa 07:00-22:00; Su,PH off'
+          t.open_in_window = true
+          t.wheelchair = 'yes'
+          t.rating = 4.2
+          t.review_count = 118
+          if (typeof location !== 'undefined') t.photos = [new URL('/sample-place.svg', location.origin).href]
+        }
         if (mode === 'transit') {
           const walkOnly = row[9] < 0
           t.legs = {
@@ -264,7 +314,6 @@ function cell(id: string, p: FitRequest): CellDetail {
     trips,
     fit: r.fit,
     reasons: reasonsOf(tt),
-    weekly_min: r.weekly,
     fit_parts: r.parts,
     populated: pop === 1,
   }
@@ -277,6 +326,96 @@ function search(q: string): AddressHit[] {
   if (typeof q !== 'string' || q.trim().length < 3) throw new ApiError(422, 'q: at least 3 characters')
   const words = norm(q).split(' ')
   return D.addresses.filter((a) => words.every((w) => norm(a.label).includes(w))).slice(0, 10)
+}
+
+/** Four synthetic listings on fixture cells; images stay empty so tests never load a third party. */
+const FIXTURE_LISTINGS: Listing[] = (() => {
+  const seen = new Set<string>()
+  const picked: { id: string; area: string }[] = []
+  for (const [id, area, pop] of D.cells) {
+    if (pop !== 1 || seen.has(area)) continue
+    seen.add(area)
+    picked.push({ id, area })
+    if (picked.length === 4) break
+  }
+  const rents = [890, 650, 1200, 470]
+  const sizes = [24, 18, 38, 14]
+  const kinds: Listing['kind'][] = ['wg_room', 'flat', 'studio', 'wg_room']
+  const titles = ['Bright room in a shared flat', 'Quiet room near the old town', 'Small studio with a balcony', 'Room in a lively flat']
+  return picked.map((c, i) => ({
+    listing_id: `fixture-${i + 1}`,
+    source_url: 'https://www.wg-gesucht.de/',
+    kind: kinds[i],
+    title: titles[i],
+    rent_total_eur: rents[i],
+    rent_cold_eur: rents[i] - 120,
+    deposit_eur: rents[i] * 2,
+    size_m2: sizes[i],
+    flat_size_m2: i === 2 ? sizes[i] : 80 + i * 10,
+    rooms: i === 2 ? 1 : 3,
+    household_size: kinds[i] === 'wg_room' ? 2 + i : null,
+    available_from: ['2026-12-01', '2027-01-01', '2026-12-15', '2027-02-01'][i],
+    available_to: i === 3 ? '2027-07-31' : null,
+    furnished: (['partly', null, 'full', 'full'] as const)[i],
+    features: [
+      ['washing_machine', 'internet', 'bike_cellar'],
+      ['balcony', 'parking', 'dishwasher', 'cellar'],
+      ['balcony', 'own_kitchen', 'lift'],
+      ['washing_machine', 'garden', 'pets_allowed', 'other:Dachboden'],
+    ][i],
+    district: c.area,
+    postcode: '72070',
+    address_text: null,
+    geocode_precision: null,
+    cell_id: c.id,
+    image_urls: [],
+    description_excerpt: 'Sample data for the interface, not a real ad.',
+    first_seen: '2026-11-27T08:00:00+00:00',
+    last_seen: '2026-11-27T08:00:00+00:00',
+    point: cellCentre(c.id)!,
+    approximate: true,
+  }))
+})()
+
+/** POST /api/listings/fit: the fit of each listing's cell, best first. */
+function listingsFit(p: FitRequest): Listing[] {
+  const cells = fit(p).cells
+  return FIXTURE_LISTINGS.map((l) => {
+    const [f] = cells[l.cell_id!] ?? [null, 0]
+    return { ...l, fit: f }
+  }).sort((a, b) => (b.fit ?? -1) - (a.fit ?? -1) || (a.rent_total_eur ?? 0) - (b.rent_total_eur ?? 0))
+}
+
+/**
+ * The point route sends the nearest k per type (N33): the sample cells hold one destination per
+ * type, so two more of the same type are added a few minutes further away, for the POI choice.
+ */
+function withAlternatives(trips: Trip[]): Trip[] {
+  const out = [...trips]
+  const firsts = new Map<string, Trip[]>()
+  for (const tr of trips) {
+    if (tr.destination_type === 'campus_site') continue
+    firsts.set(tr.destination_type, [...(firsts.get(tr.destination_type) ?? []), tr])
+  }
+  for (const [type, own] of firsts) {
+    const ids = new Set(own.map((t) => t.destination_id))
+    const others = D.destinations.filter((d) => d.type === type && !ids.has(d.id)).slice(0, 2)
+    others.forEach((d, i) => {
+      for (const tr of own) {
+        out.push({
+          ...tr,
+          destination_id: d.id,
+          name: d.name,
+          point: d.point,
+          minutes: tr.minutes != null ? tr.minutes + 3 * (i + 1) : null,
+          rating: tr.rating != null ? Math.round((tr.rating - 0.9 * (i + 1)) * 10) / 10 : undefined,
+          review_count: tr.review_count != null ? 20 + i * 7 : undefined,
+          legs: undefined,
+        })
+      }
+    })
+  }
+  return out
 }
 
 /** Latency of the sample API, so loading states are visible as with a real server. */
@@ -292,11 +431,34 @@ export function handle(method: string, path: string, body?: unknown): unknown {
       case '/campus-sites': return D.campus_sites
       case '/programmes': return D.programmes
       case '/personas': return D.personas
+      case '/label-destinations':
+        return D.destinations
+          .filter((d) => d.labels.length)
+          .map((d) => ({ destination_id: d.id, destination_type: d.type, labels: d.labels, name: d.name, point: d.point }))
       case '/health': return { status: 'ok', version: '0.0.0', build_sha: 'fixtures' }
     }
   }
   if (method === 'POST') {
     if (path === '/fit') return fit(p)
+    if (path === '/listings/fit') return listingsFit(p)
+    if (path === '/place') {
+      const b = body as { point: LonLat; profile: FitRequest }
+      const id = cellIdAt(b.point)
+      if (!id) throw new ApiError(404, 'point outside the sample cells')
+      const detail = cell(id, b.profile)
+      return { ...detail, trips: withAlternatives(detail.trips), point: b.point }
+    }
+    if (path === '/route') {
+      const b = body as { origin: LonLat; destination_id: string; mode: 'walk' | 'bike' }
+      return {
+        type: 'Feature',
+        properties: { time_s: 600, length_m: 1200, mode: b.mode },
+        geometry: {
+          type: 'LineString',
+          coordinates: [b.origin, [b.origin[0] + 0.01, b.origin[1] + 0.005]],
+        },
+      }
+    }
     if (path === '/addresses/search') return search((body as { q: string }).q)
     const m = /^\/cell\/([^/]+)$/.exec(path)
     if (m) return cell(decodeURIComponent(m[1]), p)

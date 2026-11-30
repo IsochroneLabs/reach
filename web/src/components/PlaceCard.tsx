@@ -4,12 +4,13 @@ import type { CellDetail, Mode, Trip } from '../api/types'
 import { useI18n } from '../i18n/i18n'
 import { placeName, useRank } from './places'
 import type { CellState } from '../remote/cells'
-import { useRefs } from '../remote/refs'
+import { useDestName, useRefs } from '../remote/refs'
 import type { Place } from '../state/profile'
+import { useAvoided } from '../state/avoid'
 import { useStore } from '../state/store'
 import { DataNote } from './DataNote'
 import { FitBadge } from './FindResults'
-import { ModeIcon, TripWindowText } from './Minutes'
+import { TripWindowText } from './Minutes'
 import { Reasons } from './Reasons'
 
 export function RankText({ rank }: { rank: number | null }) {
@@ -85,16 +86,15 @@ function rowsOf(detail: CellDetail, typeLabel: (k: string) => string): Row[] {
 }
 
 function TripsTable({ detail, modes }: { detail: CellDetail; modes: Mode[] }) {
-  const { t, label, duration } = useI18n()
-  const refs = useRefs()
+  const { t, duration } = useI18n()
   const { state } = useStore()
   const [openLegs, setOpenLegs] = useState<string | null>(null)
-  const typeLabel = (k: string) => {
-    const x = refs.kind === 'ok' ? refs.refs.types.find((d) => d.destination_type === k) : null
-    return x ? label(x.label) : k
-  }
+  const typeLabel = useDestName()
   const chosen = state.profile.modes
-  const rows = rowsOf(detail, typeLabel)
+  // places the student avoids (N34) are left out; the city fit is still the server's
+  const avoided = useAvoided()
+  const avoid = new Set(avoided.map((a) => a.destination_id))
+  const rows = rowsOf({ ...detail, trips: detail.trips.filter((tr) => !avoid.has(tr.destination_id)) }, typeLabel)
   const campusRows = rows.filter((r) => r.type === 'campus_site')
   const firstCampus = campusRows[0]?.key
   return (
@@ -106,8 +106,7 @@ function TripsTable({ detail, modes }: { detail: CellDetail; modes: Mode[] }) {
             <th scope="col">{t('trips.destination')}</th>
             {modes.map((m) => (
               <th key={m} scope="col" className={chosen.includes(m) ? '' : 'off'}>
-                <ModeIcon mode={m} title="" />
-                <span className="th-mode">{t(`mode.${m}`)}</span>
+                {t(`mode.${m}`)}
               </th>
             ))}
           </tr>
@@ -201,7 +200,7 @@ function TripsTable({ detail, modes }: { detail: CellDetail; modes: Mode[] }) {
 
 /** Check for one place (docs/app_screens.md §1.3). */
 export function PlaceCard({ place, cell }: { place: Place; cell: CellState }) {
-  const { t, duration } = useI18n()
+  const { t } = useI18n()
   const refs = useRefs()
   const { dispatch } = useStore()
   const [renaming, setRenaming] = useState(false)
@@ -258,11 +257,6 @@ export function PlaceCard({ place, cell }: { place: Place; cell: CellState }) {
               <p className="place-rank" data-testid="rank">
                 <RankText rank={rank} />
               </p>
-              {detail.weekly_min != null && (
-                <p className="place-weekly" data-testid="weekly">
-                  {t('weekly.label', { time: duration(detail.weekly_min) })}
-                </p>
-              )}
             </div>
           </div>
           {rank != null && <p className="muted small">{t('rank.note')}</p>}

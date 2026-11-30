@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test'
+import { expect, test } from './open'
 
 // Against a deployed site (deploy.yml) EXPECTED_SHA is the deployed commit; locally the
 // webServer in playwright.config.ts builds with VITE_BUILD_SHA=playwright.

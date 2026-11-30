@@ -1,9 +1,10 @@
-import { expect, test, type Page } from '@playwright/test'
+import type { Page } from '@playwright/test'
+import { expect, test } from './open'
 
 // Check with two or three places (S2.6): comparison in plain language, shareable link.
 
 const LINK =
-  '/check#v=1&p=prog:biology;m:wt;d:campus_site.3,climbing.2..2,grocery.2,main_station.1,mensa.2' +
+  '/check#v=1&p=prog:bachelor-biologie;m:wt;d:campus_site.3,sport:climbing.2,grocery.2,main_station.1,mensa.2' +
   '&pl=9.05650,48.51080,Hechinger%2520Stra%25C3%259Fe%252012|9.05750,48.53180,Mohlstra%25C3%259Fe%25208&r=370,450'
 
 test.beforeEach(async ({ page }) => {
@@ -25,7 +26,8 @@ test('a shared link restores both places, the rents and the comparison', async (
   await expect(page.getByTestId('place')).toHaveCount(2)
   const short = page.getByTestId('in-short')
   await expect(short).toContainText('fits your profile better')
-  await expect(short).toContainText(/costs €80 more per month but saves about .* per week/)
+  await expect(short).toContainText(/costs €80 less per month/)
+  await expect(short).not.toContainText('per week')
   await expect(page.getByLabel('Include rents in the link')).toBeChecked()
   await expect(page).toHaveURL(/&r=370,450/)
 })

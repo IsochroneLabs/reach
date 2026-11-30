@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 
 import { BottomSheet, type SheetTab, type Snap } from './components/BottomSheet'
 import { CheckResults } from './components/CheckResults'
@@ -6,9 +6,12 @@ import { FindResults } from './components/FindResults'
 import { Header } from './components/Header'
 import { MapArea } from './components/MapArea'
 import { ProfilePanel, ProgrammeHint } from './components/ProfilePanel'
+import { PanelEdges, useSidePanels } from './components/SidePanels'
+import { PanelsContext } from './state/panels'
 import { StatusBanner } from './components/StatusBanner'
 import { ToastProvider, useToast } from './components/Toast'
 import { FitProvider } from './remote/fit'
+import { ListingsProvider, useListings } from './remote/listings'
 import { RefsProvider, useRefs } from './remote/refs'
 import { useBreakpoint } from './hooks'
 import { I18nProvider, useI18n } from './i18n/i18n'
@@ -48,12 +51,28 @@ function Shell() {
   const bp = useBreakpoint()
   const { t } = useI18n()
   const { state } = useStore()
+  const listings = useListings()
   const [drawer, setDrawer] = useState(false)
   const [tab, setTab] = useState<SheetTab>('results')
   const [snap, setSnap] = useState<Snap>('peek')
   useLoadChecks()
 
   const results = state.mode === 'find' ? <FindResults /> : <CheckResults />
+  const wide = state.mode === 'check' && state.places.length > 1
+  const hasLeft = bp === 'L'
+  const panels = useSidePanels(bp === 'M' ? 340 : wide ? 680 : state.mode === 'check' ? 440 : 360, hasLeft)
+  // a click on a WG marker opens its detail: the results column, on phones the sheet at half height
+  const { showRight } = panels
+  const panelControl = useMemo(
+    () => ({
+      showResults: () => {
+        if (bp !== 'S') return showRight()
+        setTab('results')
+        setSnap((s) => (s === 'peek' ? 'half' : s))
+      },
+    }),
+    [bp, showRight],
+  )
 
   // Check on mobile: show the place card at half height when a place is added (state adjusted
   // during render, https://react.dev/learn/you-might-not-need-an-effect).
@@ -66,16 +85,28 @@ function Shell() {
     }
   }
 
+  // phones: opening a WG (the best one on load) shows the results sheet with its detail
+  const selectedId = listings.selected?.listing_id ?? null
+  const [seenSelected, setSeenSelected] = useState<string | null>(selectedId)
+  if (seenSelected !== selectedId) {
+    setSeenSelected(selectedId)
+    if (bp === 'S' && selectedId) {
+      setTab('results')
+      if (snap === 'peek') setSnap('half')
+    }
+  }
+
   return (
+    <PanelsContext.Provider value={panelControl}>
     <div className={`app bp-${bp} mode-${state.mode}`}>
       <a className="skip-link" href="#results">
         {t(state.mode === 'find' ? 'skip.results' : 'skip.places')}
       </a>
       <Header onProfile={bp === 'M' ? () => setDrawer((d) => !d) : undefined} />
       <StatusBanner />
-      <div className="layout">
+      <div className="layout" style={bp === 'S' ? undefined : panels.style}>
         {bp === 'L' && (
-          <aside className="col-profile" aria-label="profile">
+          <aside className="col-profile" aria-label="profile" hidden={!panels.left}>
             <ProfilePanel />
           </aside>
         )}
@@ -88,10 +119,11 @@ function Shell() {
           <MapArea />
         </main>
         {bp !== 'S' && (
-          <section id="results" className={`col-results${state.mode === 'check' && state.places.length > 1 ? ' wide' : ''}`}>
+          <section id="results" className={`col-results${wide ? ' wide' : ''}`} hidden={!panels.right}>
             {results}
           </section>
         )}
+        {bp !== 'S' && <PanelEdges panels={panels} hasLeft={hasLeft} />}
       </div>
       {bp === 'S' && (
         <BottomSheet
@@ -106,6 +138,7 @@ function Shell() {
         />
       )}
     </div>
+    </PanelsContext.Provider>
   )
 }
 
@@ -116,7 +149,9 @@ export default function App() {
         <RefsProvider>
           <StoreProvider>
             <FitProvider>
-              <Shell />
+              <ListingsProvider>
+                <Shell />
+              </ListingsProvider>
             </FitProvider>
           </StoreProvider>
         </RefsProvider>

@@ -15,12 +15,37 @@ export interface DestinationType {
   label: Label
   trip_window: string
   fine_time_min: number
-  trips_per_week: number
+  /**
+   * PROPOSED (F2.4, methodology §3.1): the offered labels of this type. Grocery: brands and groups
+   * (narrow the grocery term, QF3). Sport and hobby: categories, each a term of its own (QF4), sent
+   * as `destinations["sport:tennis"]`; such container types are never a term themselves.
+   */
+  labels?: DestinationLabel[]
 }
 
+/** PROPOSED (F2.4): one label of a destination type with the number of destinations. */
+export interface DestinationLabel {
+  label: string
+  kind: 'brand' | 'group' | 'category'
+  name: Label
+  destinations: number
+}
+
+/** PROPOSED (F2.4): GET /api/label-destinations, labelled destinations for the map. */
+export interface LabelDestination {
+  destination_id: string
+  destination_type: string
+  labels: string[]
+  name: string | null
+  point: LonLat
+}
+
+/** A teaching building (N31); `area` groups buildings (tal, morgenstelle, …). */
 export interface CampusSite {
   site_id: string
   name: string
+  address?: string
+  area?: string
   programmes: string[]
   point: LonLat
   /** PROPOSED (N17): share of this site in the default campus mix (campus.default_mix). */
@@ -28,10 +53,16 @@ export interface CampusSite {
 }
 
 /** PROPOSED (N17): GET /api/programmes. */
+/** An Alma programme (degree + subject); label "Informatik (Bachelor)" (N31). */
 export interface Programme {
   programme: string
   label: Label
+  /** as Alma writes it: Bachelor, Master, Staatsexamen, … */
+  degree?: string
+  /** what the shares are based on: compulsory courses, all courses, or set by hand */
+  basis?: 'compulsory' | 'all' | 'override'
   sites: string[]
+  shares?: number[]
 }
 
 /** The student profile as the body of POST /api/fit and POST /api/cell/{id}. */
@@ -40,10 +71,13 @@ export interface FitRequest {
   programme?: string | null
   campus_days?: Record<string, number>
   modes: Mode[]
-  destinations: Record<
-    string,
-    { importance: Importance; fine_time_min?: number; trips_per_week?: number }
-  >
+  /**
+   * Keys: a destination type, or `<type>:<category>` for a sport or hobby category (PROPOSED,
+   * F2.4). Each key takes an importance and an optional fine time.
+   */
+  destinations: Record<string, { importance: Importance; fine_time_min?: number }>
+  /** PROPOSED (F2.4): favourite supermarkets, brands and groups; empty or absent = any. */
+  labels?: { grocery?: string[] }
   area_level?: 'district' | 'teilort'
 }
 
@@ -64,12 +98,11 @@ export interface Area {
   fit: number
   best_cell_id: string
   best_cell_fit: number
-  weekly_min: number
   reasons: Reason[]
 }
 
-/** cell_id → [fit, weekly_min, populated]; the third element is PROPOSED (N17), 1 = populated. */
-export type CellFits = Record<string, [number | null, number | null, 0 | 1]>
+/** cell_id → [fit, populated]; 1 = populated (N17). */
+export type CellFits = Record<string, [number | null, 0 | 1]>
 
 export interface FitResponse {
   run_id: string
@@ -99,6 +132,28 @@ export interface Trip {
   /** null = not reachable; never 0 for "unknown". */
   minutes: number | null
   legs?: TransitLegs
+  /** where the destination is (N29); missing for older runs */
+  point?: LonLat
+  /** campus sites only: share of the student's campus time, 0–1 (N29) */
+  share?: number
+  /** OSM tags of the destination, as tagged (N29) */
+  opening_hours?: string
+  website?: string
+  wheelchair?: string
+  /** open at the time of the trip window; missing = unknown (N29) */
+  open_in_window?: boolean
+  /**
+   * PLANNED (N33), not served yet: place details of a source still to be chosen. The POI card
+   * shows them as soon as the API sends them.
+   */
+  /** rating of the place at the source, 0–5 */
+  rating?: number
+  /** number of reviews behind the rating */
+  review_count?: number
+  /** photo URLs of the place, absolute or below the API base */
+  photos?: string[]
+  /** the page of the place at the source (credit link for photo and rating) */
+  place_url?: string
 }
 
 /** PROPOSED (N17): per destination type, what it adds to the fit. */
@@ -120,11 +175,42 @@ export interface CellDetail {
   fit?: number | null
   reasons?: Reason[]
   /** PROPOSED (N17) */
-  weekly_min?: number | null
-  /** PROPOSED (N17) */
   fit_parts?: FitPart[]
   /** PROPOSED (N17): false = address cell (no residents) */
   populated?: boolean
+}
+
+/** PROPOSED (F4.6): one current WG-Gesucht listing with the fit of its Zensus cell. */
+export interface Listing {
+  listing_id: string
+  source_url: string
+  kind: 'wg_room' | 'studio' | 'flat'
+  title: string | null
+  rent_total_eur: number | null
+  rent_cold_eur: number | null
+  deposit_eur: number | null
+  size_m2: number | null
+  flat_size_m2: number | null
+  rooms: number | null
+  household_size: number | null
+  available_from: string | null
+  available_to: string | null
+  furnished: string | null
+  features: string[] | null
+  district: string | null
+  postcode: string | null
+  address_text: string | null
+  geocode_precision: 'house' | 'street' | 'marker' | null
+  cell_id: string | null
+  image_urls: string[] | null
+  description_excerpt: string | null
+  first_seen: string
+  last_seen: string
+  point: LonLat | null
+  /** F4.5 point routing is not built yet; the address is the cell or the ad's own marker. */
+  approximate: boolean
+  /** from POST /api/listings/fit */
+  fit?: number | null
 }
 
 export interface AddressHit {
@@ -173,4 +259,11 @@ export class ApiError extends Error {
     this.status = status
     this.retryAfterS = retryAfterS
   }
+}
+
+/** F4.5: one live walk or bike route from a point to a published destination. */
+export interface RouteFeature {
+  type: 'Feature'
+  properties: { time_s: number; length_m: number; mode: 'walk' | 'bike' }
+  geometry: { type: 'LineString'; coordinates: LonLat[] }
 }

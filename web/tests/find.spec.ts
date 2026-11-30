@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test'
+import { expect, test } from './open'
 
 // Find (S2.4) on sample data: map, legend, best areas with reasons, Find → Check.
 
@@ -11,20 +11,22 @@ test.beforeEach(async ({ page }) => {
   await page.goto('/')
 })
 
-test('three best areas with 2–4 reasons, weekly time and the data date', async ({ page }) => {
+test('three best areas with 2–4 reasons and the data date', async ({ page }) => {
   const areas = page.getByTestId('area')
   await expect(areas).toHaveCount(3)
   for (const a of await areas.all()) {
     const n = await a.locator('.reason').count()
     expect(n).toBeGreaterThanOrEqual(2)
     expect(n).toBeLessThanOrEqual(4)
-    await expect(a).toContainText('/week')
   }
   await expect(page.getByTestId('data-note').first()).toContainText('Sample data')
 })
 
 test('the map draws and shows the legend', async ({ page }) => {
   await expect(page.locator('.maplibregl-canvas')).toBeVisible()
+  // wait for the best WG to open (it hides the grid), then the toggle brings the legend back
+  await expect(page.getByTestId('listing-detail')).toBeVisible()
+  await page.getByRole('button', { name: 'Grid', exact: true }).click()
   await expect(page.getByText('Fit for you')).toBeVisible()
   await expect(page.getByText('Loading the map…')).toHaveCount(0)
 })
