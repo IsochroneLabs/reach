@@ -1,6 +1,6 @@
 # Data contract — reach
 
-> **Status:** v1.4.0 draft (27 Nov 2026). Binding for the tables, files and API responses exchanged
+> **Status:** v1.5.0 draft (27 Nov 2026). Binding for the tables, files and API responses exchanged
 > between pipeline and API once a step implements them; every change needs confirmation
 > (AGENTS.md) and a data-contract test. Parts carried over from the archive are marked *(ported,
 > S0.4)*; result tables and API responses are fixed in S1.4 (pre-approved by Juju on 27 Nov 2026, review
@@ -77,8 +77,8 @@ of them in one transaction. Raw values only: the fit, rankings and reasons are d
 | `destinations` | `destination_id` PK `text` (`<type>:<osm_id>`, campus `<type>:<key>`), `destination_type` `text`, `name` `text` (`''` if unnamed), `osm_id` `text`, `geom` `Point` (first routing point; parks are routed from all their access points and keep the shortest time) |
 | `destination_details` | `destination_id` PK `text` (of `destinations` or `destination_labels`), `opening_hours`, `website`, `wheelchair` `text` NULL (OSM tags as tagged), `open_in_window` `boolean` NULL (open at the type's trip window time; NULL = unknown) — notes N29 |
 | `destination_labels` | as `validate/destination_labels.parquet` below; `destination_id` PK, `osm_ids` `text`, `n_features` `integer`, `offered` `boolean`, `geom` `Point` |
-| `campus_sites` | `site_id` PK `text` (key in `config/campus.yaml`), `name` `text`, `default_share` `real` (0 if not in `default_mix`), `geom` `Point` (the point the run routed to; `publish` fails if `campus.yaml` names a site the run did not route, N30); destination id `campus_site:<site_id>` |
-| `programmes` | `programme` PK `text`, `label_en`, `label_de` `text`, `sites` `text[]`, `shares` `double precision[]` NULL (per site, from Alma, N24; NULL = equal weights) |
+| `campus_sites` | teaching buildings (N31): `site_id` PK `text` (id in `config/campus_buildings.csv`), `name`, `address` `text`, `area` `text` (campus area of `config/campus.yaml`), `default_share` `real` (area share of `default_mix` split over the area's buildings by hours; 0 outside the mix), `geom` `Point` (the point the run routed to; `publish` fails if a programme names a building the run did not route); destination id `campus_site:<site_id>` |
+| `programmes` | Alma programmes (N31): `programme` PK `text` (slug of degree + subject), `label_en`, `label_de` `text` ("Informatik (Bachelor)"), `degree` `text` (as Alma writes it), `basis` `text` (`compulsory`, `all` or `override`), `sites` `text[]` (buildings), `shares` `double precision[]` NULL (per building, from Alma; NULL = equal weights) |
 | `addresses` | `address_id` PK `integer`, `label` `text` (`Street 5, 72074 Tübingen`), `street`, `housenumber`, `postcode`, `city` `text`, `residential` `boolean`, `cell_id` `text` (origin cell containing the point, null outside), `geom` `Point` |
 | `stops` | `stop_id` PK `text`, `name` `text`, `geom` `Point` |
 | `stop_departures` | `stop_id` `text`, `trip_window` `text`, `departures` `integer` (boardable departures in the `reliability_window_min` after the window time, before it for arrive-by; night trips of the previous service day count); PK (`stop_id`, `trip_window`) |
@@ -118,8 +118,8 @@ Errors: `{"detail": …}` with 404, 422, 429 (`Retry-After`), 502/503/504. Coord
 | `GET /api/meta` | `{run_id, sources: [{source, date, valid_to?}], trip_windows: [TripWindow], bounds: [[w, s], [e, n]], modes}` |
 | `GET /api/destination-types` | `[{destination_type, label: {en, de}, trip_window, fine_time_min, labels?: [{label, kind, name: {en, de}, destinations}]}]`; `labels` lists offered labels (grocery brands and groups, sport and hobby categories) |
 | `GET /api/label-destinations` | `[{destination_id, destination_type, labels: [label], name, point}]` |
-| `GET /api/campus-sites` | `[{site_id, name, programmes: [programme], point, default_share}]` |
-| `GET /api/programmes` | `[{programme, label: {en, de}, sites, shares?}]` (`shares` per site when Alma gave them) |
+| `GET /api/campus-sites` | `[{site_id, name, address, area, programmes: [programme], point, default_share}]` |
+| `GET /api/programmes` | `[{programme, label: {en, de}, degree, basis, sites, shares?}]` (`shares` per building when Alma gave them; `basis` says what they are based on) |
 | `GET /api/personas` | `[{persona, label: {en, de}, profile: FitRequest}]` from `config/personas.yaml` |
 | `POST /api/addresses/search` `{q}` | `[{label, cell_id, point}]`, at most `api.address_search.limit`, origin cells only |
 | `POST /api/fit` `FitRequest` | `{run_id, areas: [Area], cells: {cell_id: [fit, populated]}}` |
@@ -352,6 +352,7 @@ geocoding, the point (`POST /api/place`). Nothing of it is stored on the server.
 
 | Version | Date | Change | Why |
 |---|---|---|---|
+| v1.5.0 draft | 2026-11-27 | `campus_sites` are teaching buildings with `address` and `area`; `programmes` are Alma programmes with `degree` and `basis`; both API lists carry the new fields | Juju, 27 Nov 2026: building-level campus and real programmes (methodology v1.6, notes N31) |
 | v1.4.0 draft | 2026-11-27 | Weekly time removed: no `trips_per_week` (column, type list, profile), no `weekly_min` (Area, cell detail, place, listings), `cells` tuple `[fit, populated]`; publish checks that every campus site in `campus.yaml` was routed | Juju, 27 Nov 2026 (methodology v1.5, notes N30) |
 | v1.3.0 draft | 2026-11-27 | `destination_details` (OSM opening hours, website, wheelchair, open at the trip window); Trip `point`, `share`, OSM fields; campus trips only of the student's sites; `campus_sites.geom` = the routed point of the run | Wrong campus in routes and unlabelled destinations on the map (Juju, 27 Nov 2026; notes N29) |
 | proposed (F4.5) | 2026-11-27 | `POST /api/place` (point → nearest targets, walk/bike matrix, transit per window, fit from point times, no cache) and `POST /api/route` (walk/bike geometry) | F4.5, architecture O25, V11 |
