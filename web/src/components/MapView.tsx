@@ -19,7 +19,7 @@ export interface MapMarker {
   key: string
   point: LonLat
   text: string
-  kind: 'rank' | 'pin' | 'label' | 'poi'
+  kind: 'rank' | 'pin' | 'label' | 'poi' | 'listing'
   title: string
   onClick?: () => void
 }
@@ -28,6 +28,9 @@ export interface MapMarker {
 const RAMP = ['#efefef', '#d2d2d2', '#b0b0b0', '#8c8c8c', '#686868', '#444444', '#1c1c1c']
 const WASH = '#f1f1ef'
 const HATCH_INK = '#666666'
+
+/** Self-hosted streets, water, rail and green spaces (D5); cells are drawn on top. */
+const DEFAULT_BASEMAP = '/basemap/style.json'
 
 /** 6 px tile with one 45° line: cells without a fit are hatched, not coloured. */
 function hatchImage(): ImageData {
@@ -42,13 +45,6 @@ function hatchImage(): ImageData {
   g.lineTo(n, 0)
   g.stroke()
   return g.getImageData(0, 0, n, n)
-}
-
-/** Plain background (D5 not built yet, notes N18): no third-party tiles, glyphs or sprites. */
-const PLAIN_STYLE = {
-  version: 8 as const,
-  sources: {},
-  layers: [{ id: 'bg', type: 'background' as const, paint: { 'background-color': WASH } }],
 }
 
 function toGeoJson(cells: DrawCell[]) {
@@ -76,6 +72,7 @@ function toGeoJson(cells: DrawCell[]) {
 export function MapView({
   bounds,
   cells,
+  showCells,
   markers,
   focus,
   label,
@@ -86,6 +83,8 @@ export function MapView({
 }: {
   bounds: [LonLat, LonLat] | null
   cells: DrawCell[]
+  /** false = hide the 100 m grid and its legend (the map toggle) */
+  showCells: boolean
   markers: MapMarker[]
   focus: LonLat | null
   label: string
@@ -121,7 +120,7 @@ export function MapView({
         lib.setWorkerUrl(workerUrl)
         const m = new lib.Map({
           container: box.current,
-          style: BASEMAP_STYLE || PLAIN_STYLE,
+          style: BASEMAP_STYLE || DEFAULT_BASEMAP,
           bounds: bounds ?? undefined,
           // phones: keep the cells above the bottom sheet (peek ≈ 32 % of the height)
           fitBoundsOptions: {
@@ -200,14 +199,36 @@ export function MapView({
     ;(map.current.getSource('cells') as GeoJSONSource).setData(toGeoJson(cells))
   }, [ready, cells])
 
+  // grid visibility (map toggle): the layers exist once the style has loaded
+  useEffect(() => {
+    if (!ready || !map.current) return
+    const visibility = showCells ? 'visible' : 'none'
+    for (const id of ['cells-fill', 'cells-nodata', 'cells-line', 'cells-outline']) {
+      map.current.setLayoutProperty(id, 'visibility', visibility)
+    }
+  }, [ready, showCells])
+
   // markers
   useEffect(() => {
     const lib = ml.current
     if (!ready || !map.current || !lib) return
     markerObjs.current.forEach((m) => m.remove())
     markerObjs.current = markers.map((mk) => {
+      if (mk.kind === 'listing') {
+        // a current WG-Gesucht ad: square marker, click opens the detail in Find
+        const el = document.createElement('button')
+        el.type = 'button'
+        el.className = 'listing-marker'
+        el.title = mk.title
+        el.setAttribute('aria-label', mk.title)
+        el.textContent = mk.text
+        el.addEventListener('click', (ev) => {
+          ev.stopPropagation()
+          mk.onClick?.()
+        })
+        return new lib.Marker({ element: el, anchor: 'center' }).setLngLat(mk.point).addTo(map.current!)
+      }
       if (mk.kind === 'poi') {
-        // a chosen destination (favourite supermarket, sport or hobby place): dot + short name
         const el = document.createElement('span')
         el.className = 'poi'
         el.title = mk.title

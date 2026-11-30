@@ -6,6 +6,8 @@
 
 # Local directory for raw downloads and per-run outputs (git-ignored).
 data_dir: data
+# Time zone of the trip windows (meth. §5).
+timezone: Europe/Berlin
 
 study_area:
   city_name: Tübingen
@@ -40,8 +42,16 @@ routing_profiles:
     speed_kmh: 15.0  # archive O15
     costing_options:
       bicycle_type: Hybrid
-  # transit and bike_transit: OpenTripPlanner (O17, BICYCLE_PARKING for bike_transit); keys are added
-  # in S1.7; access/egress walking at 5.0 km/h.
+  # OpenTripPlanner (O17): walk 5.0 km/h to and from the stops; bike + transit parks the bike at the
+  # first stop (BICYCLE_PARKING, M5). Speeds go to the OTP router config (S1.7).
+  transit:
+    engine: otp
+    speed_kmh: 5.0
+    access: WALK
+  bike_transit:
+    engine: otp
+    speed_kmh: 15.0
+    access: BICYCLE_PARKING
 
 # Trip windows (O15, A3, meth. §5). DRAFT values, checked with students in S2.0 (M2).
 # weekday: day of the reference date; time: HH:MM local time; direction: "to" (depart at / arrive
@@ -157,51 +167,21 @@ destination_types:
     trip_window: evening
     fine_time_min: 10
     trips_per_week: 1
-  gym:
-    label: {en: Gym, de: Fitnessstudio}
-    tags: [{leisure: fitness_centre}]
-    location: point
-    nearest_k: 3
+  # Containers (meth. §3.1, QF4): never a term themselves; the student picks categories, each a
+  # term of its own ("sport:tennis") with the time to the amenity only (trips_per_week 0).
+  # Destinations come from destination_labels (nearest_k_label per category).
+  sport:
+    label: {en: Sport, de: Sport}
+    source: labels
     trip_window: evening
     fine_time_min: 20
-    trips_per_week: 2
-  climbing:
-    label: {en: Climbing, de: Klettern}
-    tags: [{leisure: sports_centre}, {leisure: pitch}]
-    require: [{sport: climbing}]
-    exclude: [{access: private}, {access: "no"}, {access: customers}]
-    location: point
-    nearest_k: 3
+    trips_per_week: 0
+  hobby:
+    label: {en: Hobbies, de: Hobbys}
+    source: labels
     trip_window: evening
     fine_time_min: 20
-    trips_per_week: 2
-  swimming:
-    label: {en: Swimming, de: Schwimmen}
-    tags: [{leisure: sports_centre}, {leisure: water_park}, {leisure: swimming_pool}]
-    require: [{sport: swimming}, {access: "yes"}, {access: public}]
-    exclude: [{access: private}, {access: "no"}, {access: customers}]
-    location: point
-    nearest_k: 3
-    trip_window: evening
-    fine_time_min: 20
-    trips_per_week: 1
-  sports_club:
-    label: {en: Sports club, de: Sportverein}
-    tags: [{leisure: sports_centre}]
-    exclude: [{access: private}, {access: "no"}, {access: customers}]
-    location: point
-    nearest_k: 3
-    trip_window: evening
-    fine_time_min: 20
-    trips_per_week: 2
-  music:
-    label: {en: Music, de: Musik}
-    tags: [{amenity: music_school}, {amenity: music_venue}]
-    location: point
-    nearest_k: 3
-    trip_window: evening
-    fine_time_min: 20
-    trips_per_week: 1
+    trips_per_week: 0
   nightlife:
     label: {en: Going out, de: Ausgehen}
     tags: [{amenity: bar}, {amenity: pub}, {amenity: nightclub}, {amenity: biergarten}]
@@ -230,8 +210,8 @@ destination_types:
 
 # Destination labels (meth. §3.1, arch. O22): brands and groups of supermarkets, sport and hobby
 # categories, religion. Taxonomy decided 26 Nov 2026 (extension plan F2.1), counts in
-# docs/osm_tagging.md §5. Read by the pipeline from F2.2 on; until then the hobby types gym,
-# climbing, swimming, sports_club and music above stay in use (replaced in F2.2/F2.5).
+# docs/osm_tagging.md §5. The former types gym, climbing, swimming, sports_club and music are
+# replaced by the containers sport and hobby (S1.6, 27 Nov 2026).
 destination_labels:
   # A label is offered in the profile panel when it has at least `min_destinations` destinations
   # after clustering.
@@ -338,6 +318,21 @@ destination_labels:
   # place_of_worship: one label per value of this OSM key.
   religion_key: religion
 
+# Features of one destination type with the same name closer than this (m) are one destination
+# (e.g. a station mapped as node and as area; S1.6).
+destination_merge_m: 75
+
+# Address cells (arch. O13, A1): Zensus cells without residents that contain an OSM address of a
+# possible home. An addressed object counts unless it carries one of exclude_keys or its building
+# type is listed (S1.6).
+address_cells:
+  exclude_keys: [shop, amenity, office, craft, tourism, industrial, healthcare]
+  non_residential_buildings:
+    [industrial, commercial, retail, warehouse, garage, garages, shed, church, chapel, school,
+     university, college, kindergarten, hospital, public, civic, office, service, hut, roof,
+     carport, barn, stable, greenhouse, sports_hall, parking, train_station, supermarket,
+     transformer_tower, religious]
+
 # Access points for destination types with location "access_points" (archive, meth. §3).
 access_points:
   spacing_m: 50
@@ -356,11 +351,12 @@ sources:
     md5_url: https://download.geofabrik.de/europe/germany/baden-wuerttemberg/tuebingen-regbez/tuebingen-regbez-latest.osm.pbf.md5
     licence: ODbL 1.0
   gtfs:
-    # NVBW GTFS for the naldo network ("mit Liniennetz"). OpenTripPlanner (O17) needs more
-    # members (routes.txt, agency.txt, transfers.txt, shapes optional); added in S1.7.
+    # NVBW GTFS for the naldo network ("mit Liniennetz"). routes, agency and transfers for
+    # OpenTripPlanner (O17, S1.7); shapes.txt (581 MB) is not needed and stays in the zip.
     url: https://www.nvbw.de/fileadmin/user_upload/service/open_data/fahrplandaten_mit_liniennetz/naldo.zip
     licence: dl-de/by-2-0, ODbL
-    members: [stops.txt, stop_times.txt, trips.txt, calendar.txt, calendar_dates.txt, feed_info.txt]
+    members: [stops.txt, stop_times.txt, trips.txt, calendar.txt, calendar_dates.txt, feed_info.txt,
+              routes.txt, agency.txt, transfers.txt]
   zensus:
     # Zensus 2022 population, 100 m grid; columns GITTER_ID_100m;x_mp_100m;y_mp_100m;Einwohner.
     url: https://www.destatis.de/static/DE/zensus/gitterdaten/Zensus2022_Bevoelkerungszahl.zip
@@ -399,6 +395,23 @@ valhalla:
   # Must not exceed service_limits.<costing>.max_matrix_location_pairs in config/valhalla.json.
   max_matrix_pairs: 25000
 
+# OpenTripPlanner (O17, S1.7). URL from OTP_URL (.env / compose); null here on purpose. Values from
+# the T1 spike (PR #79): 4 threads ≈ 120 pairs/s, build 0.9 GB, serving 1.35 GB.
+otp:
+  url: null
+  concurrency: 4
+  timeout_s: 60
+  retries: 3
+  backoff_s: 2
+  itineraries: 3
+  build_heap: 3g
+  serve_heap: 2g
+  # `transit verify`: Hauptbahnhof → Morgenstelle in the morning window must use a bus.
+  verify:
+    route: [[9.0555, 48.5157], [9.0350, 48.5370]]
+    trip_window: morning_lecture
+    max_minutes: 40
+
 # Travel-time stage (S1.8, arch. §6.3). DRAFT.
 travel_times:
   # Cells grouped into square blocks; one matrix per block and Valhalla profile (archive: 500 m).
@@ -409,6 +422,16 @@ travel_times:
   # Transit candidates per group = this × nearest_k (or nearest_k_label): the nearest by straight
   # line is often not the nearest by bus (arch. §6.3, "the 2k nearest per type").
   transit_candidate_factor: 2
+  # The same for label groups (k_label per label is already small; 25 sport categories × 2 × 2
+  # would double the OTP queries: 432k instead of 269k pairs for the city, S1.8).
+  transit_candidate_factor_label: 1
+  # Modes routed by the stage (routing_profiles keys); bike_transit is the first cut (M5).
+  modes: [walk, bike, transit, bike_transit]
+  # OTP pairs per batch: progress log and memory bound.
+  otp_batch: 5000
+  # Reliability (meth. §4): departures per stop counted from the window time over this many minutes
+  # (before it for arrive-by windows).
+  reliability_window_min: 60
 
 # Validation limits (arch. §7, meth. §10). DRAFT for the new checks.
 validation:
@@ -421,6 +444,12 @@ validation:
   min_destinations_per_type: 1
   # V2 plausibility: share of cell × destination pairs where bike ≤ walk; warn/fail below.
   bike_not_slower_than_walk: {warn_below: 0.95, fail_below: 0.90}
+  # Report part 2 (validate_results, S1.9): share of travel-time rows without a time per mode,
+  # and the straight-line speed no transit trip may exceed (regional trains reach ~60 km/h).
+  results:
+    unreachable_warn_above: 0.02
+    unreachable_fail_above: 0.10
+    max_transit_kmh: 70
 
 # PostGIS (archive). Connection strings and passwords come from .env.
 database:
@@ -435,7 +464,8 @@ cleanup:
 # Daily listings job (arch. O24, §7; data contract "Listings", PROPOSED in F4.1). Off until the
 # permission of SMP GmbH & Co. KG is recorded in notes N20; the app works without listings.
 listings:
-  enabled: false
+  # On since 27 Nov 2026 (Juju's decision, notes N20): `uv run python -m reach_pipeline.listings.crawl`.
+  enabled: true
   source: wg_gesucht
   base_url: https://www.wg-gesucht.de
   # Search result pages for Tübingen (city id 127), 20 ads per page; {page} counts from 0.
@@ -482,3 +512,30 @@ api:
   db_pool:
     min_size: 1
     max_size: 4
+  # Fit parameters (methodology §6, M1 settled 27 Nov 2026): s = 1 / (1 + (T / (a·t))^p).
+  fit:
+    a: 1.25
+    p: 4
+  # POST /api/addresses/search: at most `limit` hits, queries shorter than min_chars are refused.
+  address_search:
+    limit: 10
+    min_chars: 3
+  # Seconds between checks whether `current` points at another run (then the model reloads).
+  model_refresh_s: 60
+
+# Public Alma timetable (F3.2, notes N23a; team decision 27 Nov 2026 to crawl politely):
+# `uv run python -m reach_pipeline.alma crawl` fetches the day view of each weekday of one
+# reference teaching week (2 requests per day, rate_limit_s apart) once per semester into
+# data/raw/alma/<semester>/; `shares` turns them into programme × site hours (campus.yaml alma).
+alma:
+  base_url: https://alma.uni-tuebingen.de
+  day_view_path: /alma/pages/cm/exa/timetable/currentLectures.xhtml?_flowId=showEventsAndExaminationsOnDate-flow&navigationPosition=studiesOffered%2CcurrentLecturesGeneric&recordRequest=true
+  user_agent: reach-student-project (University of Tuebingen course project DS500)
+  semester: Wintersemester 2026/27
+  reference_week: 2026-11-30   # a regular lecture week, no holidays
+  weekdays: 5
+  rows_per_page: 2000          # one page holds a whole day (about 1 200 sessions)
+  rate_limit_s: 20
+  timeout_s: 120
+  retries: 2
+  backoff_s: 10
