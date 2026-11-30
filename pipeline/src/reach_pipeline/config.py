@@ -515,6 +515,30 @@ class Listings(_Model):
         return v
 
 
+class PlaceMedia(_Model):
+    """Place details (photos, rating, opening hours) of Google Maps, local preview (notes N36).
+
+    The crawl is a step of its own: not part of `make refresh`, nothing goes into PostGIS. It
+    stays switched off in the repository (Google's terms forbid scraping; the Places API needs
+    a key and an account): a local copy of the config switches it on.
+    """
+
+    enabled: bool = False
+    provider: Literal["google_maps"] = "google_maps"
+    # Polite crawling: one request at a time, at least request_interval_s apart.
+    request_interval_s: float = Field(default=1.5, ge=0.5)
+    timeout_s: float = Field(default=30, gt=0)
+    user_agent: str = Field(min_length=1)
+    # A place of the source further away than this from our point is not our place.
+    max_match_distance_m: float = Field(default=250, gt=0)
+    photos_per_destination: int = Field(default=2, ge=0, le=10)
+    photo_width_px: int = Field(default=640, ge=64, le=2000)
+    photo_height_px: int = Field(default=360, ge=64, le=2000)
+    # 0 = every destination of the run.
+    max_destinations: int = Field(default=0, ge=0)
+    retention_snapshots: int = Field(default=3, ge=1)
+
+
 class Config(_Model):
     data_dir: Path
     # Time zone of the trip windows (meth. §5).
@@ -544,6 +568,8 @@ class Config(_Model):
     database: Database
     cleanup: Cleanup
     listings: Listings | None = None
+    # Optional: the place details crawl (`python -m reach_pipeline.places.crawl`, notes N36).
+    place_media: PlaceMedia | None = None
     # Read and validated by reach_api.settings; kept as is here.
     api: dict[str, Any] = Field(default_factory=dict)
 
