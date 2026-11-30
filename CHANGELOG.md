@@ -4,6 +4,7 @@ All notable changes to this project are documented in this file.
 
 ## [Unreleased]
 
+- Listings (F4.2): parser for WG-Gesucht ad and search pages with the field spec of the data contract (contact data stripped, partial results with warnings instead of errors) and five anonymised fixtures
 - Application text (F4.8, building block): drafts in German and English in three tones from the student's profile, the listing and up to five personal lines kept only in `localStorage`; gaps stay visible in [brackets]
 - Design *Atelier* for *Find* and *Check* (F1.3): fit as a large mono number, ranks and reasons as indexed lists, modes as text tags, hairline trips table, monochrome seven-step fit ramp with hatched no-data cells and a square legend
 - Design *Atelier* in the web app (F1.2): tokens of `docs/design.md` (one ink, greys, hairlines, radius 0, no shadows), self-hosted Host Grotesk and IBM Plex Mono (SIL OFL 1.1, 112 KB), restyled header, profile panel, bottom sheet, toast and notices; text instead of icons in the header and mode toggles
