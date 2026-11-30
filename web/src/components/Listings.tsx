@@ -370,7 +370,7 @@ function Detail({ listing }: { listing: Listing }) {
           hours: tr.opening_hours ? hoursLines(tr.opening_hours, hoursWords) : undefined,
           rating: tr.rating,
           ratingLabel: tr.rating != null ? ratingLabel(tr.rating, tr.review_count) : undefined,
-          photo: tr.photos?.[0],
+          photos: tr.photos,
           source: tr.place_url,
           address: tr.address,
           hoursFromSource: tr.opening_hours_source === 'google_maps',

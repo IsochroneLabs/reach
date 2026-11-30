@@ -88,6 +88,11 @@ test('the trips of a WG are labelled on the map; hover shows details, a click pi
   await grocery.click()
   await page.mouse.move(5, 5)
   await expect(card).toBeVisible() // pinned
+  // every photo of the place, one at a time (N38)
+  await expect(card.locator('.poi-card-gallery-nav')).toContainText('1 / 2')
+  await card.getByRole('button', { name: 'Next photo' }).click()
+  await expect(card.locator('.poi-card-gallery-nav')).toContainText('2 / 2')
+  await expect(card.locator('.poi-card-photo')).toHaveAttribute('src', /\?2$/)
   await card.getByRole('button', { name: 'Close' }).click()
   await expect(card).toHaveCount(0)
 })

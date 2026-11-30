@@ -262,6 +262,8 @@ export const en = {
   'poi.wheelchair.no': 'Not wheelchair accessible',
   'poi.website': 'Website',
   'poi.close': 'Close',
+  'poi.photoPrev': 'Previous photo',
+  'poi.photoNext': 'Next photo',
   'poi.more': 'Show details of {name}',
   'panels.hideProfile': 'Hide profile',
   'panels.showProfile': 'Show profile',

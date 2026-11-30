@@ -266,6 +266,8 @@ export const de: Record<TextKey, string> = {
   'poi.wheelchair.no': 'Nicht rollstuhlgerecht',
   'poi.website': 'Website',
   'poi.close': 'Schließen',
+  'poi.photoPrev': 'Vorheriges Foto',
+  'poi.photoNext': 'Nächstes Foto',
   'poi.more': 'Details zu {name} zeigen',
   'panels.hideProfile': 'Profil ausblenden',
   'panels.showProfile': 'Profil einblenden',

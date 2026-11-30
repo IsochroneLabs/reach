@@ -287,7 +287,10 @@ function cell(id: string, p: FitRequest): CellDetail {
           t.review_count = 118
           t.address = 'Beispielstraße 1, 72074 Tübingen'
           t.place_url = 'https://www.google.com/maps/search/?api=1&query=example'
-          if (typeof location !== 'undefined') t.photos = [new URL('/sample-place.svg', location.origin).href]
+          if (typeof location !== 'undefined') {
+            const photo = new URL('/sample-place.svg', location.origin).href
+            t.photos = [photo, `${photo}?2`]
+          }
         }
         if (mode === 'transit') {
           const walkOnly = row[9] < 0

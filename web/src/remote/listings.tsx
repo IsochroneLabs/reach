@@ -34,8 +34,8 @@ export interface Poi {
   /** rating 0–5 for the stars, and its worded text with the number of reviews (N33) */
   rating?: number
   ratingLabel?: string
-  /** photo URL, absolute or below the API base (N33, planned source) */
-  photo?: string
+  /** photo URLs, absolute or below the API base; the card pages through them (N38) */
+  photos?: string[]
   /** "open / closed at your trip time", worded; undefined = unknown */
   openLabel?: string
   /** credit link for photo and rating */
