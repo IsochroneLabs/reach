@@ -82,7 +82,8 @@ export function MapView({
   routes,
   pois,
   poiText,
-  universitySites,
+  universityShares,
+  buildingText,
   focus,
   label,
   popup,
@@ -109,8 +110,17 @@ export function MapView({
     choose: string
     avoid: string
   }
-  /** campus sites of the profile's programme; their buildings get the stronger outline */
-  universitySites: string[]
+  /** teaching buildings of the profile's programme (N31) → share of campus time; these get the
+   * stronger outline and their share on the building card */
+  universityShares: Record<string, number>
+  /** words of the building card (N35) */
+  buildingText: {
+    close: string
+    share: (percent: number) => string
+    shareArea: (percent: number) => string
+    teaching: string
+    institutes: string
+  }
   focus: LonLat | null
   label: string
   popup: { point: LonLat; content: ReactNode; onClose: () => void } | null
@@ -131,6 +141,7 @@ export function MapView({
   const [popupEl] = useState(() => document.createElement('div'))
   const [ready, setReady] = useState(false)
   const clickRef = useRef(onMapClick)
+  const buildingRef = useRef<(props: Record<string, unknown>, point: LonLat) => void>(() => {})
   const closeRef = useRef<(() => void) | null>(null)
 
   useEffect(() => {
@@ -251,11 +262,19 @@ export function MapView({
           onReady?.()
         })
         m.on('click', (e: MapMouseEvent) => {
+          // a university building shows its card (N35) instead of the cell under it
+          const b = m.queryRenderedFeatures(e.point, { layers: ['university-fill'] })[0]
+          if (b) {
+            buildingRef.current(b.properties ?? {}, [e.lngLat.lng, e.lngLat.lat])
+            return
+          }
           const f = m.queryRenderedFeatures(e.point, { layers: ['cells-fill'] })[0]
           clickRef.current([e.lngLat.lng, e.lngLat.lat], (f?.properties?.id as string) ?? null)
         })
-        m.on('mousemove', 'cells-fill', () => (m.getCanvas().style.cursor = 'pointer'))
-        m.on('mouseleave', 'cells-fill', () => (m.getCanvas().style.cursor = ''))
+        for (const layer of ['cells-fill', 'university-fill']) {
+          m.on('mousemove', layer, () => (m.getCanvas().style.cursor = 'pointer'))
+          m.on('mouseleave', layer, () => (m.getCanvas().style.cursor = ''))
+        }
         map.current = m
         // the side columns fold and resize (N30): keep the canvas the size of its box
         resizeObs.current = new ResizeObserver(() => m.resize())
@@ -493,13 +512,97 @@ export function MapView({
   }, [ready, activePoi, pinned])
 
 
-  // highlight the buildings of the programme's campus sites
+  // highlight the programme's teaching buildings (N31/N35)
   useEffect(() => {
     if (!ready || !map.current) return
-    const filter = ['in', ['get', 'site'], ['literal', universitySites]] as never
+    const ids = Object.keys(universityShares)
+    // ids are teaching buildings; data from before N31 names whole campus areas instead
+    const filter = [
+      'any',
+      ['in', ['coalesce', ['get', 'building_id'], ''], ['literal', ids]],
+      ['in', ['coalesce', ['get', 'area'], ''], ['literal', ids]],
+    ] as never
     map.current.setFilter('university-line-active', filter)
     map.current.setFilter('university-fill-active', filter)
-  }, [ready, universitySites])
+  }, [ready, universityShares])
+
+  // the card of a clicked university building (N35): name, address, the student's share of
+  // campus time there, the institutes of the official address list
+  const buildingPopup = useRef<Popup | null>(null)
+  const showBuildingCard = useCallback(
+    (props: Record<string, unknown>, point: LonLat) => {
+      const lib = ml.current
+      if (!lib || !map.current) return
+      buildingPopup.current?.remove()
+      const str = (k: string) => (typeof props[k] === 'string' && props[k] ? (props[k] as string) : null)
+      // MapLibre hands array properties back as JSON text
+      let institutes: string[] = []
+      try {
+        const raw = props.institutes
+        const list: unknown = typeof raw === 'string' ? JSON.parse(raw) : raw
+        if (Array.isArray(list)) institutes = list.filter((x): x is string => typeof x === 'string')
+      } catch {
+        institutes = []
+      }
+      const id = str('building_id')
+      const box = document.createElement('div')
+      box.className = 'poi-card building-card'
+      box.dataset.testid = 'building-card'
+      const title = document.createElement('p')
+      title.className = 'poi-card-title'
+      title.textContent = str('title') ?? str('name') ?? 'Universität Tübingen'
+      box.append(title)
+      const address = str('address')
+      if (address && !title.textContent.startsWith(address)) {
+        const p = document.createElement('p')
+        p.className = 'poi-card-detail'
+        p.textContent = address
+        box.append(p)
+      }
+      const pct = (x: number) => Math.max(1, Math.round(x * 100))
+      const share = id ? universityShares[id] : undefined
+      const area = str('area')
+      const areaShare = area ? universityShares[area] : undefined
+      const line =
+        share != null
+          ? buildingText.share(pct(share))
+          : areaShare != null
+            ? buildingText.shareArea(pct(areaShare))
+            : id
+              ? buildingText.teaching
+              : null
+      if (line) {
+        const p = document.createElement('p')
+        p.className = share != null || areaShare != null ? 'poi-card-open' : 'poi-card-open is-closed'
+        p.textContent = line
+        box.append(p)
+      }
+      if (institutes.length) {
+        const head = document.createElement('p')
+        head.className = 'poi-card-head'
+        head.textContent = buildingText.institutes
+        const ul = document.createElement('ul')
+        for (const line of institutes) {
+          const li = document.createElement('li')
+          li.textContent = line
+          ul.append(li)
+        }
+        box.append(head, ul)
+      }
+      const popup = new lib.Popup({ offset: 6, maxWidth: '280px', className: 'poi-popup is-pinned' })
+        .setLngLat(point)
+        .setDOMContent(box)
+        .addTo(map.current)
+      const btn = popup.getElement()?.querySelector('.maplibregl-popup-close-button')
+      btn?.setAttribute('aria-label', buildingText.close)
+      btn?.setAttribute('title', buildingText.close)
+      buildingPopup.current = popup
+    },
+    [universityShares, buildingText],
+  )
+  useEffect(() => {
+    buildingRef.current = showBuildingCard
+  }, [showBuildingCard])
 
   // hover card of a WG marker (N34), one at a time
   const listingPopup = useRef<Popup | null>(null)
