@@ -79,7 +79,7 @@ test('the trips of a WG are labelled on the map; hover shows details, a click pi
   const card = page.locator('.poi-popup')
   await expect(card).toContainText('Mo–Sa 07:00–22:00')
   await expect(card).toContainText('Open at your trip time')
-  // place details of the crawl (N38): photo, address, stars with reviews, credit link
+  // place details of the crawl (N40): photo, address, stars with reviews, credit link
   await expect(card.locator('.poi-card-photo')).toBeVisible()
   await expect(card).toContainText('Beispielstraße 1, 72074 Tübingen')
   await expect(card.locator('.poi-card-category')).toHaveText('Supermarkt')
@@ -89,7 +89,7 @@ test('the trips of a WG are labelled on the map; hover shows details, a click pi
   await grocery.click()
   await page.mouse.move(5, 5)
   await expect(card).toBeVisible() // pinned
-  // every photo of the place, one at a time (N38)
+  // every photo of the place, one at a time (N40)
   await expect(card.locator('.poi-card-gallery-nav')).toContainText('1 / 2')
   await card.getByRole('button', { name: 'Next photo' }).click()
   await expect(card.locator('.poi-card-gallery-nav')).toContainText('2 / 2')

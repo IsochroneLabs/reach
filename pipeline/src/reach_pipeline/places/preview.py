@@ -1,4 +1,4 @@
-"""A local preview of the crawled place details (notes N36): one HTML page, never published.
+"""A local preview of the crawled place details (notes N38): one HTML page, never published.
 
     uv run python -m reach_pipeline.places.preview [--config PATH]
 

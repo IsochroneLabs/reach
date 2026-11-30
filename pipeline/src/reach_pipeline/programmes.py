@@ -21,7 +21,7 @@ Steps (pure functions, vectorised):
 5. **Buildings → destinations:** official buildings closer than `cluster_radius_m` form one
    destination; shares below `min_share` are dropped and the rest renormalised. `members` lists
    every official building of the destination with teaching hours (most hours first), so the map
-   outlines all of them, not only the one the destination is named after (notes N39).
+   outlines all of them, not only the one the destination is named after (notes N41).
 
 Usage: `uv run python -m reach_pipeline.programmes build` → `config/campus_buildings.csv` and
 `config/programmes.csv` (reviewed and committed like `config/university_buildings.csv`).

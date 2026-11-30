@@ -8,11 +8,11 @@ Tübingen) and every building that holds a teaching building of ``config/campus_
 
 - ``building_id``: the teaching building it belongs to (null if no course is taught there), which
   the app matches with the programme's campus sites. A teaching building merges official
-  buildings closer than 60 m (``members`` in ``campus_buildings.csv``, N39): every member's
+  buildings closer than 60 m (``members`` in ``campus_buildings.csv``, N41): every member's
   footprint carries the teaching building's id, so the map outlines all of them;
 - ``title``, ``address``, ``institutes``: from the official address list, for the info card;
 
-Matching (N39): every address point takes its own footprint (the one it lies in, else the nearest
+Matching (N41): every address point takes its own footprint (the one it lies in, else the nearest
 free one); only footprints tagged as university also join the nearest point within 25 m, and only
 when no other official address is nearer. Building relations (multipolygons such as the
 Hörsaalzentrum Morgenstelle or the university library) are part of the export.
@@ -119,7 +119,7 @@ def members(
     teaching: list[tuple[Point, dict[str, str]]], official: list[tuple[Point, dict[str, str]]]
 ) -> list[tuple[Point, dict[str, str]]]:
     """The other official buildings of each merged teaching building, as points of that teaching
-    building (its row, the member's location), so their footprints get its id too (N39)."""
+    building (its row, the member's location), so their footprints get its id too (N41)."""
     by_title = {row["title"]: point for point, row in official}
     out = []
     for _, row in teaching:
@@ -179,7 +179,7 @@ def main() -> None:
 
     # Each address point gets its own footprint (the one it lies in, else the nearest). Only
     # footprints tagged as university also take the nearest point within MATCH_M, so the parts of
-    # a large complex join it but the neighbour houses of the old town do not (N39).
+    # a large complex join it but the neighbour houses of the old town do not (N41).
     tagged = [is_university(tags) for _, _, tags, _ in footprints]
     metrics = [m for _, m, _, _ in footprints]
     footprint_tree = STRtree(metrics)

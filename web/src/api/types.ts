@@ -143,7 +143,7 @@ export interface Trip {
   /** open at the time of the trip window; missing = unknown (N29) */
   open_in_window?: boolean
   /**
-   * Place details crawled from Google Maps (N38), only where the run has a crawl snapshot: the
+   * Place details crawled from Google Maps (N40), only where the run has a crawl snapshot: the
    * POI card shows them, else they are missing.
    */
   /** rating of the place at the source, 0–5 */
@@ -156,9 +156,9 @@ export interface Trip {
   place_url?: string
   /** address of the place at the source */
   address?: string
-  /** the source's main category, in German as the source writes it (N38) */
+  /** the source's main category, in German as the source writes it (N40) */
   category?: string
-  /** the source's business status if it says one, e.g. "Dauerhaft geschlossen" (N38) */
+  /** the source's business status if it says one, e.g. "Dauerhaft geschlossen" (N40) */
   business_status?: string
   /** set when the opening hours come from the source, not from OpenStreetMap */
   opening_hours_source?: 'google_maps'

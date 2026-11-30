@@ -1,4 +1,4 @@
-"""Google Maps as a place source (notes N36): rating, opening hours and photos of a place.
+"""Google Maps as a place source (notes N38): rating, opening hours and photos of a place.
 
 How it works (all of it is Google's own web front end, no key, no account):
 
@@ -14,7 +14,7 @@ defensively, and a place without the fields we need is skipped instead of guesse
 parse a synthetic answer of the same shape (no recorded Google data in the repository).
 
 **This breaks Google's terms; the photos are not ours.** It is the local preview
-provider Juju asked for (notes N36); it stays switched off in the config and out of the
+provider Juju asked for (notes N38); it stays switched off in the config and out of the
 production refresh until there is a permission or an API key.
 """
 

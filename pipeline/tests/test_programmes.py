@@ -134,5 +134,5 @@ def test_destinations_cluster_drop_small_shares_and_normalise() -> None:
     assert [float(x) for x in row["shares"].split("|")] == pytest.approx([11 / 19, 8 / 19], 1e-3)
     assert set(b["building_id"]) == {"a", "b", "m"}
     assert b.set_index("building_id").loc["a", "name"] == "Building A (A 1)"
-    # the merged destination names all its taught buildings for the map (N39)
+    # the merged destination names all its taught buildings for the map (N41)
     assert b.set_index("building_id")["members"].to_dict() == {"a": "A|A2", "b": "B", "m": "M"}

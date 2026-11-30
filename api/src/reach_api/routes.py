@@ -366,7 +366,7 @@ WHERE destination_id = %(id)s AND photo_index = %(index)s
 
 @router.get("/photos/{destination_id}/{photo_index}")
 async def photo(destination_id: str, photo_index: int, d: D) -> Response:
-    """One photo of a place (notes N38), from the run: the browser never asks the source."""
+    """One photo of a place (notes N40), from the run: the browser never asks the source."""
     exists = await d.db.fetch(Q_MEDIA_EXIST)
     if not (exists and exists[0]["ok"]):
         raise HTTPException(404, "this run has no place photos")

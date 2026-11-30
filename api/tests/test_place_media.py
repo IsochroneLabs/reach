@@ -1,4 +1,4 @@
-"""Place details crawled from Google Maps on a trip (notes N38), without a database."""
+"""Place details crawled from Google Maps on a trip (notes N40), without a database."""
 
 from __future__ import annotations
 

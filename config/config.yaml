@@ -464,17 +464,17 @@ listings:
     flat: /wohnungen-in-Tuebingen.127.2.1.{page}.html
   # Polite crawling: one request at a time, at least request_interval_s apart; generic client name,
   # no personal contact data (AGENTS.md).
-  # 30 s (was 20; Juju 30 Nov 2026, N37): slower instead of hidden; daily runs fetch only new ads.
+  # 30 s (was 20; Juju 30 Nov 2026, N39): slower instead of hidden; daily runs fetch only new ads.
   request_interval_s: 30
   timeout_s: 30
   user_agent: "reach-student-project (University of Tuebingen course project)"
-  # On a block or captcha page: wait, try again, then write a partial snapshot (notes N37).
+  # On a block or captcha page: wait, try again, then write a partial snapshot (notes N39).
   block_pause_s: 900
   block_retries: 3
-  # Timeouts, network errors and 5xx: retry after 30, 60, 120 s, then a partial snapshot (N37).
+  # Timeouts, network errors and 5xx: retry after 30, 60, 120 s, then a partial snapshot (N39).
   network_retries: 3
   network_backoff_s: 30
-  # Warn when fewer ads are found than the search says it has (notes N37).
+  # Warn when fewer ads are found than the search says it has (notes N39).
   min_complete_share: 0.95
   # Listings missing from the search pages are dropped after this many days (O24).
   retention_days: 3
@@ -483,11 +483,11 @@ listings:
   description_max_chars: 400
   title_max_chars: 120
 
-# Place details (photos, rating, opening hours) of Google Maps for a local preview (notes N36).
+# Place details (photos, rating, opening hours) of Google Maps for a local preview (notes N38).
 # Off here: run it with a local copy of this file that sets `enabled: true`, e.g.
 # `uv run python -m reach_pipeline.places.crawl --config <copy>`, then `… places.preview`.
 # Not part of `make refresh`, nothing goes into PostGIS or the app. Google's terms forbid the
-# scraping and the photos are not ours (N33, N36): the results stay on the computer that ran
+# scraping and the photos are not ours (N33, N38): the results stay on the computer that ran
 # it; the team decides on a licensed source (Places API or OSM + Wikimedia) for production.
 place_media:
   enabled: false
@@ -499,7 +499,7 @@ place_media:
   # A place of the source further away than this from our OSM point is not our place.
   max_match_distance_m: 250
   # Places without a name (most sport pitches, many parks): searched as "<category> <nearest
-  # street>, <city>" and matched only this close (notes N38).
+  # street>, <city>" and matched only this close (notes N40).
   unnamed_street_max_m: 250
   unnamed_max_match_distance_m: 75
   # ... and only this close when their type has no category words below

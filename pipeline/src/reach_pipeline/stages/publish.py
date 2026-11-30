@@ -252,7 +252,7 @@ def tables(ctx: RunContext) -> dict[str, pd.DataFrame]:
         dest, lab, details, osm_details.window_times(ctx.config)
     )
     # photos, rating, hours and address crawled from Google Maps, if this computer has a
-    # snapshot (notes N36, N38); otherwise both tables stay empty
+    # snapshot (notes N38, N40); otherwise both tables stay empty
     ids_types = pd.concat(
         [dest[["destination_id", "destination_type"]]]
         + ([lab[["destination_id", "destination_type"]]] if lab is not None else [])
