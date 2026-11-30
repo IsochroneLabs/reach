@@ -539,6 +539,10 @@ place_media:
   # Stop after this many searches in a row without a readable answer (failed places are asked
   # again by the next run).
   max_consecutive_failures: 5
+  # ... then wait failure_pause_s and go on, at most max_pauses times (0 = stop at once); Google
+  # stops answering after about an hour of searches and answers again after a pause.
+  failure_pause_s: 900
+  max_pauses: 8
 
 # API (arch. §9), read by reach_api.settings; the pipeline ignores this section. DRAFT.
 api:
