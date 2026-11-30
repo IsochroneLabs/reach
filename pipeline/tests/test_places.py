@@ -1,0 +1,139 @@
+"""Place details crawl (notes N36): parsing, matching, resuming and the preview, without network.
+
+The search answer below is synthetic: it only has the shape the parser reads (no recorded data
+of the source in the repository).
+"""
+
+from __future__ import annotations
+
+import json
+from pathlib import Path
+
+import geopandas as gpd
+import pandas as pd
+import pytest
+from shapely.geometry import Point
+
+from reach_pipeline.places import crawl, preview
+from reach_pipeline.places.base import hours_text, hours_to_osm
+from reach_pipeline.places.google import Blocked, parse_places, resized
+
+
+def _place(name: str, lat: float, lon: float, rating: float, reviews: int) -> list:
+    data: list = [None] * 210
+    data[4] = [None] * 7 + [rating, reviews]
+    data[7] = ["https://example.org/"]
+    data[9] = [None, None, lat, lon]
+    data[11] = name
+    data[39] = "Teststraße 1, 72074 Tübingen"
+    data[78] = "place-1"
+    monday = ["Montag", 1, None, [["8–20 Uhr", [[8], [20]]]]]
+    saturday = ["Samstag", 6, None, [["8–14 Uhr", [[8], [14, 30]]]]]
+    sunday = ["Sonntag", 7, None, [["Geschlossen"]]]
+    data[203] = [[monday, saturday, sunday]]
+    data[72] = [[[None] * 6 + [["https://lh5.example/p/abc=w163-h92-k-no", None, [163, 92]]]]]
+    return data
+
+
+def payload(*places: list) -> str:
+    return ")]}'\n" + json.dumps([None, [[None, places[0]], *[[None, p] for p in places[1:]]]])
+
+
+def test_parse_reads_name_point_rating_hours_photos() -> None:
+    (place,) = parse_places(payload(_place("Markt am Test", 48.52, 9.05, 4.4, 120)), photo_limit=2)
+    assert place.name == "Markt am Test"
+    assert (place.lat, place.lon) == (48.52, 9.05)
+    assert (place.rating, place.review_count) == (4.4, 120)
+    assert place.hours == {0: [("08:00", "20:00")], 5: [("08:00", "14:30")]}
+    assert place.website == "https://example.org/"
+    assert [p.url for p in place.photos] == ["https://lh5.example/p/abc=w163-h92-k-no"]
+
+
+def test_parse_rejects_a_page_that_is_not_data() -> None:
+    with pytest.raises(Exception, match="unexpected answer"):
+        parse_places("<html>consent</html>")
+
+
+def test_blocked_is_an_external_error_the_crawl_stops_on() -> None:
+    assert issubclass(Blocked, Exception)
+
+
+def test_hours_in_osm_syntax_and_as_text() -> None:
+    hours = {d: [("08:00", "20:00")] for d in range(5)} | {5: [("08:00", "14:00")]}
+    assert hours_to_osm(hours) == "Mo-Fr 08:00-20:00; Sa 08:00-14:00"
+    assert hours_text(hours, german=True) == "Mo–Fr 08:00–20:00, Sa 08:00–14:00"
+    assert hours_to_osm({}) is None
+
+
+def test_resized_photo_url() -> None:
+    assert resized("https://x/p=w163-h92-k-no", 640, 360) == "https://x/p=w640-h360-k-no"
+    assert resized("https://x/p", 640, 360) == "https://x/p=w640-h360-k-no"
+
+
+def test_name_matching_needs_a_shared_word() -> None:
+    assert crawl.name_matches("EDEKA Schöck", "EDEKA Schöck Tübingen")
+    assert not crawl.name_matches("Lidl", "Aldi Süd")  # short words say nothing
+    assert not crawl.name_matches("Stadtbibliothek", "Universitätsbibliothek")
+
+
+def _run(tmp_path: Path) -> Path:
+    vdir = tmp_path / "runs" / "20261130T000000Z" / "validate"
+    vdir.mkdir(parents=True)
+    dest = gpd.GeoDataFrame(
+        {
+            "destination_id": ["park:1", "park:1", "grocery:2", "doctor:3"],
+            "destination_type": ["park", "park", "grocery", "doctor"],
+            "name": ["Anlagenpark", "Anlagenpark", "EDEKA Schöck", None],
+        },
+        geometry=[Point(503000, 5373000)] * 4,
+        crs=crawl.CRS,
+    )
+    dest.to_parquet(vdir / "destinations.parquet")
+    return vdir
+
+
+def test_wanted_asks_once_per_place_and_skips_unnamed(tmp_path: Path) -> None:
+    vdir = _run(tmp_path)
+    places = crawl.wanted(None, vdir, None)  # type: ignore[arg-type]
+    assert list(places["destination_id"]) == ["park:1", "grocery:2"]
+
+
+def test_earlier_snapshots_are_known_newest_first(tmp_path: Path) -> None:
+    for snap, status in (("20261127T000000Z", "no_match"), ("20261130T000000Z", "matched")):
+        (tmp_path / snap).mkdir()
+        rows = [{"destination_id": "park:1", "status": status}]
+        crawl.write(tmp_path / snap, rows, [])
+    (tmp_path / "20261128T000000Z").mkdir()
+    crawl.write(tmp_path / "20261128T000000Z", [{"destination_id": "grocery:2"}], [])
+    known = crawl.previous(tmp_path)
+    assert known is not None
+    assert set(known["destination_id"]) == {"park:1", "grocery:2"}
+    assert known.set_index("destination_id").loc["park:1", "status"] == "matched"
+
+
+def test_preview_page_lists_ours_next_to_the_source(tmp_path: Path) -> None:
+    vdir = _run(tmp_path)
+    table = preview.ours(vdir).merge(
+        pd.DataFrame(
+            [
+                {
+                    "destination_id": "grocery:2",
+                    "name": "EDEKA Schöck <b>",
+                    "address": "Teststraße 1",
+                    "rating": 4.4,
+                    "review_count": 120,
+                    "opening_hours": "Mo-Sa 08:00-20:00",
+                    "website": "https://example.org/",
+                    "match_distance_m": 12.0,
+                    "status": "matched",
+                }
+            ]
+        ),
+        on="destination_id",
+        how="left",
+    )
+    html = preview.page(table, {"grocery:2": ["photos/grocery_2_0.jpg"]})
+    assert "EDEKA Schöck &lt;b&gt;" in html  # the source's text is escaped
+    assert "★★★★☆ 4.4 (120)" in html
+    assert 'src="photos/grocery_2_0.jpg"' in html
+    assert 'data-status="not_asked"' in html  # the park was not asked yet

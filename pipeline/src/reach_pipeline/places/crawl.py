@@ -103,16 +103,28 @@ def wanted(cfg: Config, vdir: Path, limit: int | None) -> gpd.GeoDataFrame:
         lab = gpd.read_parquet(labels)
         frames.append(lab[["destination_id", "destination_type", "name", "geometry"]])
     out = gpd.GeoDataFrame(pd.concat(frames, ignore_index=True), crs=CRS)
-    out = out[out["name"].astype(str).str.len() > 0]
+    # a place with several points (a park with several entrances) is asked about once; a place
+    # without a name cannot be searched
+    out = out.drop_duplicates("destination_id")
+    out = out[out["name"].fillna("").astype(str).str.strip().str.len() > 0]
     if limit:
         out = out.head(limit)
     return out
 
 
 def previous(root: Path) -> pd.DataFrame | None:
-    """The rows of the last snapshot, so a second run does not ask again."""
+    """The rows of all earlier snapshots (newest wins), so a second run does not ask again."""
     snaps = sorted(root.glob("*/places.parquet"))
-    return pd.read_parquet(snaps[-1]) if snaps else None
+    if not snaps:
+        return None
+    frames = [pd.read_parquet(s) for s in reversed(snaps)]
+    return pd.concat(frames, ignore_index=True).drop_duplicates("destination_id")
+
+
+def write(out_dir: Path, rows: list[dict[str, Any]], photos: list[dict[str, Any]]) -> None:
+    """Write the snapshot so far (also after a block or Ctrl-C: nothing asked is lost)."""
+    pd.DataFrame(rows, columns=PLACE_COLUMNS).to_parquet(out_dir / "places.parquet", index=False)
+    pd.DataFrame(photos, columns=PHOTO_COLUMNS).to_parquet(out_dir / "photos.parquet", index=False)
 
 
 def download_photos(client: GoogleMaps, place, cfg: PlaceMedia) -> list[tuple[str, str, bytes]]:
@@ -166,6 +178,8 @@ def run(
     rows: list[dict[str, Any]] = []
     photos: list[dict[str, Any]] = []
     matched = skipped = 0
+    todo = int((~places["destination_id"].isin(known)).sum())
+    log.info("places: %d places to ask about, %d known from earlier snapshots", todo, len(known))
     try:
         for row in places.itertuples():
             destination_id = row.destination_id
@@ -248,25 +262,22 @@ def run(
                         "bytes": data,
                     }
                 )
-            if matched % 25 == 0:
-                log.info("places: %d places, %d matched", len(rows), matched)
+            if len(rows) % 25 == 0:
+                log.info("places: %d / %d places, %d matched", len(rows), todo, matched)
+                write(out_dir, rows, photos)
     finally:
         if client is None:
             own.close()
-
-    frame = pd.DataFrame(rows, columns=PLACE_COLUMNS)
-    photo_frame = pd.DataFrame(photos, columns=PHOTO_COLUMNS)
-    frame.to_parquet(out_dir / "places.parquet", index=False)
-    photo_frame.to_parquet(out_dir / "photos.parquet", index=False)
-    log.info(
-        "places: %s: %d places (%d matched, %d skipped, %d requests), %d photos",
-        snapshot_id,
-        len(frame),
-        matched,
-        skipped,
-        own.requests,
-        len(photo_frame),
-    )
+        write(out_dir, rows, photos)
+        log.info(
+            "places: %s: %d places (%d matched, %d skipped, %d requests), %d photos",
+            snapshot_id,
+            len(rows),
+            matched,
+            skipped,
+            own.requests,
+            len(photos),
+        )
     return out_dir
 
 
