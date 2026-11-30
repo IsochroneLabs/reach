@@ -560,6 +560,9 @@ class PlaceMedia(_Model):
     retention_snapshots: int = Field(default=3, ge=1)
     # Searches in a row without a readable answer before the crawl stops (notes N40).
     max_consecutive_failures: int = Field(default=5, ge=1)
+    # Then wait this long and go on, at most max_pauses times, before the crawl stops.
+    failure_pause_s: float = Field(default=900, ge=0)
+    max_pauses: int = Field(default=0, ge=0)
 
 
 class Config(_Model):
