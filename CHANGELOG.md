@@ -4,6 +4,7 @@ All notable changes to this project are documented in this file.
 
 ## [Unreleased]
 
+- University buildings (N35): the programme's teaching buildings are outlined building by building, and a click on any university building shows its name, address, institutes and the student's share of campus time there
 - WG search (N34): an opened WG shows all facts of the ad on top with the other ads below, filters and sort like WG-Gesucht for list and map, hover cards on the WG squares, and POIs can be swapped for another nearby place or avoided (kept in the browser, listed in the profile)
 - *Find* opens on the map alone (both columns folded), shows every WG as a clickable square that opens its detail, and the POI card shows photo, rating and opening hours instead of the trip time (N33; photo and rating source still open)
 - Campus at building level from Alma's real programmes (N31): each course's modules and programmes are read from its Alma page; a programme's teaching buildings are weighted by its compulsory session hours (per parallel group); the profile searches Alma's programmes (subject and degree) and names the buildings with their shares (methodology v1.6, data contract v1.5.0)
