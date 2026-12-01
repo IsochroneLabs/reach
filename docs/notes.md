@@ -793,6 +793,17 @@ anonymised or synthetic.
   on Juju's computer and are not published. The branch also holds the 27 Nov drafts of the run
   schema, API and POI card fields for the place details; they are not part of the data contract
   (Juju: "warte damit").
+  **Long crawls (30 Nov, evening):** Google stops answering after about an hour of searches.
+  After `max_consecutive_failures` the crawl now writes what it has, waits `failure_pause_s`
+  (900 s) and goes on, at most `max_pauses` (8) times before it stops. `--since <snapshot id>`
+  goes on with a refresh that stopped: only snapshots from that id on count as asked, so the
+  answers of the older crawl it refreshes are asked again.
+  **Slow crawl (1 Dec, night):** Google answers some searches with a binary page
+  (`application/octet-stream`, no compression we can read) instead of the data; the same search
+  gives the data minutes later. Five tries with other headers cost about 80 s per such place and
+  never helped, so a failure took most of the time (25 places in 6 min instead of about 2). Now
+  one more try after 10 s, then the place is marked failed and the next run asks again. A Mac
+  that sleeps also stops the crawl: run it under `caffeinate`.
 - **Decision open for production:** licensed source for photos, ratings and hours: Google Places
   API (key, billing account, Google's caching limits, conflicts with rule 8 if fetched at
   runtime) or OSM + Wikimedia Commons (free, credit needed, no ratings).

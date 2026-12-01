@@ -526,6 +526,45 @@ class Listings(_Model):
         return v
 
 
+class PlaceMedia(_Model):
+    """Place details (photos, rating, opening hours) of Google Maps, local preview (notes N38).
+
+    The crawl is a step of its own: not part of `make refresh`, nothing goes into PostGIS. It
+    stays switched off in the repository (Google's terms forbid scraping; the Places API needs
+    a key and an account): a local copy of the config switches it on.
+    """
+
+    enabled: bool = False
+    provider: Literal["google_maps"] = "google_maps"
+    # Polite crawling: one request at a time, at least request_interval_s apart.
+    request_interval_s: float = Field(default=1.5, ge=0.5)
+    timeout_s: float = Field(default=30, gt=0)
+    user_agent: str = Field(min_length=1)
+    # A place of the source further away than this from our point is not our place.
+    max_match_distance_m: float = Field(default=250, gt=0)
+    # A place without a name is searched as "<category> <nearest street>, <city>" (the nearest
+    # address within unnamed_street_max_m) and must lie this close: with category words for its
+    # type unnamed_max_match_distance_m, without them unchecked_max_match_distance_m (notes N40).
+    unnamed_street_max_m: float = Field(default=250, gt=0)
+    unnamed_max_match_distance_m: float = Field(default=75, gt=0)
+    unchecked_max_match_distance_m: float = Field(default=40, gt=0)
+    # Destination type, or "type:label" for a sport/hobby category, → words of which one must
+    # occur in one of the source's categories (case-insensitive). A type without words (e.g. a
+    # new one) is still searched, by name and distance only.
+    categories: dict[str, list[str]] = Field(default_factory=dict)
+    photos_per_destination: int = Field(default=2, ge=0, le=10)
+    photo_width_px: int = Field(default=640, ge=64, le=2000)
+    photo_height_px: int = Field(default=360, ge=64, le=2000)
+    # 0 = every destination of the run.
+    max_destinations: int = Field(default=0, ge=0)
+    retention_snapshots: int = Field(default=3, ge=1)
+    # Searches in a row without a readable answer before the crawl stops (notes N40).
+    max_consecutive_failures: int = Field(default=5, ge=1)
+    # Then wait this long and go on, at most max_pauses times, before the crawl stops.
+    failure_pause_s: float = Field(default=900, ge=0)
+    max_pauses: int = Field(default=0, ge=0)
+
+
 class Config(_Model):
     data_dir: Path
     # Time zone of the trip windows (meth. §5).
@@ -555,6 +594,8 @@ class Config(_Model):
     database: Database
     cleanup: Cleanup
     listings: Listings | None = None
+    # Optional: the place details crawl (`python -m reach_pipeline.places.crawl`, notes N38).
+    place_media: PlaceMedia | None = None
     # Read and validated by reach_api.settings; kept as is here.
     api: dict[str, Any] = Field(default_factory=dict)
 
