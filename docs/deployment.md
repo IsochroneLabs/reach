@@ -1,6 +1,6 @@
 # Deployment — reach
 
-> **Status:** v1.1 draft (23 Nov 2026). How code reaches users: environments, workflows, secrets,
+> **Status:** v1.2 draft (30 Nov 2026). How code reaches users: environments, workflows, secrets,
 > required checks and the server runbook. Architecture: [`architecture.md`](architecture.md) §11.
 > Cloudflare product checked in S0.5 (Workers static assets); server and access settled on
 > 23 Nov 2026 (architecture O18–O21): team home server, Cloudflare Tunnel, own domain.
@@ -22,7 +22,7 @@
 | Local | `cd web && npm run dev` (proxies `/api` to the local API) | `make up` | test clip or Tübingen |
 | CI | build + Playwright with API fixtures | disposable PostGIS for contract tests; Docker builds without push | fixtures in the repo |
 | Preview | Cloudflare Workers Preview `pr-<number>` per same-repository PR, `dev` for the dev branch, `deploy-test` for a dispatch test | production API, read-only (O21) | production |
-| Production | Cloudflare Worker `reach` (static assets) at `<domain>` (fallback `reach.<subdomain>.workers.dev`) | team home server (O18) at `api.<domain>` through the Cloudflare Tunnel (O19) | weekly refresh on the server |
+| Production | Cloudflare Worker `reach` at `reach-tuebingen.de` (fallback `reach.<subdomain>.workers.dev`) | Debian ProDesk at `api.reach-tuebingen.de` through the Cloudflare Tunnel (O18–O19) | weekly refresh on the server (S3.1) |
 
 ## Cloudflare product and billing (checked 22 Nov 2026)
 
@@ -40,10 +40,10 @@ pricing if request-time Worker logic or another paid Cloudflare product is added
 Previews: `wrangler preview --name <name>` creates or
 updates a Preview of the same Worker at `<name>-reach.<subdomain>.workers.dev` with its own
 settings; Preview URLs are public ([Previews](https://developers.cloudflare.com/workers/previews/)).
-Production URL: `https://<domain>` (Workers custom domain, O20); `reach.<subdomain>.workers.dev` stays reachable as fallback. Deploys use the official
-[`cloudflare/wrangler-action`](https://github.com/cloudflare/wrangler-action) pinned to a commit
-SHA, with Wrangler pinned in the workflows (`WRANGLER_VERSION`). The API and pipelines remain on
-the project server; Cloudflare hosts the frontend assets only.
+The production URL is `https://reach-tuebingen.de`. The Worker also serves
+`reach.<subdomain>.workers.dev`. Both workflow paths pin Wrangler to `WRANGLER_VERSION`.
+Preview jobs use the pinned [Wrangler action](https://github.com/cloudflare/wrangler-action).
+Production calls Wrangler directly for publish and explicit version rollback.
 
 ## Workflows
 
@@ -62,32 +62,28 @@ SHA being deployed). Jobs (names become the required checks):
 
 ### `deploy.yml`
 
-Triggers: push to `main`; `workflow_dispatch` with inputs `sha` (empty = head of the selected
-branch) and `target` (`preview` default, or `production`). `workflow_dispatch` works only once the
-workflow exists on the default branch `dev` (GitHub docs, checked 21 Nov 2026). `target:
-production` is refused unless the run starts from `main` and the SHA is on `main`; a preview
-dispatch from any branch tests the whole flow without touching production.
-`concurrency: deploy` without cancelling a running deploy; top-level `permissions: {}`, each job
-declares its own.
+A release PR merge triggers `deploy.yml` through a push to `main`. Manual dispatch accepts an
+optional full `sha` (default: selected branch head) and the targets below. The workflow serializes
+deploys with `concurrency: deploy` and every job declares its permissions.
 
-1. `resolve` — resolves the SHA and the target; picks the environment (`production` or `preview`).
-2. `ci` — `ci.yml` on that SHA (reusable workflow).
-3. `images` — build and push `ghcr.io/<owner>/reach-api` and `reach-pipeline`, tagged with the
-   full SHA (`packages: write` only here, `GITHUB_TOKEN`).
-4. `frontend` — build with `VITE_BUILD_SHA` and `VITE_API_BASE`, then `wrangler deploy`
-   (production) or `wrangler preview --name deploy-test` (preview). No npm cache in jobs that
-   publish.
-5. `backend` — **skipped with a warning while `DEPLOY_HOST` is missing** (until S1.5); fails if
-   the server secrets exist before the deploy steps are written (S1.5).
-6. `smoke` — Playwright smoke tests against the deployed URL: page loads, shows the deployed SHA
-   (also in `<meta name="build-sha">`), deep links fall back to the app. API health, fit and cell
-   requests are added with the backend (S1.5/S1.10).
-7. `rollback` — production only, if `smoke` or `backend` failed: rebuilds and redeploys the last
-   SHA a push to `main` deployed successfully (`wrangler deploy`); backend rollback follows in
-   S1.5. Not `wrangler rollback`: without a version id it returns to the version *uploaded*
-   before the latest, which may never have been live.
-8. `report` — SHA, target, URL, image tags and job results in the run summary; on any failure a
-   message to `TEAM_WEBHOOK_URL` (`{"text": …}`) and a failed run.
+| Target | Flow |
+|---|---|
+| `production` | Runs from `main` with a SHA reachable from `main`. CI checks the SHA and publishes both GHCR images with its full SHA. The production job builds the frontend, checks SSH and stages the Compose spec, config and images. It deploys the Worker, runs migrations through the release pipeline image, then starts the release API. Playwright checks the canonical frontend and build SHA. The public API must return the same `build_sha` and allow the canonical frontend origin. |
+| `preview` (default) | Runs CI, deploys the Cloudflare Preview `deploy-test` with `PREVIEW_API_BASE`, runs Playwright and reports the result. |
+| `drill` | Runs CI and uses a disposable Compose project and a loopback web server on the runner. It deploys a healthy release, deliberately fails the next release's frontend SHA check, then verifies both components were restored and a PostGIS row survived. The drill uses no Cloudflare, GHCR or ProDesk credentials. |
+
+The server records the last verified SHA and its Cloudflare Worker version in
+`/opt/reach/verified-release` after both components pass. On deployment or smoke failure, the
+workflow attempts both recoveries and checks the restored pair. It activates the saved Compose
+bundle and rolls the Worker back by explicit version ID. It preserves the PostGIS volume,
+routing data and applied migrations. Keep release migrations compatible with the preceding API
+so it can run against the migrated database.
+
+The first release captures the active production Worker version when one exists. On failure it
+restores that version and stops the candidate API. If there was no active version, the candidate
+frontend may remain served until the run can be retried. The report stays failed after a rollback
+and shows the restored SHA after verification. Production and preview failures notify
+`TEAM_WEBHOOK_URL` when configured.
 
 ## Secrets, variables and settings
 
@@ -100,22 +96,26 @@ repository or in logs.
 2. API token: My Profile or Manage Account → **Account API Tokens** → Create Token → template
    **Edit Cloudflare Workers** (as recommended in Cloudflare's
    [GitHub Actions guide](https://developers.cloudflare.com/workers/ci-cd/external-cicd/github-actions/))
-   → Account Resources: only the team account; Zone Resources: only the reach domain (needed for
-   the Workers custom domain, O20; exact permission **[VERIFY]** when the domain exists) → TTL until 28 Feb 2027 → Create → copy once
-   into the GitHub secrets below. The same token may serve both environments; two tokens can be
-   revoked separately.
+   → Account Resources: only the team account. For the production token, grant
+   **Zone → Workers Routes → Write** on `reach-tuebingen.de` for the custom domain.
+   Create the tokens with an expiry and put them in the matching GitHub environments.
+   [Workers permissions](https://developers.cloudflare.com/workers/authorization/workers/)
 3. Account ID: Workers & Pages overview, right column.
-4. Domain (O20): buy it with Cloudflare Registrar (or move its nameservers to Cloudflare); then
-   Workers & Pages → `reach` → Settings → Domains & Routes → add `<domain>` as custom domain.
-5. Tunnel (O19): Zero Trust → Networks → Tunnels → Create a tunnel (cloudflared) → name `reach` →
-   copy the **tunnel token** into the server's `.env` (`CLOUDFLARE_TUNNEL_TOKEN`), never into GitHub.
-   Public hostnames: `api.<domain>` → `http://api:8000`; `ssh.<domain>` → `ssh://host.docker.internal:22`
-   (`cloudflared` runs in Docker; `compose.prod.yaml` maps `host.docker.internal` with
-   `extra_hosts: host-gateway`, S1.5).
-6. Access for SSH: Zero Trust → Access → Applications → Self-hosted → `ssh.<domain>`; policy 1:
-   the team's e-mails (browser login for people); policy 2: *Service Auth* with a new **service
-   token** `github-deploy` (Access → Service credentials) → its Client ID and Secret go into the
-   GitHub environment `production` below. TTL until 28 Feb 2027.
+4. Confirm the zone `reach-tuebingen.de` is active in the Worker account. Check
+   that the apex is available for the `reach` Worker's **Custom Domain**.
+   The production workflow attaches the hostname from `WEB_URL` using Wrangler.
+5. In Zero Trust → Networks → Tunnels, create a remotely managed Cloudflared tunnel named
+   `reach`. Record its connector token in the ProDesk's `CLOUDFLARE_TUNNEL_TOKEN`.
+6. Under the tunnel's published application routes, add
+   `api.reach-tuebingen.de` → `http://api:8000` and
+   `ssh.reach-tuebingen.de` → `ssh://host.docker.internal:22`. Use the tunnel's Docker
+   host-gateway address for SSH. The public API route serves the application.
+7. In Access → Service credentials, create the `github-deploy` service token. In
+   Access → Applications, create a self-hosted application for `ssh.reach-tuebingen.de`.
+   Add a **Service Auth** policy whose Include rule is the `github-deploy` token. Put the
+   client ID and secret in the GitHub `production` environment. Socke uses LAN SSH for
+   administration. The runner client receives the token through `TUNNEL_SERVICE_TOKEN_ID`
+   and `TUNNEL_SERVICE_TOKEN_SECRET`.
 
 ### GitHub (Settings → Environments)
 
@@ -126,13 +126,13 @@ repository or in logs.
 | `CLOUDFLARE_API_TOKEN` | secret | `wrangler deploy` of the frontend and rollback | S0.6 |
 | `CLOUDFLARE_ACCOUNT_ID` | variable | target account for Wrangler | S0.6 |
 | `TEAM_WEBHOOK_URL` | secret | failure message of deploy and rollback (incoming webhook, posting only); optional, a warning if missing | S0.6 |
-| `WEB_URL` | variable | production URL, fallback if Wrangler prints none (`https://reach.<subdomain>.workers.dev`) | S0.6 |
-| `API_BASE` | variable | public API URL for the web build: `https://api.<domain>`; leave unset until the backend runs | S1.5 |
-| `DEPLOY_HOST` | variable | SSH hostname behind Access: `ssh.<domain>` | S1.5 |
+| `WEB_URL` | variable | canonical frontend and smoke URL, `https://reach-tuebingen.de` | S1.5 |
+| `API_BASE` | variable | `https://api.reach-tuebingen.de/api` (include `/api`, omit trailing slash) | S1.5 |
+| `DEPLOY_HOST` | variable | `ssh.reach-tuebingen.de` | S1.5 |
 | `DEPLOY_USER` | variable | deploy user on the server (`reach-deploy`) | S1.5 |
 | `DEPLOY_SSH_KEY` | secret | private key of the deploy user (ed25519, used only by `deploy.yml`) | S1.5 |
-| `DEPLOY_KNOWN_HOSTS` | secret | host key line of the server (`ssh-keyscan` through the tunnel, checked once by hand) | S1.5 |
-| `CF_ACCESS_CLIENT_ID`, `CF_ACCESS_CLIENT_SECRET` | secrets | Access service token `github-deploy`; `cloudflared access ssh` uses it as ProxyCommand (flag names **[VERIFY]** with `cloudflared access ssh --help`) | S1.5 |
+| `DEPLOY_KNOWN_HOSTS` | secret | `ssh.reach-tuebingen.de ssh-ed25519 <public-key>`, obtained on the Debian host over LAN | S1.5 |
+| `CF_ACCESS_CLIENT_ID`, `CF_ACCESS_CLIENT_SECRET` | secrets | Client ID and secret of the `github-deploy` Access service token | S1.5 |
 
 **`preview`** — Deployment branches: *No restriction* (PR branches and `dev` deploy previews).
 
@@ -140,7 +140,7 @@ repository or in logs.
 |---|---|---|---|
 | `CLOUDFLARE_API_TOKEN` | secret | `wrangler preview` in `ci.yml` and preview dispatches | S0.5 |
 | `CLOUDFLARE_ACCOUNT_ID` | variable | target account | S0.5 |
-| `PREVIEW_API_BASE` | variable | API URL for previews: `https://api.<domain>` (O21); unset = previews show "API not deployed yet" | from S1.5 |
+| `PREVIEW_API_BASE` | variable | Set to `https://api.reach-tuebingen.de/api` after the first production deploy (O21) | S1.5 |
 | `TEAM_WEBHOOK_URL` | secret | failure message of preview dispatches | optional |
 
 Risk: a secret in `preview` is usable by workflows on any branch of this repository, and the
@@ -151,7 +151,8 @@ every PR preview.
 **Repository settings:** Actions → General → Workflow permissions: *Read repository contents*
 (jobs ask for more themselves). GHCR: the first `images` run creates the packages `reach-api` and
 `reach-pipeline` in the organisation; the organisation must allow members/Actions to create
-packages, and package visibility decides whether the server needs `GHCR_READ_TOKEN`.
+packages. Public packages are pullable anonymously. For private packages, the ProDesk deploy
+account needs a classic token with `read:packages` and read access to both packages.
 
 ### Server `.env` (never in GitHub)
 
@@ -160,7 +161,8 @@ packages, and package visibility decides whether the server needs `GHCR_READ_TOK
 | `POSTGRES_PASSWORD` | PostGIS superuser (migrations only) |
 | `APP_READ_PASSWORD`, `PIPELINE_WRITE_PASSWORD`, `SUPERVISOR_READ_PASSWORD` | DB roles (`supervisor_read` [VERIFY], A5) |
 | `FAILURE_WEBHOOK_URL` | Failure message of the scheduled refresh |
-| `GHCR_READ_TOKEN` | Only if the images are private: pull from GHCR (classic token, `read:packages`) |
+| `DATABASE_URL_API`, `DATABASE_URL_PIPELINE`, `DATABASE_URL_ADMIN` | Connections as `app_read`, `pipeline_write`, and the Postgres superuser. Use Docker hostname `db`, port 5432, and the same database for all three. URL-encode password characters in each DSN. |
+| `CORS_ORIGIN_REGEX` | Copy the anchored pattern from `.env.example` and substitute the account's `workers.dev` subdomain for `example-account`. |
 | `CLOUDFLARE_TUNNEL_TOKEN` | Token of the tunnel `reach` for the `cloudflared` service (O19) |
 
 All variables with comments: [`.env.example`](../.env.example).
@@ -179,36 +181,104 @@ Set after the S0.5 PR has run once (Settings → Branches → `dev` → Require 
 3. `deploy.yml` deploys; the run summary is linked in the release notes. Tags and GitHub Releases
    only on explicit instruction.
 
-## Server runbook (team home server, O18–O21)
+## ProDesk runbook
 
-Done by **Socke** (the server's owner), never by an agent; target: reachable before 7 Dec 2026
-(S1.5). Commands in angle brackets are placeholders.
+### One-time preparation by Socke
 
-1. **Base system** (x86_64 Linux, Ubuntu/Debian): updates on; a non-root admin user; SSH keys only
-   (`PasswordAuthentication no`, `PermitRootLogin no`); swap ≥ 4 GB; automatic security updates
-   (`unattended-upgrades`). **No port forwarding on the home router** — everything public goes
-   through the tunnel.
-2. **Docker Engine + Compose plugin** from Docker's own repository; enable on boot.
-3. **Deploy user** `reach-deploy`: member of the `docker` group, its own `authorized_keys` with
-   only the public key of `DEPLOY_SSH_KEY`; home `/opt/reach` owned by it.
-4. **Cloudflare** (Cloudflare steps 4–6 above): domain, tunnel `reach` with `api.<domain>` and
-   `ssh.<domain>`, Access application + service token. Check from a laptop:
-   `ssh -o ProxyCommand="cloudflared access ssh --hostname %h" <admin>@ssh.<domain>`.
-5. **Files in `/opt/reach`**: `compose.prod.yaml`, `config/`, `Makefile` (from the release
-   commit; S1.5 adds the copy step to `deploy.yml`), and `.env` from `.env.example` with real
-   values (passwords, `CLOUDFLARE_TUNNEL_TOKEN`, `FAILURE_WEBHOOK_URL`); `chmod 600 .env`.
-6. **First start** (after S1.5 is merged): `docker compose -f compose.prod.yaml up -d`;
-   `make migrate`; first `make refresh` (S1.11); check the validation report and
-   `https://api.<domain>/api/health`.
-7. **GitHub**: add the `production` secrets and variables above; run `deploy.yml` via
-   `workflow_dispatch` on `dev` against the server; then the rollback test with a deliberately
-   broken SHA (S1.5 check).
-8. **Later** (S3.1, S3.2): scheduled refresh with `flock`, nightly `pg_dump`, restore test,
-   reboot test (all services `restart: unless-stopped`). The listings job `make listings` runs
-   daily at night (03:30 Europe/Berlin, few other visitors on the site) under the same `flock`;
-   a non-zero exit (3 = blocked, partial snapshot published) reaches the team through
-   `FAILURE_WEBHOOK_URL` (notes N39).
+1. Confirm Docker and Compose start on boot and `reach-deploy` can run
+   `docker info` over LAN SSH. Keep SSH key authentication enabled and router port
+   forwarding off. The deploy account's SSH key grants Docker access on the ProDesk.
+   Confirm Debian's SSH service accepts connections from Docker's host-gateway address on
+   port 22. Use the existing LAN access for setup and break-glass administration.
+2. On Debian, run the commands below as the LAN administrator. Record the Ed25519 host
+   key fingerprint and use the exact second line as the GitHub secret `DEPLOY_KNOWN_HOSTS`.
 
-Home-server specifics: a power or internet outage takes reach offline (the frontend stays up and
-shows "API not reachable"); the team webhook reports failed deploys and refreshes; the owner keeps
-the machine on until grading is done.
+   ```sh
+   sudo ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub
+   sudo awk '{print "ssh.reach-tuebingen.de", $1, $2}' /etc/ssh/ssh_host_ed25519_key.pub
+   sudo install -d -m 0750 -o reach-deploy -g "$(id -gn reach-deploy)" /opt/reach /opt/reach/tunnel
+   ```
+
+3. After the S1.5 PR merges, use its full merge SHA as `S15_SHA` to copy the tunnel's
+   Compose spec over LAN. Use LAN DNS or the ProDesk address as `PRODESK_LAN`.
+
+   ```sh
+   git show "$S15_SHA:compose.prod.yaml" |
+     ssh "reach-deploy@$PRODESK_LAN" 'umask 077; cat > /opt/reach/tunnel/compose.prod.yaml'
+   ```
+
+4. As `reach-deploy` on Debian, create `/opt/reach/.env` from the configuration names above
+   and `.env.example`. Start with `umask 077`. Fill in the Cloudflare Tunnel token and the
+   database passwords and DSNs, and set `S15_SHA` to the same SHA as in step 3.
+
+   ```sh
+   chmod 600 /opt/reach/.env
+   docker network inspect reach-edge >/dev/null 2>&1 || docker network create reach-edge
+   REACH_RELEASE_SHA="$S15_SHA" docker compose --project-name reach-tunnel \
+     --env-file /opt/reach/.env -f /opt/reach/tunnel/compose.prod.yaml \
+     up -d --wait --wait-timeout 120 cloudflared
+   ```
+
+   The SHA supplies Compose interpolation. Only the tunnel starts in this command. Check
+   its connector is healthy in Zero Trust. The API route starts serving after the first
+   release. The tunnel project stays running when the release workflow changes app services.
+   Update its Compose spec and rotate its token from LAN.
+
+   For private packages, set `GHCR_USER` to the GitHub account with package read access and
+   run this in the deploy user's shell. Enter the classic `read:packages` token at the
+   silent prompt. GitHub Actions uses its own `GITHUB_TOKEN` for publication.
+
+   ```bash
+   read -rs -p 'GHCR read token: ' GHCR_READ_TOKEN
+   printf '\n'
+   printf '%s' "$GHCR_READ_TOKEN" | docker login ghcr.io -u "$GHCR_USER" --password-stdin
+   unset GHCR_READ_TOKEN
+   ```
+
+5. Create or update the GitHub `production` and `preview` environments using the tables
+   above. Verify the production branch rule is `main` only. If the registry is private,
+   verify the deploy account's Docker login can pull both packages. From a separate client,
+   test the Access token and pinned host key with the same pinned client version as
+   [the deploy workflow](../.github/workflows/deploy.yml). Set
+   `TUNNEL_SERVICE_TOKEN_ID` and `TUNNEL_SERVICE_TOKEN_SECRET` in that shell through your
+   secret store. Use the original private deploy key and the pinned known-hosts file.
+
+   ```sh
+   ssh -o 'ProxyCommand=cloudflared access ssh --hostname %h' \
+     -o BatchMode=yes -o StrictHostKeyChecking=yes -o HostKeyAlgorithms=ssh-ed25519 \
+     -o IdentitiesOnly=yes -o "UserKnownHostsFile=$PINNED_KNOWN_HOSTS" \
+     -i "$DEPLOY_KEY_FILE" reach-deploy@ssh.reach-tuebingen.de true
+   ```
+
+   The check should exit successfully with no prompt. A client timeout or an Access login
+   prompt must be resolved before the release. Test this even when a browser login works.
+   [Cloudflared service-token issue](https://github.com/cloudflare/cloudflared/issues/1674)
+
+### Release and recovery
+
+1. Use Actions → **deploy** → Run workflow → branch `dev` → target `drill` for the
+   isolated deploy and rollback check. Use `preview` to verify the Cloudflare preview and
+   its report. Both use the selected ref and optional SHA.
+2. After an approved release PR merges into `main`, open the production run summary.
+   Verify the canonical frontend and `https://api.reach-tuebingen.de/api/health` serve the
+   same full release SHA. Set `PREVIEW_API_BASE` after this check. Valhalla and OTP start
+   when `/opt/reach/data/valhalla/valhalla_tiles.tar` and `/opt/reach/data/otp/graph.obj`,
+   respectively, are present. The first data refresh and reference checks follow in S1.11.
+3. On failure, review the run summary for the verified rollback SHA. If recovery is
+   incomplete, use LAN SSH to check the tunnel and app projects and the
+   `/opt/reach/verified-release` marker. The app project's Compose spec is under
+   `/opt/reach/releases/<sha>/compose.prod.yaml`. Keep that directory for the last verified
+   SHA and keep the `reach_pgdata` volume and `/opt/reach/data`. Use Compose
+   `config --quiet` when validating so interpolated credentials stay out of terminal logs.
+4. To recover an interrupted release or republish a known-good Worker version that has
+   aged out of Cloudflare retention, dispatch `deploy.yml` from `main` with
+   `target=production` and the full SHA of the last verified S1.5-or-later release.
+   If a first release fails, correct the root cause and re-run it. Reboot recovery, scheduled
+   refresh and backups follow in S3.1 and S3.2.
+   With the scheduled refresh, the listings job `make listings` runs daily at night (03:30
+   Europe/Berlin, few other visitors on the site) under the same `flock`; a non-zero exit
+   (3 = blocked, partial snapshot published) reaches the team through `FAILURE_WEBHOOK_URL`
+   (notes N39).
+
+A power or internet outage takes the ProDesk offline. The Worker remains available and
+the application shows that the API is unreachable.
