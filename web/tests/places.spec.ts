@@ -46,6 +46,33 @@ test('supermarkets are pins from the district zoom; hover shows the card, a clic
   await expect(card.getByRole('button', { name: 'Close' })).toBeVisible() // pinned
 })
 
+test('a card at the bottom and the top edge stays inside the map', async ({ page }) => {
+  expect(await groceryPin(page, 14.5)).not.toBeNull()
+  const canvas = (await page.locator('.map canvas').first().boundingBox())!
+  // just above the attribution at the bottom, just below the top edge
+  for (const edge of [canvas.height - 90, 50]) {
+    // move the first supermarket pin near the edge and return its screen point
+    const pin = await page.evaluate(async (target) => {
+      const m = (globalThis as unknown as MapWindow).__reachMap!
+      const f = m.queryRenderedFeatures({ layers: ['places'] }).find((x) => x.properties?.icon === 'grocery')!
+      const at = (f.geometry as unknown as { coordinates: [number, number] }).coordinates
+      m.panBy([0, m.project(at).y - target], { animate: false })
+      await new Promise<void>((r) => m.once('idle', () => r()))
+      const p = m.project(at)
+      const r = m.getCanvas().getBoundingClientRect()
+      return { x: r.x + p.x, y: r.y + p.y }
+    }, edge)
+    await page.mouse.move(pin.x, pin.y)
+    const card = page.locator('.poi-popup')
+    await expect(card).toContainText('Supermarket')
+    const box = (await card.boundingBox())!
+    expect(box.y).toBeGreaterThanOrEqual(canvas.y)
+    expect(box.y + box.height).toBeLessThanOrEqual(canvas.y + canvas.height)
+    await page.mouse.move(5, 300)
+    await expect(card).toHaveCount(0)
+  }
+})
+
 test('the trip markers of an open WG carry their type symbol', async ({ page }) => {
   await expect(page.getByTestId('listing-detail')).toBeVisible()
   const marker = page.locator('.poi-marker').filter({ hasText: 'Supermarket' }).first()

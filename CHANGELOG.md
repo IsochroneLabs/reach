@@ -4,6 +4,7 @@ All notable changes to this project are documented in this file.
 
 ## [Unreleased]
 
+- POI cards (N42): never cut off at the map edge (open where there is room, scroll inside), photo flush at the top with the photo count on it, a clearly visible round close button
 - Place pins (N42): every place of the student's destination types and sport/hobby categories is a round pin with its type's symbol from district zoom on, with the same card as a trip (photo, rating, address, opening hours; the source's name where OSM has none); the trip markers of an open WG show the symbol too; `GET /api/places` (data contract v1.7.0)
 - University buildings (N41): every building of a programme is outlined, also those merged into one destination; buildings mapped as OSM relations (Hörsaalzentrum Morgenstelle, university library, clinics) are on the map; neighbour houses in the old town no longer count as university buildings
 - Profile drawer on medium screens (768–1199 px) opens from the same fold tab as the left column on wide screens

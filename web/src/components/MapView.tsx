@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
-import type { GeoJSONSource, Map as MlMap, MapMouseEvent, Marker, Popup } from 'maplibre-gl'
+import type { GeoJSONSource, Map as MlMap, MapMouseEvent, Marker, Popup, PositionAnchor } from 'maplibre-gl'
 // MapLibre 6 looks for its worker next to its own module; the bundle moves it, so pass the URL.
 import workerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?url'
 
@@ -44,6 +44,9 @@ export interface MapMarker {
 
 const HATCH_INK = '#666666'
 /** place pins appear from about the zoom of a district (N42) */
+// the POI card: distance from its pin and width (px)
+const POPUP_OFFSET = 14
+const POPUP_WIDTH = 280
 const PLACES_MIN_ZOOM = 13
 
 /** 6 px tile with one 45° line: cells without a fit are hatched, not coloured. */
@@ -537,30 +540,33 @@ export function MapView({
       show(0)
       box.append(figure)
     }
+    const body = document.createElement('div')
+    body.className = 'poi-card-body'
+    box.append(body)
     const title = document.createElement('p')
     title.className = 'poi-card-title'
     title.textContent = activePoi.name
     const detail = document.createElement('p')
     detail.className = 'poi-card-detail'
     detail.textContent = activePoi.detail
-    box.append(title, detail)
+    body.append(title, detail)
     if (activePoi.businessStatus) {
       const status = document.createElement('p')
       status.className = 'poi-card-status'
       status.textContent = activePoi.businessStatus
-      box.append(status)
+      body.append(status)
     }
     if (activePoi.category) {
       const category = document.createElement('p')
       category.className = 'poi-card-category'
       category.textContent = activePoi.category
-      box.append(category)
+      body.append(category)
     }
     if (activePoi.address) {
       const address = document.createElement('p')
       address.className = 'poi-card-address'
       address.textContent = activePoi.address
-      box.append(address)
+      body.append(address)
     }
     if (activePoi.rating != null && activePoi.ratingLabel) {
       const rating = document.createElement('p')
@@ -573,13 +579,13 @@ export function MapView({
       const text = document.createElement('span')
       text.textContent = activePoi.ratingLabel
       rating.append(stars, text)
-      box.append(rating)
+      body.append(rating)
     }
     if (activePoi.open != null) {
       const open = document.createElement('p')
       open.className = `poi-card-open${activePoi.open ? '' : ' is-closed'}`
       open.textContent = activePoi.openLabel ?? ''
-      if (activePoi.openLabel) box.append(open)
+      if (activePoi.openLabel) body.append(open)
     }
     if (activePoi.hours?.length) {
       const head = document.createElement('p')
@@ -592,7 +598,7 @@ export function MapView({
         li.textContent = line
         ul.append(li)
       }
-      box.append(head, ul)
+      body.append(head, ul)
     }
     if (activePoi.lines.length) {
       const ul = document.createElement('ul')
@@ -601,7 +607,7 @@ export function MapView({
         li.textContent = line
         ul.append(li)
       }
-      box.append(ul)
+      body.append(ul)
     }
     if (activePoi.website && /^https?:\/\//.test(activePoi.website)) {
       const a = document.createElement('a')
@@ -609,7 +615,7 @@ export function MapView({
       a.target = '_blank'
       a.rel = 'noopener noreferrer'
       a.textContent = `${poiText.website} ↗`
-      box.append(a)
+      body.append(a)
     }
     // photo and rating are the source's: credit and link to the place there
     if ((photos.length || activePoi.rating != null) && activePoi.source && /^https?:\/\//.test(activePoi.source)) {
@@ -619,7 +625,7 @@ export function MapView({
       credit.target = '_blank'
       credit.rel = 'noopener noreferrer'
       credit.textContent = `${poiText.source} ↗`
-      box.append(credit)
+      body.append(credit)
     }
     // a pinned card lets the student pick another place of the type or avoid this one (N34)
     if (pinned && (activePoi.onAvoid || (activePoi.choices?.length ?? 0) > 1)) {
@@ -659,15 +665,25 @@ export function MapView({
         avoid.addEventListener('click', () => activePoi.onAvoid?.())
         actions.append(avoid)
       }
-      box.append(actions, list)
+      body.append(actions, list)
     }
+    // open the card on the side of the pin with more room, shifted sideways near an edge, and
+    // no taller than that room (the rest scrolls inside the card): never cut off by the map edge
+    const m = map.current
+    const at = m.project(activePoi.point)
+    const { clientWidth: w, clientHeight: h } = m.getContainer()
+    const gap = POPUP_OFFSET + 12
+    const below = h - at.y - gap
+    const above = at.y - gap
+    const side = at.x < POPUP_WIDTH / 2 + 12 ? '-left' : at.x > w - POPUP_WIDTH / 2 - 12 ? '-right' : ''
+    box.style.maxHeight = `${Math.max(120, Math.floor(Math.max(below, above)))}px`
     const popup = new lib.Popup({
       closeButton: pinned,
       closeOnClick: false,
       closeOnMove: false,
-      // no fixed anchor: with a photo the card is tall, so MapLibre opens it where it fits (N33)
-      offset: 14,
-      maxWidth: '280px',
+      anchor: `${below >= above ? 'top' : 'bottom'}${side}` as PositionAnchor,
+      offset: POPUP_OFFSET,
+      maxWidth: `${POPUP_WIDTH}px`,
       className: pinned ? 'poi-popup is-pinned' : 'poi-popup',
     })
       .setLngLat(activePoi.point)

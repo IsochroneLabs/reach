@@ -945,6 +945,12 @@ sport categories as names without a card).
   them sport places. Many unnamed pitches and small parks have no Google entry. A place without
   an OSM name now shows the source's name (`source_name`, 39 places, e.g. a sports hall OSM
   tags only as "basketball").
+- **Card layout (1 Dec):** a card near the map edge was cut off (MapLibre places it before the
+  photo has its height, and a tall card fits neither above nor below). The card now opens on the
+  side of the pin with more room, shifted sideways near the left or right edge, no taller than
+  that room (the rest scrolls inside the card), above the legend. The photo fills the top of the
+  card, its "‹ 1 / 3 ›" is a pill on the photo, and the close button is a round paper button
+  with a shadow, visible on any photo.
 - **Open:** two mosques with names were not matched (category or distance; not checked yet).
   `design.md` §6.2 (Rico) does not describe the place pins yet. The canvas pins are not reachable
   by keyboard; the trip markers of the open WG are.
