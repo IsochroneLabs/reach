@@ -797,3 +797,41 @@ anonymised or synthetic.
   API (key, billing account, Google's caching limits, conflicts with rule 8 if fetched at
   runtime) or OSM + Wikimedia Commons (free, credit needed, no ratings).
 
+## N39. WG-Gesucht crawl: every ad, checked against the site's count, resumable
+
+**Status:** 30 Nov 2026 · **Related:** N20, N26, N38, architecture O24, data contract *Listings*
+
+Juju on 30 Nov 2026: WG-Gesucht lists 370 ads in Tübingen (318 WG rooms, 22 one-room flats, 29
+flats, a few houses), the app showed 60. Cause: the crawl of 27 Nov read one search page per kind
+(3 × 20 ads, N26), and `max_search_pages: 10` would have stopped at 200 WG rooms; nothing compared
+the result with the site's own count, and a block lost the whole crawl.
+
+- **Every page.** Page 0 of each kind links to its last page (16 pages of WG rooms on 30 Nov); the
+  crawl reads up to there and stops early at a page without new ads. No cap any more (Juju: all
+  ads in Tübingen, the app's filters narrow them down); `--max-pages N` limits a test run.
+- **Checked.** The active chip of the search (`WG-Zimmer (318)`, else the page description) is the
+  site's count per kind. The crawl logs found vs. advertised per kind and warns below
+  `min_complete_share` (0.95). Houses (`haeuser-in-…`) are not a kind of the data contract and stay
+  out.
+- **Resumable.** Parsed ads (the same minimised rows as the snapshot, never raw pages) go to
+  `data/listings/partial/rows.parquet` every 10 ads; a new crawl takes them over if they are still
+  on the search pages and fetches only the rest. The file is removed after a complete crawl.
+- **A block is waited out.** On HTTP 403/429 or a captcha page the crawl waits `block_pause_s`
+  (900 s) and tries again, `block_retries` (3) times; it never tries to get around the block. Then
+  it writes a partial snapshot (known ads kept as before, the new ones fetched so far) and exits
+  with code 3; `make listings` still publishes it, and the next run continues.
+- **Slower, not hidden** (Juju 30 Nov 2026): `request_interval_s` 20 → 30 s. A first full crawl is
+  about 370 ads + 18 search pages ≈ 3 h 15 min; daily runs fetch the search pages and only the new
+  ads (a few dozen requests; known ones are carried over, N26). On the server it runs at night
+  (deployment runbook step 8). Changing the user agent, proxies or captcha solvers to get past a
+  block were asked about and are ruled out (architecture §7). The permission mail to SMP
+  (extension plan appendix A) is the way to a crawl without that risk; Juju sends it.
+- **Network errors (30 Nov, first full run):** the fetcher had no retries, so one 30 s timeout
+  after 170 of 315 new ads ended the run with exit 1 and nothing was published. Now timeouts,
+  network errors and 5xx are retried after 30, 60 and 120 s (`network_retries`,
+  `network_backoff_s`); an ad that is gone (404/410) is skipped; any error that stays ends like a
+  block: partial snapshot, published, exit 3, the next run continues.
+- **A card that is no ad (30 Nov, second run):** the flat search has a card with `data-id="0"`
+  that links back to the search page; it became a listing `wg_gesucht:0` without data and the
+  publish failed on its empty `last_seen`. A card now counts only if it links to the ad with its
+  own id. The second run fetched all 371 ads (317 new); 370 are live.

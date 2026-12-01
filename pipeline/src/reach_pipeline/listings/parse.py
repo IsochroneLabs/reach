@@ -478,11 +478,33 @@ class SearchHit:
     url: str
 
 
+def parse_total(raw: str) -> int | None:
+    """How many ads the search says it has for its kind: the active chip `WG-Zimmer (318)`, else
+    the page description `318 WG-Zimmer in …`; None if the page does not say."""
+    m = re.search(r'wgg-chip-active"[^>]*>[^<(]*\((\d+)\)', raw) or re.search(
+        r'<meta name="[Dd]escription" content="(\d+)\s', raw
+    )
+    return int(m.group(1)) if m else None
+
+
+def parse_last_page(raw: str, path: str) -> int | None:
+    """The highest page index the pagination links to (`path` holds `{page}`); None if none."""
+    pattern = re.escape(path).replace(re.escape("{page}"), r"(\d+)")
+    pages = [int(p) for p in re.findall(pattern, raw)]
+    return max(pages) if pages else None
+
+
 def parse_search(raw: str, base_url: str) -> list[SearchHit]:
-    """Ads on a search result page, in page order, without duplicates."""
+    """Ads on a search result page, in page order, without duplicates.
+
+    A card counts only if it links to the ad with its own id: the flat search also has a card
+    with `data-id="0"` that links back to the search page (30 Nov 2026).
+    """
     hits: dict[str, SearchHit] = {}
     card_re = r'class="wgg-list-card offer_list_item[^"]*"\s+data-id="(\d+)"\s+href="([^"]+)"'
     for ad_id, href in re.findall(card_re, raw):
+        if not href.split("?")[0].endswith(f".{ad_id}.html") or not ad_id.strip("0"):
+            continue
         url = href if href.startswith("http") else base_url.rstrip("/") + href
         hits.setdefault(ad_id, SearchHit(f"{SOURCE}:{ad_id}", _kind(url), url))
     return list(hits.values())

@@ -275,6 +275,10 @@ Set after the S0.5 PR has run once (Settings → Branches → `dev` → Require 
    `target=production` and the full SHA of the last verified S1.5-or-later release.
    If a first release fails, correct the root cause and re-run it. Reboot recovery, scheduled
    refresh and backups follow in S3.1 and S3.2.
+   With the scheduled refresh, the listings job `make listings` runs daily at night (03:30
+   Europe/Berlin, few other visitors on the site) under the same `flock`; a non-zero exit
+   (3 = blocked, partial snapshot published) reaches the team through `FAILURE_WEBHOOK_URL`
+   (notes N39).
 
 A power or internet outage takes the ProDesk offline. The Worker remains available and
 the application shows that the API is unreachable.
