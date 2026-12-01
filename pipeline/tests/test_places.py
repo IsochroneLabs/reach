@@ -7,6 +7,7 @@ of the source in the repository).
 from __future__ import annotations
 
 import json
+import re
 from pathlib import Path
 
 import geopandas as gpd
@@ -409,3 +410,25 @@ def test_since_leaves_out_older_snapshots(tmp_path: Path) -> None:
     known = crawl.previous(tmp_path, since="20261130T181512Z")
     assert known is not None and list(known["destination_id"]) == ["park:20261130"]
     assert len(crawl.previous(tmp_path)) == 2  # type: ignore[arg-type]
+
+
+def test_search_tries_the_data_twice_then_gives_up(monkeypatch: pytest.MonkeyPatch) -> None:
+    from reach_pipeline.errors import ExternalError
+    from reach_pipeline.places import google
+
+    calls: list[str | None] = []
+
+    def fake_get(self, url: str, headers=None, expect: str | None = None) -> str:  # noqa: ANN001
+        calls.append(expect)
+        if expect is None:
+            return '<a href="/search?tbm=map&amp;q=x">'
+        raise ExternalError("places: unexpected answer from Google (application/octet-stream)")
+
+    monkeypatch.setattr(google.GoogleMaps, "_get", fake_get)
+    monkeypatch.setattr(google, "SEARCH_LINK", re.compile(r'href="(/search[^"]*)"'))
+    with (
+        google.GoogleMaps(retry_pause_s=0) as client,
+        pytest.raises(ExternalError, match="2 tries"),
+    ):
+        client.search("Test, Tübingen")
+    assert calls == [None, google.XSSI, google.XSSI]  # the page once, the data twice
