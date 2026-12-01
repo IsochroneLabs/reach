@@ -23,7 +23,6 @@ from __future__ import annotations
 import html
 import json
 import logging
-import random
 import re
 import time
 from urllib.parse import quote
@@ -256,6 +255,7 @@ class GoogleMaps:
         interval_s: float = 1.5,
         timeout_s: float = 30.0,
         retries: int = 2,
+        retry_pause_s: float = 10.0,
         user_agent: str | None = None,
         client: httpx.Client | None = None,
     ) -> None:
@@ -267,6 +267,7 @@ class GoogleMaps:
         )
         self.interval_s = interval_s
         self.retries = retries
+        self.retry_pause_s = retry_pause_s
         self.requests = 0
         self._last = 0.0
 
@@ -299,41 +300,32 @@ class GoogleMaps:
         if BLOCKED.search(response.text[:4000]):
             raise Blocked("places: Google asks for a captcha; stopping")
         if expect is not None and not response.text.lstrip().startswith(expect):
-            # Google answers sometimes compressed and without saying so; the caller tries again.
-            encoding = response.headers.get("content-encoding")
-            raise ExternalError(
-                f"places: unexpected answer from Google (encoding {encoding}): "
-                f"{response.text[:60]!r}"
-            )
+            # Google sends some answers in a binary format (application/octet-stream) instead of
+            # the data; the same search gives the data a few minutes later.
+            kind = response.headers.get("content-type")
+            raise ExternalError(f"places: unexpected answer from Google ({kind})")
         return response.text
 
     def search(self, query: str, photo_limit: int = 0) -> list[PlaceDetails]:
         """The places Google answers for a query (name, address, …).
 
-        Google answers sometimes with a page that is not the data: a hiccup, a changed layout or
-        a compressed answer it does not say is compressed. A few tries, plain and compressed,
-        then the caller decides.
+        Google answers some searches with a binary page instead of the data (notes N38). One
+        more try after a pause, then the caller marks the place failed and a later run asks
+        again: more tries cost a minute per place and did not bring the data.
         """
         page = self._get(f"{MAPS_URL}?q={quote(query)}&hl=de&gl=de&ucbcb=1")
         link = SEARCH_LINK.search(page)
         if not link:
             raise ExternalError("places: the search page has no data link (layout changed?)")
         url = HOST + html.unescape(link.group(1))
-        # A bad answer is a hiccup of one server (it sends the data compressed and without
-        # saying so): a new connection and a longer pause usually bring the data.
-        tries: list[tuple[dict[str, str] | None, float]] = [
-            (None, 2.0),
-            ({"Connection": "close"}, 5.0),
-            ({"Accept-Encoding": "identity"}, 10.0),
-            ({"Connection": "close"}, 20.0),
-            (None, 30.0),
-        ]
-        last: ExternalError | None = None
-        for headers, pause in tries:
+        try:
+            payload = self._get(url, expect=XSSI)
+        except ExternalError:
+            time.sleep(self.retry_pause_s)
             try:
-                payload = self._get(url, headers=headers, expect=XSSI)
-                return parse_places(payload, photo_limit=photo_limit)
+                payload = self._get(url, expect=XSSI)
             except ExternalError as exc:
-                last = exc
-                time.sleep(pause + random.uniform(0, 1.5))
-        raise ExternalError(f"places: no answer for {query!r} after {len(tries)} tries: {last}")
+                raise ExternalError(
+                    f"places: no answer for {query!r} after 2 tries: {exc}"
+                ) from exc
+        return parse_places(payload, photo_limit=photo_limit)
