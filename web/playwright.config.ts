@@ -11,6 +11,11 @@ export default defineConfig({
   testDir: 'tests',
   forbidOnly: !!process.env.CI,
   retries: process.env.CI ? 1 : 0,
+  // The map renders without a GPU in CI and slowly when several browsers share the runner: two
+  // workers, and more time for the map to draw before an assertion or a test gives up.
+  workers: process.env.CI ? 2 : undefined,
+  timeout: process.env.CI ? 60_000 : 30_000,
+  expect: { timeout: process.env.CI ? 15_000 : 5_000 },
   reporter: process.env.CI ? [['list'], ['html', { open: 'never' }]] : 'list',
   use: {
     baseURL: process.env.BASE_URL ?? `http://127.0.0.1:${PORT}`,
