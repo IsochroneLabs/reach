@@ -99,3 +99,16 @@ def test_places_query_leaves_out_missing_tables() -> None:
     assert "place_media" not in places_query(True, False)
     assert "destination_details" not in places_query(False, True)
     assert "place_photos" in places_query(True, True)
+
+
+def test_an_unnamed_place_gets_the_source_name_a_named_one_keeps_its_own() -> None:
+    from reach_api.pois import merge_places
+
+    rows = [
+        _row(destination_id="sport:athletics:n1", destination_type="sport", m_name="TSV Test"),
+        _row(destination_id="grocery:n2", name="Markt", lon=9.06, m_name="Markt am Test"),
+    ]
+    by_id = {p["destination_id"]: p for p in merge_places(rows)}
+    assert by_id["sport:athletics:n1"]["name"] is None
+    assert by_id["sport:athletics:n1"]["source_name"] == "TSV Test"
+    assert "source_name" not in by_id["grocery:n2"]

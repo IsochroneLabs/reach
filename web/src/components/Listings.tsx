@@ -52,7 +52,8 @@ const MAX_CAMPUS_TRIPS = 3
 
 /** "Supermarket: Rewe", "Campus: Morgenstelle"; the type alone when the place has no name. */
 function tripLabel(typeName: string, tr: Trip): string {
-  return tr.name ? `${typeName}: ${tr.name}` : typeName
+  const name = tr.name ?? tr.source_name
+  return name ? `${typeName}: ${name}` : typeName
 }
 
 /** Open or closed at the trip window from the OSM opening hours; nothing when unknown. */
@@ -177,7 +178,7 @@ function useOptionText(): (tr: Trip) => string {
   const { t, duration, lang } = useI18n()
   return (tr) =>
     [
-      tr.name ?? '–',
+      tr.name ?? tr.source_name ?? '–',
       tr.minutes != null ? `${duration(tr.minutes)} ${t(`mode.${tr.mode}.by`)}` : null,
       tr.rating != null ? `★ ${ratingText(tr.rating, lang)}` : null,
     ]

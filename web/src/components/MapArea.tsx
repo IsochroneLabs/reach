@@ -128,7 +128,7 @@ export function MapArea() {
           ...poiFacts(p),
           key: `place|${p.destination_id}`,
           point: p.point,
-          name: p.name ?? kind,
+          name: p.name ?? p.source_name ?? kind,
           detail: kind,
           campus: false,
           icon: p.destination_type,

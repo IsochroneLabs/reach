@@ -940,8 +940,12 @@ sport categories as names without a card).
   set and no brand logos.
 - **Tests:** the sample build exposes its map as `window.__reachMap` (also the dev server), so
   Playwright can find the pins drawn on the canvas (`places.spec.ts`).
-- **Open:** the places of sport and hobby (409) have no Google details yet: the old crawl skipped
-  unnamed places; the refresh crawl running since 19:15 asks for all of them, then `publish`.
+- **Crawl done (1 Dec):** the refresh crawl asked every place (two passes, 7 without an answer);
+  after `publish` 521 places have Google details and 1,300 photos (before 331 and 605), 93 of
+  them sport places. Many unnamed pitches and small parks have no Google entry. A place without
+  an OSM name now shows the source's name (`source_name`, 39 places, e.g. a sports hall OSM
+  tags only as "basketball").
+- **Open:** two mosques with names were not matched (category or distance; not checked yet).
   `design.md` §6.2 (Rico) does not describe the place pins yet. The canvas pins are not reachable
   by keyboard; the trip markers of the open WG are.
 

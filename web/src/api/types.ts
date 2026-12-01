@@ -52,6 +52,7 @@ export interface Place
     | 'address'
     | 'category'
     | 'business_status'
+    | 'source_name'
     | 'opening_hours_source'
   > {
   labels: string[]
@@ -174,6 +175,8 @@ export interface Trip {
   place_url?: string
   /** address of the place at the source */
   address?: string
+  /** the source's name of a place OpenStreetMap has no name for (N42) */
+  source_name?: string
   /** the source's main category, in German as the source writes it (N40) */
   category?: string
   /** the source's business status if it says one, e.g. "Dauerhaft geschlossen" (N40) */

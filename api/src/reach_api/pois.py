@@ -105,6 +105,8 @@ def add_media(trip: dict[str, Any], m: dict[str, Any]) -> None:
     for key in ("address", "place_url", "business_status"):
         if m.get(key):
             trip[key] = m[key]
+    if m.get("name") and not trip.get("name"):
+        trip["source_name"] = m["name"]  # the source's name of a place OSM has no name for
     if m.get("categories"):
         trip["category"] = str(m["categories"]).split("; ")[0]
     if m.get("website") and not trip.get("website"):
@@ -124,7 +126,7 @@ SELECT destination_id, destination_type, name, label, geom, 1 AS src
 FROM current.destination_labels WHERE offered
 """
 _DETAILS_COLS = "dd.opening_hours, dd.website, dd.wheelchair, dd.open_in_window"
-_MEDIA_COLS = """pm.address, pm.place_url, pm.rating, pm.review_count,
+_MEDIA_COLS = """pm.name AS m_name, pm.address, pm.place_url, pm.rating, pm.review_count,
        pm.opening_hours AS m_opening_hours, pm.website AS m_website,
        pm.open_in_window AS m_open_in_window, pm.categories, pm.business_status,
        COALESCE(ph.photos, 0) AS photos"""
@@ -193,6 +195,7 @@ def merge_places(rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
             "rating": base.get("rating"),
             "review_count": base.get("review_count"),
             "photos": base.get("photos"),
+            "name": base.get("m_name"),
             "address": base.get("address"),
             "place_url": base.get("place_url"),
             "business_status": base.get("business_status"),
