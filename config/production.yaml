@@ -1,0 +1,6 @@
+# Production API settings for the Workers custom domain and the Cloudflare Tunnel.
+# The account-specific Workers Preview pattern is set by CORS_ORIGIN_REGEX on the server.
+extends: config.yaml
+api:
+  cors_origins: ["https://reach-tuebingen.de", "http://localhost:5173"]
+  trusted_proxies: ["cloudflared"]
