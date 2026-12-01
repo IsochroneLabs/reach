@@ -1,12 +1,12 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
-import type { GeoJSONSource, Map as MlMap, MapMouseEvent, Marker, Popup } from 'maplibre-gl'
+import type { GeoJSONSource, Map as MlMap, MapMouseEvent, Marker, Popup, PositionAnchor } from 'maplibre-gl'
 // MapLibre 6 looks for its worker next to its own module; the bundle moves it, so pass the URL.
 import workerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?url'
 
 import type { LonLat } from '../api/types'
 import type { Poi, RouteLine } from '../remote/listings'
-import { API_BASE, BASEMAP_STYLE } from '../config'
+import { API_BASE, BASEMAP_STYLE, USE_FIXTURES } from '../config'
 import { cellCentre, cellRing } from '../geo/laea'
 import { loadBuildings, loadLabels, loadMeta, loadTrees } from '../map/data'
 import {
@@ -19,6 +19,7 @@ import {
   updateWash,
   type MapViewMode,
 } from '../map/illustrated'
+import { glyphSvg, glyphTypes, pinImage } from '../map/icons'
 import { illustratedStyle, type IllustratedMeta } from '../map/style'
 
 /** One cell to draw: fit (null = no data) and whether it is highlighted. */
@@ -32,7 +33,7 @@ export interface MapMarker {
   key: string
   point: LonLat
   text: string
-  kind: 'rank' | 'pin' | 'label' | 'poi' | 'listing'
+  kind: 'rank' | 'pin' | 'label' | 'listing'
   title: string
   /** the open WG: drawn inverted */
   selected?: boolean
@@ -42,6 +43,11 @@ export interface MapMarker {
 }
 
 const HATCH_INK = '#666666'
+/** place pins appear from about the zoom of a district (N42) */
+// the POI card: distance from its pin and width (px)
+const POPUP_OFFSET = 14
+const POPUP_WIDTH = 280
+const PLACES_MIN_ZOOM = 13
 
 /** 6 px tile with one 45° line: cells without a fit are hatched, not coloured. */
 function hatchImage(): ImageData {
@@ -90,6 +96,7 @@ export function MapView({
   markers,
   routes,
   pois,
+  places,
   poiText,
   universityShares,
   buildingText,
@@ -111,6 +118,8 @@ export function MapView({
   routes: RouteLine[]
   /** destinations of the selected listing's trips, labelled (N29) */
   pois: Poi[]
+  /** every place of the student's types and categories: symbol pins from the district zoom (N42) */
+  places: Poi[]
   /** words of the POI info card in the current language */
   poiText: {
     close: string
@@ -290,11 +299,47 @@ export function MapView({
               })
               .catch((e) => console.warn('names of hills and rivers not loaded', e))
           }
+          // every place of the student's types: round petrol pins with the type's symbol, from the
+          // district zoom on, above the routes (N42); overlapping pins give way to each other
+          for (const type of glyphTypes()) {
+            const { data, pixelRatio } = pinImage(type)
+            if (!m.hasImage(`place-${type}`)) m.addImage(`place-${type}`, data, { pixelRatio })
+          }
+          m.addSource('places', { type: 'geojson', data: { type: 'FeatureCollection', features: [] } })
+          m.addLayer({
+            id: 'places',
+            type: 'symbol',
+            source: 'places',
+            minzoom: PLACES_MIN_ZOOM,
+            layout: {
+              'icon-image': ['concat', 'place-', ['get', 'icon']],
+              'icon-size': ['interpolate', ['linear'], ['zoom'], PLACES_MIN_ZOOM, 0.8, 15.5, 1],
+              'icon-padding': 1,
+            },
+          })
+          m.on('mousemove', 'places', (e) => {
+            m.getCanvas().style.cursor = 'pointer'
+            const key = e.features?.[0]?.properties?.key as string | undefined
+            if (key) setPoiHover(key)
+          })
+          m.on('mouseleave', 'places', () => {
+            m.getCanvas().style.cursor = ''
+            setPoiHover((k) => (k?.startsWith('place|') ? null : k))
+          })
+          // sample data and dev server only: lets the browser tests find the pins on the canvas
+          if (USE_FIXTURES || import.meta.env.DEV) (window as unknown as { __reachMap?: MlMap }).__reachMap = m
           applyView(m, viewRef.current, false)
           setReady(true)
           onReady?.()
         })
         m.on('click', (e: MapMouseEvent) => {
+          // a place pin pins its card (N42)
+          const place = m.getLayer('places') ? m.queryRenderedFeatures(e.point, { layers: ['places'] })[0] : undefined
+          const placeKey = place?.properties?.key as string | undefined
+          if (placeKey) {
+            setPoiPinned((k) => (k === placeKey ? null : placeKey))
+            return
+          }
           // a university building shows its card (N35) instead of the cell under it
           const b = m.queryRenderedFeatures(e.point, { layers: ['university-fill'] })[0]
           if (b) {
@@ -393,8 +438,10 @@ export function MapView({
       const el = document.createElement('button')
       el.type = 'button'
       el.className = `poi-marker${poi.campus ? ' is-campus' : ''}${poi.open === false ? ' is-closed' : ''}`
+      // the type's symbol in the pin (N42); campus sites the mortarboard
       const dot = document.createElement('span')
-      dot.className = 'poi-dot'
+      dot.className = 'poi-dot poi-icon'
+      dot.append(glyphSvg(poi.campus ? 'campus_site' : (poi.icon ?? '')))
       const text = document.createElement('span')
       text.className = 'poi-label'
       const name = document.createElement('strong')
@@ -412,14 +459,33 @@ export function MapView({
         e.stopPropagation()
         setPoiPinned((k) => (k === poi.key ? null : poi.key))
       })
-      return new lib.Marker({ element: el, anchor: 'left', offset: [-6, 0] }).setLngLat(poi.point).addTo(map.current!)
+      // the 24 px symbol pin sits on the place, the label to its right
+      return new lib.Marker({ element: el, anchor: 'left', offset: [-12, 0] }).setLngLat(poi.point).addTo(map.current!)
     })
     // poiText is static per language; the markers are rebuilt with the POIs
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [ready, pois])
 
+  // the place pins: every place of the student's types that is not already a labelled trip
+  useEffect(() => {
+    if (!ready || !map.current) return
+    const known = new Set(glyphTypes())
+    const taken = new Set(pois.map((p) => p.destinationId))
+    ;(map.current.getSource('places') as GeoJSONSource | undefined)?.setData({
+      type: 'FeatureCollection',
+      features: places
+        .filter((p) => !taken.has(p.destinationId))
+        .map((p) => ({
+          type: 'Feature' as const,
+          properties: { key: p.key, name: p.name, icon: p.icon && known.has(p.icon) ? p.icon : 'other' },
+          geometry: { type: 'Point' as const, coordinates: p.point },
+        })),
+    })
+  }, [ready, places, pois])
+
   // the info card of the hovered or pinned destination
-  const activePoi = pois.find((p) => p.key === (poiPinned ?? poiHover)) ?? null
+  const activeKey = poiPinned ?? poiHover
+  const activePoi = pois.find((p) => p.key === activeKey) ?? places.find((p) => p.key === activeKey) ?? null
   const pinned = !!activePoi && activePoi.key === poiPinned
   useEffect(() => {
     const lib = ml.current
@@ -474,30 +540,33 @@ export function MapView({
       show(0)
       box.append(figure)
     }
+    const body = document.createElement('div')
+    body.className = 'poi-card-body'
+    box.append(body)
     const title = document.createElement('p')
     title.className = 'poi-card-title'
     title.textContent = activePoi.name
     const detail = document.createElement('p')
     detail.className = 'poi-card-detail'
     detail.textContent = activePoi.detail
-    box.append(title, detail)
+    body.append(title, detail)
     if (activePoi.businessStatus) {
       const status = document.createElement('p')
       status.className = 'poi-card-status'
       status.textContent = activePoi.businessStatus
-      box.append(status)
+      body.append(status)
     }
     if (activePoi.category) {
       const category = document.createElement('p')
       category.className = 'poi-card-category'
       category.textContent = activePoi.category
-      box.append(category)
+      body.append(category)
     }
     if (activePoi.address) {
       const address = document.createElement('p')
       address.className = 'poi-card-address'
       address.textContent = activePoi.address
-      box.append(address)
+      body.append(address)
     }
     if (activePoi.rating != null && activePoi.ratingLabel) {
       const rating = document.createElement('p')
@@ -510,13 +579,13 @@ export function MapView({
       const text = document.createElement('span')
       text.textContent = activePoi.ratingLabel
       rating.append(stars, text)
-      box.append(rating)
+      body.append(rating)
     }
     if (activePoi.open != null) {
       const open = document.createElement('p')
       open.className = `poi-card-open${activePoi.open ? '' : ' is-closed'}`
       open.textContent = activePoi.openLabel ?? ''
-      if (activePoi.openLabel) box.append(open)
+      if (activePoi.openLabel) body.append(open)
     }
     if (activePoi.hours?.length) {
       const head = document.createElement('p')
@@ -529,7 +598,7 @@ export function MapView({
         li.textContent = line
         ul.append(li)
       }
-      box.append(head, ul)
+      body.append(head, ul)
     }
     if (activePoi.lines.length) {
       const ul = document.createElement('ul')
@@ -538,7 +607,7 @@ export function MapView({
         li.textContent = line
         ul.append(li)
       }
-      box.append(ul)
+      body.append(ul)
     }
     if (activePoi.website && /^https?:\/\//.test(activePoi.website)) {
       const a = document.createElement('a')
@@ -546,7 +615,7 @@ export function MapView({
       a.target = '_blank'
       a.rel = 'noopener noreferrer'
       a.textContent = `${poiText.website} ↗`
-      box.append(a)
+      body.append(a)
     }
     // photo and rating are the source's: credit and link to the place there
     if ((photos.length || activePoi.rating != null) && activePoi.source && /^https?:\/\//.test(activePoi.source)) {
@@ -556,7 +625,7 @@ export function MapView({
       credit.target = '_blank'
       credit.rel = 'noopener noreferrer'
       credit.textContent = `${poiText.source} ↗`
-      box.append(credit)
+      body.append(credit)
     }
     // a pinned card lets the student pick another place of the type or avoid this one (N34)
     if (pinned && (activePoi.onAvoid || (activePoi.choices?.length ?? 0) > 1)) {
@@ -596,15 +665,25 @@ export function MapView({
         avoid.addEventListener('click', () => activePoi.onAvoid?.())
         actions.append(avoid)
       }
-      box.append(actions, list)
+      body.append(actions, list)
     }
+    // open the card on the side of the pin with more room, shifted sideways near an edge, and
+    // no taller than that room (the rest scrolls inside the card): never cut off by the map edge
+    const m = map.current
+    const at = m.project(activePoi.point)
+    const { clientWidth: w, clientHeight: h } = m.getContainer()
+    const gap = POPUP_OFFSET + 12
+    const below = h - at.y - gap
+    const above = at.y - gap
+    const side = at.x < POPUP_WIDTH / 2 + 12 ? '-left' : at.x > w - POPUP_WIDTH / 2 - 12 ? '-right' : ''
+    box.style.maxHeight = `${Math.max(120, Math.floor(Math.max(below, above)))}px`
     const popup = new lib.Popup({
       closeButton: pinned,
       closeOnClick: false,
       closeOnMove: false,
-      // no fixed anchor: with a photo the card is tall, so MapLibre opens it where it fits (N33)
-      offset: 14,
-      maxWidth: '280px',
+      anchor: `${below >= above ? 'top' : 'bottom'}${side}` as PositionAnchor,
+      offset: POPUP_OFFSET,
+      maxWidth: `${POPUP_WIDTH}px`,
       className: pinned ? 'poi-popup is-pinned' : 'poi-popup',
     })
       .setLngLat(activePoi.point)
@@ -806,15 +885,6 @@ export function MapView({
           el.addEventListener('blur', hideListingCard)
         }
         return new lib.Marker({ element: el, anchor: 'bottom' }).setLngLat(mk.point).addTo(map.current!)
-      }
-      if (mk.kind === 'poi') {
-        const el = document.createElement('span')
-        el.className = 'poi'
-        el.title = mk.title
-        el.setAttribute('aria-hidden', 'true')
-        el.innerHTML = '<span class="poi-dot"></span><span class="poi-text"></span>'
-        ;(el.lastChild as HTMLElement).textContent = mk.text
-        return new lib.Marker({ element: el, anchor: 'left', offset: [-4, 0] }).setLngLat(mk.point).addTo(map.current!)
       }
       if (mk.kind === 'label') {
         // orientation only (no basemap yet); hidden from screen readers, the cards name the areas

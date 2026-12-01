@@ -1,6 +1,6 @@
 # Data contract — reach
 
-> **Status:** v1.6.0 draft (30 Nov 2026). Binding for the tables, files and API responses exchanged
+> **Status:** v1.7.0 draft (30 Nov 2026). Binding for the tables, files and API responses exchanged
 > between pipeline and API once a step implements them; every change needs confirmation
 > (AGENTS.md) and a data-contract test. Parts carried over from the archive are marked *(ported,
 > S0.4)*; result tables and API responses are fixed in S1.4 (pre-approved by Juju on 27 Nov 2026, review
@@ -119,7 +119,8 @@ Errors: `{"detail": …}` with 404, 422, 429 (`Retry-After`), 502/503/504. Coord
 | `GET /api/health` | `{status, version, build_sha}` |
 | `GET /api/meta` | `{run_id, sources: [{source, date, valid_to?}], trip_windows: [TripWindow], bounds: [[w, s], [e, n]], modes}` |
 | `GET /api/destination-types` | `[{destination_type, label: {en, de}, trip_window, fine_time_min, labels?: [{label, kind, name: {en, de}, destinations}]}]`; `labels` lists offered labels (grocery brands and groups, sport and hobby categories) |
-| `GET /api/label-destinations` | `[{destination_id, destination_type, labels: [label], name, point}]` |
+| `GET /api/label-destinations` | `[{destination_id, destination_type, labels: [label], name, point}]` (no longer read by the app since v1.7.0) |
+| `GET /api/places` | `[Place]`: every place of every type except the campus, one entry per place (the brand, group and category rows of a place merged, `labels` all of theirs), for the place pins of the map (N42) |
 | `GET /api/campus-sites` | `[{site_id, name, address, area, programmes: [programme], point, default_share}]` |
 | `GET /api/programmes` | `[{programme, label: {en, de}, degree, basis, sites, shares?}]` (`shares` per building when Alma gave them; `basis` says what they are based on) |
 | `GET /api/personas` | `[{persona, label: {en, de}, profile: FitRequest}]` from `config/personas.yaml` |
@@ -156,15 +157,22 @@ destination_type, name, minutes, mode, trip_window, value?}`: up to 2 strengths 
 **Trip**: `{destination_type, destination_id, name, mode, trip_window, minutes, legs?:
 {access_min, wait_min, in_vehicle_min, egress_min, transfers, first_stop, first_route, walk_only,
 last_departure}, point?, share?, opening_hours?, website?, wheelchair?, open_in_window?, rating?,
-review_count?, photos?, address?, place_url?, opening_hours_source?, category?, business_status?}`:
+review_count?, photos?, address?, place_url?, opening_hours_source?, category?, business_status?,
+source_name?}`:
 `point` [lon, lat] of the destination, `share` (campus sites only) of the student's campus time;
 the campus trips are only the student's sites (programme, campus days or default mix); the OSM
 fields come from `destination_details` when the run has it (N29). `rating`, `review_count`,
 `address`, `place_url`, `photos`, `category` (the first of `categories`) and `business_status` (paths `/photos/{destination_id}/{index}` below the API base)
 come from `place_media` when the run has a row for the destination; its `website` and
 `opening_hours` only fill gaps in the OSM fields, then with `opening_hours_source: "google_maps"`
-(N40). `GET /api/photos/{destination_id}/{index}` answers the image bytes (`Cache-Control: public,
-max-age=86400`) or 404. **FitPart**: `{destination_type, minutes, mode, score, weight, share}`.
+(N40). `source_name` is the source's name of a place whose `name` is null (an unnamed OSM
+place, N42). `GET /api/photos/{destination_id}/{index}` answers the image bytes (`Cache-Control: public,
+max-age=86400`) or 404. **Place**: `{destination_id, destination_type, name, labels: [label], point}` with the same
+optional OSM and `place_media` fields as a Trip (`opening_hours`, `website`, `wheelchair`,
+`open_in_window`, `rating`, `review_count`, `photos`, `address`, `place_url`, `category`,
+`business_status`, `opening_hours_source`, `source_name`); `destination_id` is the row with crawled details, so
+its photo paths match. The same list for everyone: the app picks the student's types in the
+browser. **FitPart**: `{destination_type, minutes, mode, score, weight, share}`.
 
 ## Files (`data/runs/<run_id>/<stage>/`)
 
@@ -360,6 +368,7 @@ geocoding, the point (`POST /api/place`). Nothing of it is stored on the server.
 
 | Version | Date | Change | Why |
 |---|---|---|---|
+| v1.7.0 draft | 2026-11-30 | `GET /api/places` with Place; the app reads it instead of `GET /api/label-destinations` | Juju, 30 Nov 2026: every POI of the chosen categories clickable on the map with its Google details and a symbol per type (notes N42); Trip and Place `source_name` for unnamed OSM places |
 | v1.6.0 draft | 2026-11-30 | `place_media` (with `categories`, `business_status`) and `place_photos` in the run schema; Trip `rating`, `review_count`, `photos`, `address`, `place_url`, `opening_hours_source`; `GET /api/photos/{destination_id}/{index}` | Juju, 30 Nov 2026: show photo, rating, reviews, opening hours and address of every POI from the local Google Maps crawl (notes N40) |
 | v1.5.0 draft | 2026-11-27 | `campus_sites` are teaching buildings with `address` and `area`; `programmes` are Alma programmes with `degree` and `basis`; both API lists carry the new fields | Juju, 27 Nov 2026: building-level campus and real programmes (methodology v1.6, notes N31) |
 | v1.4.0 draft | 2026-11-27 | Weekly time removed: no `trips_per_week` (column, type list, profile), no `weekly_min` (Area, cell detail, place, listings), `cells` tuple `[fit, populated]`; publish checks that every campus site in `campus.yaml` was routed | Juju, 27 Nov 2026 (methodology v1.5, notes N30) |

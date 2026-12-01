@@ -916,3 +916,42 @@ computer that publishes has a crawl snapshot (`data/places/`, notes N38).
   `dev`. A `programme_overrides` entry needs a routed clinic building. The web fixtures still
   mirror the campus areas by hand (`make-fixtures.ts`).
 
+## N42. Every place of the chosen categories as a pin with its symbol
+
+*30 Nov 2026, Juju* ("dass man die POIs auch alle anklicken kann für die ausgewählten Kategorien,
+gerne sollen die alle passende Logos in den Pins haben für die jeweilige Oberkategorie"). Until now
+the map showed only the trip destinations of the open WG (and the favourite supermarkets and
+sport categories as names without a card).
+
+- **API:** `GET /api/places` (data contract v1.7.0) lists every place except the campus with the
+  details of a trip: OSM hours, website, access and the crawled Google details (photos, rating,
+  reviews, address, category, status). One list for everyone (992 places, 270 KB, 0.07 s on the
+  local run); the browser picks the student's types, favourites and categories, so the profile
+  never reaches the server (rule 9). It replaces `/api/label-destinations` in the app; the old
+  endpoint stays until the team drops it.
+- **Map:** from zoom 13 (a district) a MapLibre symbol layer draws the places as round petrol pins
+  with their type's symbol; overlapping pins give way to each other. Hover shows the same card as a
+  trip, a click pins it. Places that are already a trip of the open WG are not drawn twice; those
+  trip markers carry the symbol too (dark petrol, campus terracotta). Juju chose the district zoom
+  and one colour with white symbols over a colour per type.
+- **Symbols:** drawn for reach as strokes on a 24-unit grid (`web/src/map/icons.ts`): basket,
+  fork and knife, book, cross, doctor's bag, tree, a house with an arched door for every faith,
+  glass, film frame, train, ball (sport and university sport), star (hobby), mortarboard. No icon
+  set and no brand logos.
+- **Tests:** the sample build exposes its map as `window.__reachMap` (also the dev server), so
+  Playwright can find the pins drawn on the canvas (`places.spec.ts`).
+- **Crawl done (1 Dec):** the refresh crawl asked every place (two passes, 7 without an answer);
+  after `publish` 521 places have Google details and 1,300 photos (before 331 and 605), 93 of
+  them sport places. Many unnamed pitches and small parks have no Google entry. A place without
+  an OSM name now shows the source's name (`source_name`, 39 places, e.g. a sports hall OSM
+  tags only as "basketball").
+- **Card layout (1 Dec):** a card near the map edge was cut off (MapLibre places it before the
+  photo has its height, and a tall card fits neither above nor below). The card now opens on the
+  side of the pin with more room, shifted sideways near the left or right edge, no taller than
+  that room (the rest scrolls inside the card), above the legend. The photo fills the top of the
+  card, its "‹ 1 / 3 ›" is a pill on the photo, and the close button is a round paper button
+  with a shadow, visible on any photo.
+- **Open:** two mosques with names were not matched (category or distance; not checked yet).
+  `design.md` §6.2 (Rico) does not describe the place pins yet. The canvas pins are not reachable
+  by keyboard; the trip markers of the open WG are.
+

@@ -83,7 +83,6 @@ export const en = {
   'profile.supermarkets.group': 'Kinds of shop',
   'profile.supermarkets.count': '{n} places',
   'profile.supermarkets.any': 'Any supermarket',
-  'map.chosenPlaces': 'Your chosen places',
   'profile.examples': 'Example profiles',
   'profile.examples.applied': 'Using the example profile “{name}”.',
   'profile.reset': 'Back to the default profile',

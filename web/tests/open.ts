@@ -10,6 +10,18 @@ export async function openPanels(page: Page) {
   for (let n = await folded.count(); n > 0; n--) await folded.first().click()
 }
 
+/** Names of the place pins on the map (N42), read from the map the sample build exposes. */
+export async function placeNames(page: Page): Promise<string[]> {
+  return page.evaluate(async () => {
+    type Source = { getData(): Promise<{ features: { properties?: { name?: string } }[] }> }
+    const m = (globalThis as unknown as { __reachMap?: { getSource(id: string): unknown } }).__reachMap
+    const source = m?.getSource('places') as Source | undefined
+    if (!source) return []
+    const data = await source.getData()
+    return data.features.map((f) => String(f.properties?.name ?? ''))
+  })
+}
+
 /**
  * The app starts on the map alone (N33). Most tests are about the columns' content, so this
  * `test` unfolds them after every `goto` and `reload` and starts the map flat; panels.spec.ts
