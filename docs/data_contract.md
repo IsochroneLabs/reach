@@ -1,6 +1,6 @@
 # Data contract — reach
 
-> **Status:** v1.5.0 draft (27 Nov 2026). Binding for the tables, files and API responses exchanged
+> **Status:** v1.6.0 draft (30 Nov 2026). Binding for the tables, files and API responses exchanged
 > between pipeline and API once a step implements them; every change needs confirmation
 > (AGENTS.md) and a data-contract test. Parts carried over from the archive are marked *(ported,
 > S0.4)*; result tables and API responses are fixed in S1.4 (pre-approved by Juju on 27 Nov 2026, review
@@ -76,6 +76,8 @@ of them in one transaction. Raw values only: the fit, rankings and reasons are d
 | `destination_types` | `destination_type` PK `text`, `label_en`, `label_de` `text`, `source` `text` (`osm`/`campus`/`labels`), `trip_window` `text`, `fine_time_min` `real`, `nearest_k` `smallint` (null = all) |
 | `destinations` | `destination_id` PK `text` (`<type>:<osm_id>`, campus `<type>:<key>`), `destination_type` `text`, `name` `text` (`''` if unnamed), `osm_id` `text`, `geom` `Point` (first routing point; parks are routed from all their access points and keep the shortest time) |
 | `destination_details` | `destination_id` PK `text` (of `destinations` or `destination_labels`), `opening_hours`, `website`, `wheelchair` `text` NULL (OSM tags as tagged), `open_in_window` `boolean` NULL (open at the type's trip window time; NULL = unknown) — notes N29 |
+| `place_media` | `destination_id` PK `text`, `provider` `text` (`google_maps`), `name`, `address`, `place_url`, `opening_hours` (OSM syntax), `website` `text` NULL, `rating` `real` NULL (0–5), `review_count` `integer` NULL, `match_distance_m` `real` NULL, `categories` `text` NULL ("; "-separated, as the source writes them), `business_status` `text` NULL (e.g. "Dauerhaft geschlossen"), `open_in_window` `boolean` NULL, `fetched_at` `timestamptz` — place details of the local Google Maps crawl (notes N38, N40); empty without a crawl snapshot on the computer that publishes |
+| `place_photos` | (`destination_id` → `place_media` ON DELETE CASCADE, `photo_index` `smallint`) PK, `content_type` `text`, `bytes` `bytea` — photos of the crawl in our own size; no review texts, no author names |
 | `destination_labels` | as `validate/destination_labels.parquet` below; `destination_id` PK, `osm_ids` `text`, `n_features` `integer`, `offered` `boolean`, `geom` `Point` |
 | `campus_sites` | teaching buildings (N31): `site_id` PK `text` (id in `config/campus_buildings.csv`), `name`, `address` `text`, `area` `text` (campus area of `config/campus.yaml`), `default_share` `real` (area share of `default_mix` split over the area's buildings by hours; 0 outside the mix), `geom` `Point` (the point the run routed to; `publish` fails if a programme names a building the run did not route); destination id `campus_site:<site_id>` |
 | `programmes` | Alma programmes (N31): `programme` PK `text` (slug of degree + subject), `label_en`, `label_de` `text` ("Informatik (Bachelor)"), `degree` `text` (as Alma writes it), `basis` `text` (`compulsory`, `all` or `override`), `sites` `text[]` (buildings), `shares` `double precision[]` NULL (per building, from Alma; NULL = equal weights) |
@@ -153,10 +155,16 @@ destination_type, name, minutes, mode, trip_window, value?}`: up to 2 strengths 
 1 weakness with *s* < 0.6, for night windows by transit the departure home; 2–4 reasons.
 **Trip**: `{destination_type, destination_id, name, mode, trip_window, minutes, legs?:
 {access_min, wait_min, in_vehicle_min, egress_min, transfers, first_stop, first_route, walk_only,
-last_departure}, point?, share?, opening_hours?, website?, wheelchair?, open_in_window?}`:
+last_departure}, point?, share?, opening_hours?, website?, wheelchair?, open_in_window?, rating?,
+review_count?, photos?, address?, place_url?, opening_hours_source?, category?, business_status?}`:
 `point` [lon, lat] of the destination, `share` (campus sites only) of the student's campus time;
 the campus trips are only the student's sites (programme, campus days or default mix); the OSM
-fields come from `destination_details` when the run has it (N29). **FitPart**: `{destination_type, minutes, mode, score, weight, share}`.
+fields come from `destination_details` when the run has it (N29). `rating`, `review_count`,
+`address`, `place_url`, `photos`, `category` (the first of `categories`) and `business_status` (paths `/photos/{destination_id}/{index}` below the API base)
+come from `place_media` when the run has a row for the destination; its `website` and
+`opening_hours` only fill gaps in the OSM fields, then with `opening_hours_source: "google_maps"`
+(N40). `GET /api/photos/{destination_id}/{index}` answers the image bytes (`Cache-Control: public,
+max-age=86400`) or 404. **FitPart**: `{destination_type, minutes, mode, score, weight, share}`.
 
 ## Files (`data/runs/<run_id>/<stage>/`)
 
@@ -352,6 +360,7 @@ geocoding, the point (`POST /api/place`). Nothing of it is stored on the server.
 
 | Version | Date | Change | Why |
 |---|---|---|---|
+| v1.6.0 draft | 2026-11-30 | `place_media` (with `categories`, `business_status`) and `place_photos` in the run schema; Trip `rating`, `review_count`, `photos`, `address`, `place_url`, `opening_hours_source`; `GET /api/photos/{destination_id}/{index}` | Juju, 30 Nov 2026: show photo, rating, reviews, opening hours and address of every POI from the local Google Maps crawl (notes N40) |
 | v1.5.0 draft | 2026-11-27 | `campus_sites` are teaching buildings with `address` and `area`; `programmes` are Alma programmes with `degree` and `basis`; both API lists carry the new fields | Juju, 27 Nov 2026: building-level campus and real programmes (methodology v1.6, notes N31) |
 | v1.4.0 draft | 2026-11-27 | Weekly time removed: no `trips_per_week` (column, type list, profile), no `weekly_min` (Area, cell detail, place, listings), `cells` tuple `[fit, populated]`; publish checks that every campus site in `campus.yaml` was routed | Juju, 27 Nov 2026 (methodology v1.5, notes N30) |
 | v1.3.0 draft | 2026-11-27 | `destination_details` (OSM opening hours, website, wheelchair, open at the trip window); Trip `point`, `share`, OSM fields; campus trips only of the student's sites; `campus_sites.geom` = the routed point of the run | Wrong campus in routes and unlabelled destinations on the map (Juju, 27 Nov 2026; notes N29) |

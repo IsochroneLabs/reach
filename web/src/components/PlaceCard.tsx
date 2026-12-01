@@ -2,6 +2,7 @@ import { useId, useState } from 'react'
 
 import type { CellDetail, Mode, Trip } from '../api/types'
 import { useI18n } from '../i18n/i18n'
+import { ratingText } from '../logic/hours'
 import { placeName, useRank } from './places'
 import type { CellState } from '../remote/cells'
 import { useDestName, useRefs } from '../remote/refs'
@@ -59,6 +60,9 @@ interface Row {
   window: string
   byMode: Partial<Record<Mode, Trip>>
   share: number | null
+  /** Google Maps rating and reviews of the place, if the run has them (N40) */
+  rating?: number
+  reviews?: number
 }
 
 function rowsOf(detail: CellDetail, typeLabel: (k: string) => string): Row[] {
@@ -79,6 +83,10 @@ function rowsOf(detail: CellDetail, typeLabel: (k: string) => string): Row[] {
       map.set(key, r)
     }
     r.byMode[tr.mode] = tr
+    if (tr.rating != null) {
+      r.rating = tr.rating
+      r.reviews = tr.review_count
+    }
   }
   const rows = [...map.values()]
   rows.sort((a, b) => (a.type === 'campus_site' ? -1 : b.type === 'campus_site' ? 1 : a.name.localeCompare(b.name)))
@@ -86,7 +94,7 @@ function rowsOf(detail: CellDetail, typeLabel: (k: string) => string): Row[] {
 }
 
 function TripsTable({ detail, modes }: { detail: CellDetail; modes: Mode[] }) {
-  const { t, duration } = useI18n()
+  const { t, duration, lang } = useI18n()
   const { state } = useStore()
   const [openLegs, setOpenLegs] = useState<string | null>(null)
   const typeLabel = useDestName()
@@ -124,6 +132,14 @@ function TripsTable({ detail, modes }: { detail: CellDetail; modes: Mode[] }) {
               <tr key={r.key} data-testid="trip-row">
                 <th scope="row">
                   <span className="trip-name">{r.name}</span>
+                  {r.rating != null && (
+                    <span className="trip-rating">
+                      <span aria-hidden="true">★ </span>
+                      {r.reviews != null
+                        ? t('poi.rating', { rating: ratingText(r.rating, lang), count: r.reviews })
+                        : t('poi.ratingOnly', { rating: ratingText(r.rating, lang) })}
+                    </span>
+                  )}
                   <span className="trip-when">
                     <TripWindowText window={r.window} />
                   </span>
