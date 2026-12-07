@@ -556,10 +556,25 @@ api:
     burst: 10
     per_minute: 30
     max_clients: 10000
-  # Hosts whose X-Forwarded-For header is trusted (D2: tunnel or Caddy); names re-resolved at most
+    # IPv6 clients share one bucket per network of this prefix length: one host usually owns a
+    # whole /64, so per-address buckets would let it rotate addresses (security review M4).
+    ipv6_prefix: 64
+  # Hosts whose client-IP header is trusted (D2: tunnel or Caddy); names re-resolved at most
   # every resolve_interval_s.
   trusted_proxies: []
   resolve_interval_s: 30
+  # Header a trusted proxy puts the client address in: x-forwarded-for (last entry, Caddy) or a
+  # single-address header such as cf-connecting-ip (Cloudflare Tunnel, config/production.yaml).
+  client_ip_header: x-forwarded-for
+  # Largest accepted request body; larger ones get 413 before they are parsed (review M2).
+  max_body_bytes: 65536
+  # POST /api/place (F4.5): it routes live, so it costs more tokens than the other endpoints,
+  # refuses profiles with more than max_targets destinations to route (422) and gives up after
+  # timeout_s (504) (security review M1).
+  place:
+    rate_cost: 3
+    max_targets: 80
+    timeout_s: 30
   # Live Valhalla calls (archive).
   valhalla:
     concurrency: 2

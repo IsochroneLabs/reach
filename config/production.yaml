@@ -4,3 +4,6 @@ extends: config.yaml
 api:
   cors_origins: ["https://reach-tuebingen.de", "http://localhost:5173"]
   trusted_proxies: ["cloudflared"]
+  # Cloudflare's edge sets CF-Connecting-IP to the address it saw (a client-sent one is
+  # overwritten); cloudflared passes it on. Rate limits key on it (security review M3).
+  client_ip_header: cf-connecting-ip

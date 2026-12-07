@@ -1,8 +1,10 @@
 """Token-bucket rate limit per client IP for the live endpoints (arch. §9), and the client IP
-itself: X-Forwarded-For is only trusted when the peer is a trusted proxy (Caddy)."""
+itself: the client-IP header (X-Forwarded-For behind Caddy, CF-Connecting-IP behind the
+Cloudflare Tunnel) is only trusted when the peer is a trusted proxy."""
 
 from __future__ import annotations
 
+import ipaddress
 import logging
 import time
 from collections.abc import Callable
@@ -19,7 +21,7 @@ class _Bucket:
 
 
 class RateLimiter:
-    """`burst` tokens per client, refilled at `per_minute`; one request takes one token."""
+    """`burst` tokens per client, refilled at `per_minute`; a request takes `cost` tokens."""
 
     def __init__(
         self,
@@ -34,8 +36,8 @@ class RateLimiter:
         self.clock = clock
         self._buckets: dict[str, _Bucket] = {}
 
-    def allow(self, client: str) -> tuple[bool, float]:
-        """(allowed, seconds until the next token if not allowed)."""
+    def allow(self, client: str, cost: int = 1) -> tuple[bool, float]:
+        """(allowed, seconds until `cost` tokens are available if not allowed)."""
         now = self.clock()
         b = self._buckets.get(client)
         if b is None:
@@ -43,10 +45,10 @@ class RateLimiter:
             b = self._buckets[client] = _Bucket(tokens=self.burst, updated=now)
         b.tokens = min(self.burst, b.tokens + (now - b.updated) * self.rate)
         b.updated = now
-        if b.tokens >= 1:
-            b.tokens -= 1
+        if b.tokens >= cost:
+            b.tokens -= cost
             return True, 0.0
-        return False, (1 - b.tokens) / self.rate
+        return False, (cost - b.tokens) / self.rate
 
     def _evict(self, now: float) -> None:
         if len(self._buckets) < self.max_clients:
@@ -94,12 +96,41 @@ class TrustedProxies:
         return peer in self._ips
 
 
-def client_ip(peer: str | None, forwarded_for: str | None, proxies: TrustedProxies) -> str:
-    """Client address: the last X-Forwarded-For entry if the peer is a trusted proxy (Caddy
-    appends the address it saw), else the peer itself."""
+def _address(value: str) -> str | None:
+    try:
+        return str(ipaddress.ip_address(value.strip()))
+    except ValueError:
+        return None
+
+
+def client_ip(
+    peer: str | None,
+    header_value: str | None,
+    proxies: TrustedProxies,
+    header: str = "x-forwarded-for",
+) -> str:
+    """Client address. From a trusted proxy: the last X-Forwarded-For entry (Caddy appends the
+    address it saw; earlier entries can be forged) or the whole value of a single-address header
+    (CF-Connecting-IP, which Cloudflare's edge overwrites). Otherwise, or if that value is not an
+    IP address, the peer itself."""
     peer = peer or "unknown"
-    if forwarded_for and proxies.is_trusted(peer):
-        last = forwarded_for.split(",")[-1].strip()
-        if last:
-            return last
+    if header_value and proxies.is_trusted(peer):
+        value = header_value.split(",")[-1] if header == "x-forwarded-for" else header_value
+        found = _address(value)
+        if found:
+            return found
     return peer
+
+
+def bucket_key(ip: str, ipv6_prefix: int) -> str:
+    """Rate-limit key: the IPv4 address, or the IPv6 network of `ipv6_prefix` bits, because one
+    client usually owns a whole /64 and could rotate through it."""
+    try:
+        addr = ipaddress.ip_address(ip)
+    except ValueError:
+        return ip
+    if isinstance(addr, ipaddress.IPv6Address):
+        if addr.ipv4_mapped is not None:
+            return str(addr.ipv4_mapped)
+        return str(ipaddress.ip_network(f"{addr}/{ipv6_prefix}", strict=False))
+    return str(addr)

@@ -89,7 +89,8 @@ def migrations(sql_dir: Path) -> list[Path]:
 
 
 def migrate(conn: psycopg.Connection, sql_dir: Path, passwords: dict[str, str]) -> list[str]:
-    """Apply roles.sql, set the given role passwords, apply pending migrations (superuser).
+    """Apply roles.sql, set the given role passwords, apply pending migrations and update the
+    PostGIS extension to the image's version (superuser).
 
     Idempotent: roles.sql runs every time; each migration runs once, in its own transaction,
     recorded in `meta.schema_migrations`. Returns the migrations applied now.
@@ -118,6 +119,10 @@ def migrate(conn: psycopg.Connection, sql_dir: Path, passwords: dict[str, str]) 
             conn.execute("INSERT INTO meta.schema_migrations (version) VALUES (%s)", [version])
         log.info("applied migration %s", version)
         applied.append(version)
+    # A newer database image brings a newer PostGIS library; the extension's SQL objects follow
+    # only with this update (a no-op when they are current).
+    with conn.transaction():
+        conn.execute("ALTER EXTENSION postgis UPDATE")
     return applied
 
 

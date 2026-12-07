@@ -10,6 +10,7 @@ from __future__ import annotations
 from typing import Annotated, Any
 
 from fastapi import APIRouter, Depends, HTTPException
+from fastapi.concurrency import run_in_threadpool
 
 from reach_api.deps import Deps, deps, rate_limited
 from reach_api.fit import ProfileError, fit_response
@@ -62,7 +63,8 @@ async def listings_fit(body: FitRequest, d: D) -> list[dict[str, Any]]:
     model = await d.models.get()
     f = d.config.api.fit
     try:
-        cells = fit_response(model, body.profile(), f.a, f.p)["cells"]
+        out = await run_in_threadpool(fit_response, model, body.profile(), f.a, f.p)
+        cells = out["cells"]
     except ProfileError as exc:
         raise HTTPException(422, str(exc)) from exc
     for item in items:
