@@ -1,0 +1,131 @@
+# The app and tunnel use separate Compose projects and share only the edge network.
+name: reach
+
+x-pipeline-image: &pipeline-image
+  image: ${REACH_IMAGE_PREFIX:-ghcr.io/isochronelabs/reach}-pipeline:${REACH_RELEASE_SHA:?set the release SHA}
+  profiles: [pipeline]
+
+services:
+  db:
+    image: imresamu/postgis:18-3.6
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-reach}
+      POSTGRES_USER: ${POSTGRES_USER:-postgres}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in the server .env}
+    volumes:
+      - pgdata:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U \"$${POSTGRES_USER}\" -d \"$${POSTGRES_DB}\""]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+      start_period: 10s
+    restart: unless-stopped
+
+  api:
+    image: ${REACH_IMAGE_PREFIX:-ghcr.io/isochronelabs/reach}-api:${REACH_RELEASE_SHA:?set the release SHA}
+    environment:
+      DATABASE_URL_API: ${DATABASE_URL_API:?set DATABASE_URL_API in the server .env}
+      VALHALLA_URL: http://valhalla:8002
+      OTP_URL: http://otp:8080
+      REACH_CONFIG: config/production.yaml
+      CORS_ORIGIN_REGEX: ${CORS_ORIGIN_REGEX:-}
+    depends_on:
+      db:
+        condition: service_healthy
+    networks: [default, edge]
+    healthcheck:
+      test:
+        - CMD
+        - python
+        - -c
+        - "import urllib.request; urllib.request.urlopen('http://localhost:8000/api/health')"
+      interval: 5s
+      timeout: 5s
+      retries: 10
+      start_period: 10s
+    restart: unless-stopped
+
+  migrate:
+    <<: *pipeline-image
+    command: [migrate]
+    environment:
+      DATABASE_URL_ADMIN: ${DATABASE_URL_ADMIN:?set DATABASE_URL_ADMIN in the server .env}
+      APP_READ_PASSWORD: ${APP_READ_PASSWORD:?set APP_READ_PASSWORD in the server .env}
+      PIPELINE_WRITE_PASSWORD: ${PIPELINE_WRITE_PASSWORD:?set PIPELINE_WRITE_PASSWORD in the server .env}
+      SUPERVISOR_READ_PASSWORD: ${SUPERVISOR_READ_PASSWORD:-}
+    depends_on:
+      db:
+        condition: service_healthy
+
+  pipeline:
+    <<: *pipeline-image
+    environment:
+      VALHALLA_URL: http://valhalla:8002
+      OTP_URL: http://otp:8080
+      DATABASE_URL_PIPELINE: ${DATABASE_URL_PIPELINE:?set DATABASE_URL_PIPELINE in the server .env}
+      FAILURE_WEBHOOK_URL: ${FAILURE_WEBHOOK_URL:-}
+    volumes:
+      - ${REACH_DATA_DIR:-/opt/reach/data}:/app/data
+    depends_on:
+      db:
+        condition: service_healthy
+
+  valhalla:
+    image: ghcr.io/valhalla/valhalla:3.9.1
+    profiles: [routing]
+    entrypoint: ["sh", "-euc"]
+    command:
+      - |
+        cp /valhalla/config/valhalla.json /data/valhalla/valhalla.effective.json
+        exec valhalla_service /data/valhalla/valhalla.effective.json 2
+    volumes:
+      - ./config:/valhalla/config:ro
+      - ${REACH_DATA_DIR:-/opt/reach/data}/valhalla:/data/valhalla
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://localhost:8002/status"]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+      start_period: 20s
+    restart: unless-stopped
+
+  otp:
+    image: opentripplanner/opentripplanner:2.10.0@sha256:8d54e5c589186707ee365417f2202dc878c451fa3001b8edff07019531100933
+    profiles: [routing]
+    command: ["--load", "--serve"]
+    environment:
+      JAVA_OPTS: -Xmx${OTP_SERVE_HEAP:-2g}
+    volumes:
+      - ${REACH_DATA_DIR:-/opt/reach/data}/otp:/var/opentripplanner
+    healthcheck:
+      test: ["CMD", "bash", "-c", "exec 3<>/dev/tcp/127.0.0.1/8080"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 30s
+    restart: unless-stopped
+
+  cloudflared:
+    image: cloudflare/cloudflared:2026.11.2
+    profiles: [tunnel]
+    command: ["tunnel", "--metrics", "127.0.0.1:20241", "run"]
+    environment:
+      TUNNEL_TOKEN: ${CLOUDFLARE_TUNNEL_TOKEN:-}
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    networks: [edge]
+    healthcheck:
+      test: ["CMD", "cloudflared", "tunnel", "--metrics", "127.0.0.1:20241", "ready"]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+    restart: unless-stopped
+
+networks:
+  edge:
+    external: true
+    name: ${REACH_EDGE_NETWORK:-reach-edge}
+
+volumes:
+  pgdata:

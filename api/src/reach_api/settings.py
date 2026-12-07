@@ -20,6 +20,7 @@ class Env(BaseSettings):
     database_url_api: str | None = None
     valhalla_url: str | None = None
     otp_url: str | None = None
+    cors_origin_regex: str | None = None
     reach_config: Path = Path("config/config.yaml")
     # Commit SHA of the image, set at build time (infra/api.Dockerfile); "dev" locally.
     build_sha: str = "dev"

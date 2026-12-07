@@ -62,8 +62,9 @@ them into a personal fit and reasons for each request. More: [`docs/architecture
 | `pipeline/` | Data pipeline (Python, uv): acquire, validate, tiles, publish, cleanup | skeleton (S0.4); travel times S1.8 |
 | `api/` | FastAPI service: health | skeleton (S0.4); endpoints S1.10 |
 | `web/` | Student web app (React, TypeScript, Vite; MapLibre from Phase 2), deployed to Cloudflare | placeholder (S0.5) |
-| `infra/` | API and pipeline Dockerfiles, DB roles, migrations and run schema; server files *planned, S1.5* | partly |
-| `.github/` | CODEOWNERS, PR template, workflows `ci.yml` and `deploy.yml` | S0.5 |
+| `infra/` | API and pipeline Dockerfiles, DB roles, migrations, run schema and deploy helpers | S0.4, S1.5 |
+| `compose.prod.yaml` | ProDesk app and tunnel services, production images and persistent storage | S1.5 |
+| `.github/` | CODEOWNERS, PR template, workflows `ci.yml` and `deploy.yml` | S0.5, S1.5 |
 | `slides/` | Slide decks (LaTeX Beamer, one self-contained folder per date with its rendered PDF) | interim deck of 25 Nov 2026 |
 
 ## Getting started
