@@ -1124,13 +1124,28 @@ state's own 3D data instead of the drawn houses (N37). Local only: nothing of it
   over the drawn land, roads and hillshade inside the area, with the fit wash moved above it;
   drawn trees step aside like the houses; buildings take the LGL's colours (white walls, red
   pitched roofs, light grey flat roofs, clear sun). Outside the area the illustrated map stays.
+- **Whole map, Map | Satellite, Houses** (Rico, same evening: "für größere map ebenfalls …,
+  Real 3D ist etwas random", the LGL's DOM page as the look for the drawn map). The data now cover
+  the whole map (E 493–511, N 5366–5382 km, 288 km², 72 LGL tiles): LoD2 195 MB, DGM1 963 MB,
+  DOM1 896 MB (GeoTIFF, read with Pillow) and DOP20 (≈ 17 GB of ZIPs, tiled ZIP by ZIP and deleted
+  afterwards, their SHA-256 kept). Output: 83,384 buildings (2.67 M triangles, 85 MB), terrain
+  2,502 tiles (402 MB), DOM1 relief 2,518 tiles (661 MB); `build` 989 s / peak 2.0 GB, `dom`
+  1,463 s / peak 1.7 GB, one DOP20 ZIP ≈ 60 s / peak 0.7 GB. Accuracy over the whole map: terrain
+  z16 RMSE 0.011 m (P95 0.017, max 0.11); ground height vs the lowest terrain corner median
+  0.017 m, P95 0.19 m; all corners P95 |Δz| 2.6 m (slopes, as above), 0.35 % more than 0.3 m above
+  the terrain. The single "Real 3D" toggle is gone: with LGL data the map always has the true
+  terrain and the LoD2 houses (3D); **Map | Satellite** chooses the DOM1 relief (warm hillshade,
+  trees and gardens as texture, design.md §6.1) or the aerial image; **Houses** switches the houses
+  (drawn or LoD2) off and on in every build. The LoD2 houses take two looks: cream walls and warm
+  roofs in soft light on the map, the LGL's white walls and red roofs in clear sun on the photo,
+  both a little darker near the ground; the drawn trees and houses step aside inside the area.
 - **Bugs found on the way:** lighting flipped with the view (the sign of a 4×4 determinant with
   entries around 1e8 is not reliable); now every triangle keeps its LoD2 polygon's outward
   orientation (99.98 % of the roofs face up) and the shader uses that normal.
 - **Open now:** Pillow (WebP tiles) is not a declared dependency, here as for
   `make-illustrated.py`; the script tests that need it skip without it (a yes for
-  `uv add --dev pillow` lets CI run them). On phones the "Real 3D" button touches the "Sample
-  data" badge. The illustrated contour lines and hillshade still come from the Mapterhorn tiles.
+  `uv add --dev pillow` lets CI run them). (The "Real 3D" button that touched the "Sample data" badge on
+  phones is gone; Map | Satellite is a second row.) The illustrated contour lines and hillshade still come from the Mapterhorn tiles.
 - **Missing for production:** serving the tiles from the server instead of `npm run dev` (81 MB
   for 36 km²; Cloudflare's static assets are not the place, D5/A6), the whole city (about three
   times this area; size not measured), a pipeline stage with manifest instead of a hand-run
