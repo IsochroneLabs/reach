@@ -12,10 +12,16 @@ export async function openPanels(page: Page) {
 
 /**
  * The app starts on the map alone (N33). Most tests are about the columns' content, so this
- * `test` unfolds them after every `goto` and `reload`; panels.spec.ts uses the plain one.
+ * `test` unfolds them after every `goto` and `reload` and starts the map flat; panels.spec.ts
+ * and map3d.spec.ts use the plain one.
  */
 export const test = base.extend({
   page: async ({ page }, use) => {
+    // these tests click fixed points of the map: start the illustrated map flat, seen from above
+    // (map3d.spec.ts covers the 3D view); a choice made during the test is kept
+    await page.addInitScript(() => {
+      if (!localStorage.getItem('reach.v1.view')) localStorage.setItem('reach.v1.view', 'flat')
+    })
     const goto = page.goto.bind(page)
     const reload = page.reload.bind(page)
     page.goto = async (...args: Parameters<Page['goto']>) => {
