@@ -20,7 +20,7 @@ from reach_api.fit import ProfileError, cell_summary, fit_response
 from reach_api.model import MODES, Model
 from reach_api.otp import OtpError
 from reach_api.place import place_detail
-from reach_api.pois import Q_MEDIA_EXIST, decorate
+from reach_api.pois import Q_MEDIA_EXIST, decorate, places
 from reach_api.valhalla import NoRouteError, ValhallaError, costing_options
 
 router = APIRouter(prefix="/api")
@@ -170,6 +170,16 @@ async def label_destinations(d: D) -> list[dict[str, Any]]:
         )
         item["labels"].append(r["label"])
     return list(merged.values())
+
+
+@router.get("/places")
+async def all_places(d: D) -> list[dict[str, Any]]:
+    """Every place of every type except the campus, with OSM and crawled details (notes N42).
+
+    The same list for everyone: the app picks the places of the student's types in the browser,
+    so the profile never reaches the server.
+    """
+    return await places(d.db)
 
 
 @router.get("/campus-sites")

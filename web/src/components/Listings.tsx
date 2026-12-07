@@ -7,7 +7,7 @@ import { useFeatureName } from '../i18n/features'
 import { useI18n } from '../i18n/i18n'
 import { useDestName, useRefs } from '../remote/refs'
 import { useListings, type RouteLine } from '../remote/listings'
-import { hoursLines, ratingText, type HoursWords } from '../logic/hours'
+import { ratingText } from '../logic/hours'
 import { alternatives, chooseTrips } from '../logic/trips'
 import { normalise } from '../state/profile'
 import { avoidPlace, restorePlace, useAvoided } from '../state/avoid'
@@ -15,6 +15,7 @@ import { useStore } from '../state/store'
 import { FitBadge } from './FitBadge'
 import { ListingFilters } from './ListingFilters'
 import { useToast } from './Toast'
+import { usePoiFacts } from './poiFacts'
 
 const KIND_KEY = {
   wg_room: 'listings.kind.wg_room',
@@ -51,7 +52,8 @@ const MAX_CAMPUS_TRIPS = 3
 
 /** "Supermarket: Rewe", "Campus: Morgenstelle"; the type alone when the place has no name. */
 function tripLabel(typeName: string, tr: Trip): string {
-  return tr.name ? `${typeName}: ${tr.name}` : typeName
+  const name = tr.name ?? tr.source_name
+  return name ? `${typeName}: ${name}` : typeName
 }
 
 /** Open or closed at the trip window from the OSM opening hours; nothing when unknown. */
@@ -176,7 +178,7 @@ function useOptionText(): (tr: Trip) => string {
   const { t, duration, lang } = useI18n()
   return (tr) =>
     [
-      tr.name ?? '–',
+      tr.name ?? tr.source_name ?? '–',
       tr.minutes != null ? `${duration(tr.minutes)} ${t(`mode.${tr.mode}.by`)}` : null,
       tr.rating != null ? `★ ${ratingText(tr.rating, lang)}` : null,
     ]
@@ -309,33 +311,15 @@ function Gallery({ listing }: { listing: Listing }) {
   )
 }
 
-const DAYS = ['Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa', 'Su', 'PH'] as const
-
 function Detail({ listing }: { listing: Listing }) {
-  const { t, duration, date, lang } = useI18n()
+  const { t, duration, date } = useI18n()
   const { select, setRoutes, setPois } = useListings()
   const destName = useDestName()
   const featureName = useFeatureName()
   const toast = useToast()
   const optionText = useOptionText()
   const [prefer, setPrefer] = useState<Record<string, string>>({})
-  const hoursWords: HoursWords = {
-    days: Object.fromEntries(DAYS.map((d) => [d, t(`poi.day.${d}`)])),
-    closed: t('poi.closed'),
-    allDay: t('poi.allDay'),
-  }
-  const ratingLabel = (rating: number, count?: number) =>
-    count != null
-      ? t('poi.rating', { rating: ratingText(rating, lang), count })
-      : t('poi.ratingOnly', { rating: ratingText(rating, lang) })
-  const poiLines = (tr: Trip): string[] => {
-    const out: string[] = []
-    if (tr.share != null) out.push(t('poi.share', { pct: Math.round(tr.share * 100) }))
-    if (tr.wheelchair && ['yes', 'limited', 'no'].includes(tr.wheelchair)) {
-      out.push(t(`poi.wheelchair.${tr.wheelchair}` as 'poi.wheelchair.yes'))
-    }
-    return out
-  }
+  const poiFacts = usePoiFacts()
   const { dispatch } = useStore()
   const { rows, detail, failed } = useListingPlace(listing, prefer)
   const fit = detail?.fit ?? listing.fit ?? null
@@ -355,27 +339,19 @@ function Detail({ listing }: { listing: Listing }) {
     setPois(
       rows
         .filter(({ trip: tr }) => tr.point)
-        .map(({ key, trip: tr, options }) => ({
+        .map(({ key, trip: tr, options }) => {
+          const f = poiFacts(tr)
+          return {
+          ...f,
           // one marker per profile key (several for the campus): a new pick keeps the card open
           key: key === 'campus_site' ? `${key}|${tr.destination_id}` : key,
           point: tr.point!,
           name: tripLabel(destName(key), tr),
           detail: `${tr.minutes != null ? duration(tr.minutes) : '–'} ${t(`mode.${tr.mode}.by`)}`,
           campus: key === 'campus_site',
-          open: tr.open_in_window,
-          openLabel:
-            tr.open_in_window != null ? t(tr.open_in_window ? 'poi.openThen' : 'poi.closedThen') : undefined,
-          lines: poiLines(tr),
-          website: tr.website,
-          hours: tr.opening_hours ? hoursLines(tr.opening_hours, hoursWords) : undefined,
-          rating: tr.rating,
-          ratingLabel: tr.rating != null ? ratingLabel(tr.rating, tr.review_count) : undefined,
-          photos: tr.photos,
-          source: tr.place_url,
-          address: tr.address,
-          hoursFromSource: tr.opening_hours_source === 'google_maps',
-          category: tr.category,
-          businessStatus: tr.business_status,
+          icon: tr.destination_type,
+          destinationId: tr.destination_id,
+          lines: tr.share != null ? [t('poi.share', { pct: Math.round(tr.share * 100) }), ...f.lines] : f.lines,
           choices:
             key === 'campus_site'
               ? undefined
@@ -386,7 +362,8 @@ function Detail({ listing }: { listing: Listing }) {
                 })),
           onChoose: key === 'campus_site' ? undefined : (id: string) => choose(key, id),
           onAvoid: key === 'campus_site' ? undefined : () => avoid(key, tr),
-        })),
+          }
+        }),
     )
     const wanted = rows.map(({ trip }) => trip).filter((tr) => tr.mode === 'walk' || tr.mode === 'bike')
     let cancelled = false

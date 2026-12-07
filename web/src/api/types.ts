@@ -31,12 +31,31 @@ export interface DestinationLabel {
   destinations: number
 }
 
-/** PROPOSED (F2.4): GET /api/label-destinations, labelled destinations for the map. */
-export interface LabelDestination {
-  destination_id: string
-  destination_type: string
+/**
+ * GET /api/places (N42): every place of every type except the campus, one entry per place, with
+ * its labels (brands, groups, sport and hobby categories) and the same details as a trip.
+ */
+export interface Place
+  extends Pick<
+    Trip,
+    | 'destination_id'
+    | 'destination_type'
+    | 'name'
+    | 'opening_hours'
+    | 'website'
+    | 'wheelchair'
+    | 'open_in_window'
+    | 'rating'
+    | 'review_count'
+    | 'photos'
+    | 'place_url'
+    | 'address'
+    | 'category'
+    | 'business_status'
+    | 'source_name'
+    | 'opening_hours_source'
+  > {
   labels: string[]
-  name: string | null
   point: LonLat
 }
 
@@ -156,6 +175,8 @@ export interface Trip {
   place_url?: string
   /** address of the place at the source */
   address?: string
+  /** the source's name of a place OpenStreetMap has no name for (N42) */
+  source_name?: string
   /** the source's main category, in German as the source writes it (N40) */
   category?: string
   /** the source's business status if it says one, e.g. "Dauerhaft geschlossen" (N40) */
