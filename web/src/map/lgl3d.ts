@@ -27,8 +27,8 @@ export const LGL_DEM_SOURCE = 'dem-lgl'
 export const LGL_LAYER = 'lgl3d-buildings'
 /** Terrain of the Real 3D mode: true heights, no exaggeration. */
 export const LGL_TERRAIN: TerrainSpecification = { source: LGL_DEM_SOURCE, exaggeration: 1 }
-/** Layers of the illustrated houses that the LoD2 buildings replace inside the LGL area. */
-const HOUSE_LAYERS = ['walls', 'roofs', 'house-shadow']
+/** Illustrated houses and trees that the LoD2 buildings and the aerial image replace inside the LGL area. */
+const HOUSE_LAYERS = ['walls', 'roofs', 'house-shadow', 'trees', 'trees-sparse']
 
 export interface Lgl3dManifest {
   attribution: string
@@ -38,6 +38,8 @@ export interface Lgl3dManifest {
   dem: { tileSize: number; minzoom: number; maxzoom: number; ranges: Record<string, [number, number, number, number]> }
   tiles: { file: string; origin: [number, number]; bbox: [number, number, number, number] | null; buildings: number }[]
   labels: { function: Record<string, string>; roof: Record<string, string> }
+  /** DOP20 aerial image tiles, when built (`make-lgl3d.py dop`) */
+  dop?: { tileSize: number; minzoom: number; maxzoom: number; bbox: [number, number, number, number]; date: string[] }
 }
 
 /** One building as the card shows it (heights in metres, z above sea level, DHHN2016). */
@@ -167,6 +169,45 @@ export function addLglDem(lib: Lib, m: MlMap, manifest: Lgl3dManifest) {
   })
 }
 
+// ---- aerial image -------------------------------------------------------------------------------
+
+export const LGL_DOP_LAYER = 'lgl-dop'
+/** First layer the app draws above the basemap: the aerial image goes right below it. */
+const ABOVE_BASEMAP = 'university-fill'
+
+/**
+ * Show the DOP20 aerial image over the drawn basemap inside the LGL area (Real 3D), with the fit
+ * wash moved above it so the heatmap stays visible; or hide it and put the wash back.
+ */
+export function setLglImagery(m: MlMap, manifest: Lgl3dManifest, on: boolean) {
+  const dop = manifest.dop
+  if (!dop) return
+  if (!m.getSource('dop-lgl')) {
+    m.addSource('dop-lgl', {
+      type: 'raster',
+      tiles: [`${location.origin}${LGL3D_BASE}dop/{z}/{x}/{y}.webp`],
+      tileSize: dop.tileSize,
+      minzoom: dop.minzoom,
+      maxzoom: dop.maxzoom,
+      bounds: dop.bbox,
+    })
+    m.addLayer(
+      {
+        id: LGL_DOP_LAYER,
+        type: 'raster',
+        source: 'dop-lgl',
+        paint: { 'raster-fade-duration': 0, 'raster-resampling': 'linear' },
+      },
+      m.getLayer(ABOVE_BASEMAP) ? ABOVE_BASEMAP : undefined,
+    )
+  }
+  m.setLayoutProperty(LGL_DOP_LAYER, 'visibility', on ? 'visible' : 'none')
+  if (m.getLayer('fitwash')) {
+    if (on) m.moveLayer('fitwash', m.getLayer(ABOVE_BASEMAP) ? ABOVE_BASEMAP : undefined)
+    else if (m.getLayer('hillshade')) m.moveLayer('fitwash', 'hillshade')
+  }
+}
+
 // ---- illustrated houses inside the area ---------------------------------------------------------
 
 function inside(pt: [number, number], ring: [number, number][]): boolean {
@@ -180,19 +221,19 @@ function inside(pt: [number, number], ring: [number, number][]): boolean {
 }
 
 /**
- * Mark the illustrated houses that stand inside the LGL area (`lgl: 1`), by their first corner.
- * MapLibre's `within` does not take polygon features, so the filter needs this property.
+ * Mark the illustrated houses (by their first corner) and trees that stand inside the LGL area
+ * (`lgl: 1`). MapLibre's `within` does not take polygon features, so the filter needs this property.
  */
-export function markHousesIn(houses: FC, area: [number, number][]) {
-  for (const f of houses.features) {
-    if (f.geometry.type !== 'Polygon') continue
-    f.properties.lgl = inside(f.geometry.coordinates[0][0], area) ? 1 : 0
+export function markHousesIn(fc: FC, area: [number, number][]) {
+  for (const f of fc.features) {
+    const pt = f.geometry.type === 'Polygon' ? f.geometry.coordinates[0][0] : f.geometry.coordinates
+    f.properties.lgl = inside(pt, area) ? 1 : 0
   }
 }
 
 const originalFilters = new WeakMap<MlMap, Record<string, unknown>>()
 
-/** Hide the marked illustrated houses (Real 3D) or show them again. */
+/** Hide the marked illustrated houses and trees (Real 3D) or show them again. */
 export function hideHousesIn(m: MlMap, hide: boolean) {
   const saved = originalFilters.get(m) ?? {}
   originalFilters.set(m, saved)
@@ -207,26 +248,30 @@ export function hideHousesIn(m: MlMap, hide: boolean) {
 
 // ---- buildings ----------------------------------------------------------------------------------
 
-/** Colours of design.md §6.1: cream walls, warm roofs for pitched forms, grey for flat ones. */
-const WALL = '#FDFAF3'
+/**
+ * Colours of the LGL's own 3D view (Rico, 7 Dec 2026): white walls, red pitched roofs, light grey
+ * flat roofs, on the aerial image.
+ */
+const WALL = '#F2F1EE'
+const RED = '#B0362C'
 const ROOF: Record<string, string> = {
-  '1000': '#A39D95', // flat
-  '2100': '#A8877A', // mono-pitch
-  '2200': '#A8877A',
-  '3100': '#C0806A', // gable
-  '3200': '#B47462', // hip
-  '3300': '#A96E5E',
-  '3400': '#A96E5E',
-  '3500': '#9E6656',
-  '3600': '#8E5A48',
-  '3700': '#8F8A84',
-  '3800': '#9B968F',
-  '3900': '#9B968F',
-  '4000': '#8E5A48', // tower
-  '5000': '#C98E75', // mixed
-  '9999': '#9B968F', // unknown
+  '1000': '#CFCCC6', // flat
+  '2100': RED, // mono-pitch
+  '2200': RED,
+  '3100': RED, // gable
+  '3200': RED, // hip
+  '3300': RED,
+  '3400': RED,
+  '3500': RED,
+  '3600': '#8C2A22',
+  '3700': '#B9B6B0', // dome
+  '3800': '#C4C1BB', // saw-tooth
+  '3900': '#C4C1BB',
+  '4000': '#8C2A22', // tower
+  '5000': RED, // mixed
+  '9999': '#BDBAB4', // unknown
 }
-const EDGE = '#5A4632'
+const EDGE = '#3A3632'
 
 function rgb(hex: string): [number, number, number] {
   const n = parseInt(hex.slice(1), 16)
@@ -257,9 +302,9 @@ varying vec3 vColor;
 varying vec3 vNormal;
 void main() {
   vec3 n = normalize(vNormal);
-  // soft light: the side away from the light keeps a warm, light shade (design.md §6.1)
-  float lit = clamp(0.3 + 0.7 * max(dot(n, uLight), 0.0) + 0.1 * n.z, 0.0, 1.0);
-  vec3 c = mix(vColor * vec3(0.84, 0.8, 0.74), vColor, lit);
+  // clear sun from the south-west: lit faces bright, the others a cool grey
+  float lit = clamp(0.15 + 0.85 * max(dot(n, uLight), 0.0) + 0.15 * n.z, 0.0, 1.0);
+  vec3 c = mix(vColor * vec3(0.66, 0.67, 0.7), vColor, lit);
   gl_FragColor = vec4(min(c, vec3(1.0)), 1.0);
 }`
 const LINE_VERT = /* glsl */ `
@@ -385,7 +430,7 @@ export class LglBuildingsLayer implements CustomLayerInterface {
     })
     const [r, g, b] = rgb(EDGE)
     this.lineMaterial = new three.ShaderMaterial({
-      uniforms: { uColor: { value: new three.Vector3(r, g, b) }, uOpacity: { value: 0.3 } },
+      uniforms: { uColor: { value: new three.Vector3(r, g, b) }, uOpacity: { value: 0.12 } },
       vertexShader: LINE_VERT,
       fragmentShader: LINE_FRAG,
       transparent: true,

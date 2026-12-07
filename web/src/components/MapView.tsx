@@ -28,6 +28,7 @@ import {
   LglBuildingsLayer,
   loadLgl3dManifest,
   markHousesIn,
+  setLglImagery,
   type LglBuilding,
   type Lgl3dManifest,
 } from '../map/lgl3d'
@@ -193,6 +194,7 @@ export function MapView({
   const viewRef = useRef(view)
   const housesRequested = useRef(false)
   const houses = useRef<FC | null>(null)
+  const trees = useRef<FC | null>(null)
   const realRef = useRef(real)
   const lgl = useRef<{ manifest: Lgl3dManifest; layer: LglBuildingsLayer; raycaster: InstanceType<typeof import('three')['Raycaster']> } | null>(null)
   const lglCardRef = useRef<(b: LglBuilding, point: LonLat) => void>(() => {})
@@ -447,7 +449,11 @@ export function MapView({
         .then(([b, t]) => {
           if (map.current !== m) return
           houses.current = b
-          if (lgl.current) markHousesIn(b, lgl.current.manifest.area.lnglat)
+          trees.current = t
+          if (lgl.current) {
+            markHousesIn(b, lgl.current.manifest.area.lnglat)
+            markHousesIn(t, lgl.current.manifest.area.lnglat)
+          }
           addHousesAndTrees(m, b, t)
           if (realRef.current && lgl.current) hideHousesIn(m, true)
         })
@@ -482,10 +488,15 @@ export function MapView({
           markHousesIn(houses.current, manifest.area.lnglat)
           ;(m.getSource('buildings') as GeoJSONSource | undefined)?.setData(houses.current as never)
         }
+        if (trees.current) {
+          markHousesIn(trees.current, manifest.area.lnglat)
+          ;(m.getSource('trees') as GeoJSONSource | undefined)?.setData(trees.current as never)
+        }
       }
       if (stop || !lgl.current) return
       m.setLayoutProperty(LGL_LAYER, 'visibility', on ? 'visible' : 'none')
       hideHousesIn(m, on)
+      setLglImagery(m, lgl.current.manifest, on)
       if (view === '3d') m.setTerrain(on ? LGL_TERRAIN : { source: 'dem', exaggeration: TERRAIN_EXAGGERATION })
     })()
     return () => {

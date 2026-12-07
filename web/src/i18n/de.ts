@@ -342,7 +342,7 @@ export const de: Record<TextKey, string> = {
   'map.toggle.view.title': 'Karte in 3D mit Relief und Häusern zeigen oder flach von oben',
   'map.toggle.real': 'Echt 3D',
   'map.toggle.real.title': 'Die amtlichen LGL-Gebäude mit Dächern auf dem echten Gelände zeigen (nur lokale Daten)',
-  'map.attribution.lgl': '3D: Datenquelle: LGL, www.lgl-bw.de, dl-de/by-2-0',
+  'map.attribution.lgl': '3D-Gebäude, Gelände und Luftbild: Datenquelle: LGL, www.lgl-bw.de, dl-de/by-2-0',
   'map.lgl.building': 'Gebäude',
   'map.lgl.height': 'Höhe {m} m (gemessen, LoD2)',
   'map.lgl.ridge': 'Höchster Punkt {m} m über Grund',

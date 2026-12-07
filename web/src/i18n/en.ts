@@ -336,7 +336,7 @@ export const en = {
   'map.toggle.view.title': 'Show the map in 3D with relief and houses, or flat from above',
   'map.toggle.real': 'Real 3D',
   'map.toggle.real.title': 'Show the official LGL buildings with their roofs on the true terrain (local data only)',
-  'map.attribution.lgl': '3D: Datenquelle: LGL, www.lgl-bw.de, dl-de/by-2-0',
+  'map.attribution.lgl': '3D buildings, terrain and aerial image: Datenquelle: LGL, www.lgl-bw.de, dl-de/by-2-0',
   'map.lgl.building': 'Building',
   'map.lgl.height': 'Height {m} m (measured, LoD2)',
   'map.lgl.ridge': 'Highest point {m} m above ground',
