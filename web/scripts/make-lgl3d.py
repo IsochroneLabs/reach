@@ -174,6 +174,7 @@ def sha256(path: Path) -> str:
 # ---- DGM1 ---------------------------------------------------------------------------------------
 
 DGM_NAME = re.compile(r"dgm1_32_(\d+)_(\d+)_1_bw_(\d{4})\.xyz$")
+DOM_NAME = re.compile(r"dom1_32_(\d+)_(\d+)_1_bw_(\d{4})\.tif$")
 
 
 @dataclass
@@ -200,28 +201,29 @@ class Dgm:
         ty = fy - j
         ok &= (tx <= 1) & (ty <= 1)
         z = self.z
-        top = z[j, i] * (1 - tx) + z[j, i + 1] * tx
-        bot = z[j + 1, i] * (1 - tx) + z[j + 1, i + 1] * tx
-        out = top * (1 - ty) + bot * ty
+        z00, z01 = z[j, i].astype(np.float64), z[j, i + 1].astype(np.float64)
+        z10, z11 = z[j + 1, i].astype(np.float64), z[j + 1, i + 1].astype(np.float64)
+        out = (z00 * (1 - tx) + z01 * tx) * (1 - ty) + (z10 * (1 - tx) + z11 * tx) * ty
         return np.where(ok, out, np.nan)
 
 
-def read_dgm(zips: list[Path]) -> Dgm:
-    """Read the XYZ grids of all DGM1 ZIPs into one array (1 km files, cell centres at .5 m)."""
+def read_dgm(zips: list[Path], pattern: re.Pattern = DGM_NAME, product: str = "DGM1") -> Dgm:
+    """Read the XYZ grids of all DGM1 (or DOM1) ZIPs into one Float32 array (1 km files, cell
+    centres at .5 m; Float32 keeps 0.03 mm at 500 m and halves the memory of a large area)."""
     entries = []
     for zp in zips:
         with zipfile.ZipFile(zp) as zf:
             for name in zf.namelist():
-                m = DGM_NAME.search(name)
+                m = pattern.search(name)
                 if m:
                     entries.append((zp, name, int(m[1]), int(m[2])))
     if not entries:
-        raise SystemExit("no DGM1 .xyz files found")
+        raise SystemExit(f"no {product} .xyz files found")
     es = [e for *_, e, _ in entries]
     ns = [n for *_, n in entries]
     e0, n1 = min(es) * 1000.0, (max(ns) + 1) * 1000.0
     w, h = (max(es) - min(es) + 1) * 1000, (max(ns) - min(ns) + 1) * 1000
-    z = np.full((h, w), np.nan, dtype=np.float64)
+    z = np.full((h, w), np.nan, dtype=np.float32)
     meta = []
     opts = pacsv.ReadOptions(column_names=["x", "y", "z"])
     parse = pacsv.ParseOptions(delimiter=" ")
@@ -237,20 +239,64 @@ def read_dgm(zips: list[Path]) -> Dgm:
         i = np.floor(x - e0).astype(np.int64)
         j = np.floor(n1 - y).astype(np.int64)
         if not np.allclose(x - e0 - i, 0.5) or not np.allclose(n1 - y - j, 0.5):
-            raise SystemExit(f"{name}: DGM1 nodes are not on the expected .5 m grid")
+            raise SystemExit(f"{name}: {product} nodes are not on the expected .5 m grid")
         z[j, i] = t.column("z").to_numpy()
     for m in meta:
         if (m.get("Koordinatenreferenzsystem_Lage"), m.get("Koordinatenreferenzsystem_Hoehe")) != (
             DGM_SRS
         ):
-            raise SystemExit(f"DGM1 {m.get('Kachelname')}: unexpected CRS {m}")
+            raise SystemExit(f"{product} {m.get('Kachelname')}: unexpected CRS {m}")
     log.info(
-        "DGM1: %d files, %d x %d m, %d nodes without data",
+        product + ": %d files, %d x %d m, %d nodes without data",
         len(entries),
         w,
         h,
         int(np.isnan(z).sum()),
     )
+    return Dgm(e0, n1, z, meta)
+
+
+def read_grid_tif(zips: list[Path], pattern: re.Pattern, product: str) -> Dgm:
+    """Read 1 km GeoTIFF grids (DOM1: 1000 x 1000 Float32, 1 m, world file with the centre of
+    the upper left cell at .5 m) into one Float32 array like read_dgm."""
+    from PIL import Image
+
+    entries = []
+    for zp in zips:
+        with zipfile.ZipFile(zp) as zf:
+            for name in zf.namelist():
+                m = pattern.search(name)
+                if m:
+                    entries.append((zp, name, int(m[1]), int(m[2])))
+    if not entries:
+        raise SystemExit(f"no {product} .tif files found")
+    es = [e for *_, e, _ in entries]
+    ns = [n for *_, n in entries]
+    e0, n1 = min(es) * 1000.0, (max(ns) + 1) * 1000.0
+    w, h = (max(es) - min(es) + 1) * 1000, (max(ns) - min(ns) + 1) * 1000
+    z = np.full((h, w), np.nan, dtype=np.float32)
+    meta = []
+    for zp, name, ke, kn in entries:
+        with zipfile.ZipFile(zp) as zf:
+            tfw = [float(v) for v in zf.read(name[:-4] + ".tfw").decode().split()]
+            if tfw[:4] != [1.0, 0.0, 0.0, -1.0] or (tfw[4], tfw[5]) != (
+                ke * 1000 + 0.5,
+                kn * 1000 + 999.5,
+            ):
+                raise SystemExit(f"{name}: unexpected world file {tfw}")
+            a = np.asarray(Image.open(io.BytesIO(zf.read(name))), dtype=np.float32)
+            head, row = zf.read(name[:-4] + ".csv").decode("utf-8").strip().splitlines()[:2]
+            meta.append(dict(zip(head.split(";"), row.split(";"), strict=True)))
+        if a.shape != (1000, 1000):
+            raise SystemExit(f"{name}: unexpected size {a.shape}")
+        j0 = int(n1 - (kn + 1) * 1000)
+        i0 = int(ke * 1000 - e0)
+        z[j0 : j0 + 1000, i0 : i0 + 1000] = a
+    for m in meta:
+        crs = (m.get("Koordinatenreferenzsystem_Lage"), m.get("Koordinatenreferenzsystem_Hoehe"))
+        if crs != DGM_SRS:
+            raise SystemExit(f"{product} {m.get('Kachelname')}: unexpected CRS {m}")
+    log.info("%s: %d files, %d x %d m", product, len(entries), w, h)
     return Dgm(e0, n1, z, meta)
 
 
@@ -313,13 +359,23 @@ class Fallback:
         for ty in range(y0, y1 + 1):
             row = []
             for tx in range(x0, x1 + 1):
-                p = dem_dir / str(z) / str(tx) / f"{ty}.webp"
-                if not p.exists():
-                    raise SystemExit(f"missing fallback DEM tile {p}")
-                row.append(read_terrarium(p))
+                row.append(self._tile(dem_dir, z, tx, ty))
             rows.append(np.hstack(row))
         self.h = np.vstack(rows)
         self.z, self.x0, self.y0 = z, x0, y0
+
+    @staticmethod
+    def _tile(dem_dir: Path, z: int, x: int, y: int) -> np.ndarray:
+        """A tile, or the matching quarter of its parent enlarged (nearest) where it is missing."""
+        p = dem_dir / str(z) / str(x) / f"{y}.webp"
+        if p.exists():
+            return read_terrarium(p)
+        if z <= 8:
+            raise SystemExit(f"missing fallback DEM tile {p}")
+        parent = Fallback._tile(dem_dir, z - 1, x // 2, y // 2)
+        half = TILE_PX // 2
+        q = parent[(y % 2) * half : (y % 2 + 1) * half, (x % 2) * half : (x % 2 + 1) * half]
+        return np.repeat(np.repeat(q, 2, axis=0), 2, axis=1)
 
     def sample(self, lon: np.ndarray, lat: np.ndarray) -> np.ndarray:
         k = 2**self.z
@@ -348,8 +404,10 @@ def dgm_bbox_ll(dgm: Dgm) -> tuple[float, float, float, float]:
     return float(lon.min()), float(lat.min()), float(lon.max()), float(lat.max())
 
 
-def build_dem(dgm: Dgm, fallback: Fallback | None, out: Path, zooms: range) -> dict:
-    """Terrarium tiles over the DGM1 area; pixels outside it come from the fallback tiles."""
+def build_dem(
+    dgm: Dgm, fallback: Fallback | None, out: Path, zooms: range, subdir: str = "dem"
+) -> dict:
+    """Terrarium tiles over the DGM1 (or DOM1) area; pixels outside it from the fallback tiles."""
     bbox = dgm_bbox_ll(dgm)
     ranges, n_tiles, n_bytes, filled = {}, 0, 0, 0
     for z in zooms:
@@ -367,7 +425,7 @@ def build_dem(dgm: Dgm, fallback: Fallback | None, out: Path, zooms: range) -> d
                     h[gap] = fallback.sample(lon[gap], lat[gap])
                     filled += int(gap.sum())
                 img = encode_terrarium(h)
-                p = out / "dem" / str(z) / str(x) / f"{y}.webp"
+                p = out / subdir / str(z) / str(x) / f"{y}.webp"
                 p.parent.mkdir(parents=True, exist_ok=True)
                 img.save(p, "WEBP", lossless=True, quality=100, method=4)
                 if n_tiles == 0:  # lossless means lossless: check one round trip
@@ -376,7 +434,7 @@ def build_dem(dgm: Dgm, fallback: Fallback | None, out: Path, zooms: range) -> d
                         raise SystemExit("WebP round trip changed the heights")
                 n_tiles += 1
                 n_bytes += p.stat().st_size
-        log.info("DEM z%d: %d tiles", z, (x1 - x0 + 1) * (y1 - y0 + 1))
+        log.info("%s z%d: %d tiles", subdir, z, (x1 - x0 + 1) * (y1 - y0 + 1))
     return {
         "tileSize": TILE_PX,
         "encoding": "terrarium",
@@ -765,6 +823,8 @@ def build(args: argparse.Namespace) -> None:
     manifest = json.loads((raw / "manifest.json").read_text())
     sources = []
     for f in manifest["files"]:
+        if not f["file"].startswith(("lod2/", "dgm1/")):
+            continue  # DOP20 and DOM1 are checked by their own steps
         p = raw / f["file"]
         digest = sha256(p)
         if digest != f["sha256"]:
@@ -842,6 +902,9 @@ def build(args: argparse.Namespace) -> None:
             "peak_rss_mb": round(peak_rss_mb()),
         },
     }
+    if previous.exists():  # the DOM1 relief and the aerial image have their own steps: keep them
+        old = json.loads(previous.read_text())
+        result.update({k: old[k] for k in ("dom", "dop") if k in old})
     (out / "manifest.json").write_text(json.dumps(result, indent=1, ensure_ascii=False))
     log.info(
         "done in %.0f s, peak %.0f MB: %d buildings, %d triangles, %.1f MB buildings, %.1f MB DEM",
@@ -937,33 +1000,33 @@ def save_rgba(rgb: np.ndarray, alpha: np.ndarray, path: Path, quality: int) -> i
     return path.stat().st_size
 
 
-def dop(args: argparse.Namespace) -> None:
-    """DOP20 → Web Mercator tiles (512 px WebP) z{minzoom}-18 over the area; adds `dop` to the
-    manifest. z18 is 0.198 m per pixel at Tübingen, the DOP20's 0.2 m; lower zooms are halved."""
+def known_source(raw: Path, zp: Path) -> dict:
+    """The download record of a ZIP from data/raw/lgl/manifest.json, its SHA-256 checked."""
+    known = {f["file"]: f for f in json.loads((raw / "manifest.json").read_text())["files"]}
+    rel = str(zp.resolve().relative_to(raw.resolve()))
+    if rel not in known or sha256(zp) != known[rel]["sha256"]:
+        raise SystemExit(f"{zp}: not in data/raw/lgl/manifest.json or SHA-256 differs")
+    return {k: known[rel][k] for k in ("file", "url", "bytes", "sha256", "fetched_at")}
+
+
+def dop_zip(raw: Path, out: Path, zp: Path, quality: int) -> dict:
+    """One DOP20 ZIP → z18 tiles; where a tile already holds a neighbour ZIP's pixels, the new
+    pixels fill only its transparent part. Appends the source to dop/sources.jsonl."""
     from PIL import Image
 
     t0 = time.time()
-    raw = Path(args.lgl)
-    out = Path(args.out)
-    manifest_path = out / "manifest.json"
-    manifest = json.loads(manifest_path.read_text())
-    zips = sorted(raw.glob("dop20/*.zip"))
-    known = {f["file"]: f for f in json.loads((raw / "manifest.json").read_text())["files"]}
-    sources = []
-    for zp in zips:
-        rel = str(zp.relative_to(raw))
-        if rel not in known or sha256(zp) != known[rel]["sha256"]:
-            raise SystemExit(f"{zp}: not in data/raw/lgl/manifest.json or SHA-256 differs")
-        sources.append(known[rel])
-    src = DopSource(zips)
-    e0, n0, e1, n1 = manifest["area"]["utm"]
+    source = known_source(raw, zp)
+    src = DopSource([zp])
+    keys = list(src.index)
+    e0 = min(k[0] for k in keys) * 1000.0
+    n0 = min(k[1] for k in keys) * 1000.0
+    e1 = (max(k[0] for k in keys) + 1) * 1000.0
+    n1 = (max(k[1] for k in keys) + 1) * 1000.0
     lon, lat = TO_LL.transform([e0, e1, e0, e1], [n0, n0, n1, n1])
-    bbox = (min(lon), min(lat), max(lon), max(lat))
     zmax = 18
-    x0, x1, y0, y1 = tile_range(bbox, zmax)
+    x0, x1, y0, y1 = tile_range((min(lon), min(lat), max(lon), max(lat)), zmax)
     root = out / "dop"
-    n_tiles = n_bytes = 0
-    present: set[tuple[int, int]] = set()
+    tiles = 0
     for y in range(y0, y1 + 1):
         for x in range(x0, x1 + 1):
             lo, la = pixel_lnglat(zmax, x, y)
@@ -971,25 +1034,48 @@ def dop(args: argparse.Namespace) -> None:
             rgb, ok = src.sample(e, n)
             if not ok.any():
                 continue
-            n_bytes += save_rgba(
-                rgb, ok * 255, root / str(zmax) / str(x) / f"{y}.webp", args.quality
-            )
-            present.add((x, y))
-            n_tiles += 1
-        log.info(
-            "DOP z18 row %d/%d, %d tiles, peak %.0f MB",
-            y - y0 + 1,
-            y1 - y0 + 1,
-            n_tiles,
-            peak_rss_mb(),
-        )
-    zooms = {zmax: n_tiles}
-    for z in range(zmax - 1, args.dop_minzoom - 1, -1):
-        parents = {(x // 2, y // 2) for x, y in present}
-        child = present
-        present = set()
-        count = 0
-        for px, py in sorted(parents):
+            path = root / str(zmax) / str(x) / f"{y}.webp"
+            alpha = ok * 255.0
+            if path.exists():  # seam: keep what the neighbour ZIP already put there
+                old = np.asarray(Image.open(path).convert("RGBA")).astype(np.float32)
+                keep = old[..., 3] > 127
+                rgb[keep] = old[..., :3][keep]
+                alpha = np.maximum(alpha, old[..., 3])
+            save_rgba(rgb, alpha, path, quality)
+            tiles += 1
+    record = {
+        **source,
+        "utm": [e0, n0, e1, n1],
+        "date": sorted({m.get("Aktualitaet") for m in src.meta if m.get("Aktualitaet")}),
+        "z18_tiles": tiles,
+        "seconds": round(time.time() - t0, 1),
+    }
+    root.mkdir(parents=True, exist_ok=True)
+    with (root / "sources.jsonl").open("a") as f:
+        f.write(json.dumps(record) + "\n")
+    log.info(
+        "DOP %s: %d z18 tiles in %.0f s, peak %.0f MB",
+        zp.name,
+        tiles,
+        time.time() - t0,
+        peak_rss_mb(),
+    )
+    return record
+
+
+def dop_pyramid(out: Path, minzoom: int, quality: int) -> dict:
+    """z17..minzoom from the z18 tiles on disk (2 x 2 children, box filter); `dop` in the
+    manifest with the sources, flight dates, coverage, counts and sizes."""
+    from PIL import Image
+
+    t0 = time.time()
+    root = out / "dop"
+    zmax = 18
+    present = {(int(p.parent.name), int(p.stem)) for p in (root / str(zmax)).glob("*/*.webp")}
+    zooms = {zmax: len(present)}
+    for z in range(zmax - 1, minzoom - 1, -1):
+        child, present = present, set()
+        for px, py in sorted({(x // 2, y // 2) for x, y in child}):
             canvas = Image.new("RGBA", (2 * TILE_PX, 2 * TILE_PX), (0, 0, 0, 0))
             for dx in (0, 1):
                 for dy in (0, 1):
@@ -998,41 +1084,92 @@ def dop(args: argparse.Namespace) -> None:
                         im = Image.open(root / str(z + 1) / str(cx) / f"{cy}.webp").convert("RGBA")
                         canvas.paste(im, (dx * TILE_PX, dy * TILE_PX))
             small = np.asarray(canvas.resize((TILE_PX, TILE_PX), Image.Resampling.BOX))
-            n_bytes += save_rgba(
+            save_rgba(
                 small[..., :3].astype(np.float32),
                 small[..., 3],
                 root / str(z) / str(px) / f"{py}.webp",
-                args.quality,
+                quality,
             )
             present.add((px, py))
-            count += 1
-        zooms[z] = count
-        n_tiles += count
-        log.info("DOP z%d: %d tiles", z, count)
-    dates = sorted({m.get("Aktualitaet") for m in src.meta if m.get("Aktualitaet")})
-    manifest["dop"] = {
+        zooms[z] = len(present)
+        log.info("DOP z%d: %d tiles", z, len(present))
+    sources = {}
+    for line in (root / "sources.jsonl").read_text().splitlines():
+        r = json.loads(line)
+        sources[r["file"]] = r  # the last run of a ZIP counts
+    e0 = min(r["utm"][0] for r in sources.values())
+    n0 = min(r["utm"][1] for r in sources.values())
+    e1 = max(r["utm"][2] for r in sources.values())
+    n1 = max(r["utm"][3] for r in sources.values())
+    lon, lat = TO_LL.transform([e0, e1, e0, e1], [n0, n0, n1, n1])
+    size = sum(p.stat().st_size for p in root.glob("*/*/*.webp"))
+    dop_meta = {
         "tileSize": TILE_PX,
         "format": "webp",
-        "minzoom": args.dop_minzoom,
+        "minzoom": minzoom,
         "maxzoom": zmax,
-        "bbox": [round(v, 6) for v in bbox],
-        "date": dates,
+        "bbox": [round(min(lon), 6), round(min(lat), 6), round(max(lon), 6), round(max(lat), 6)],
+        "date": sorted({d for r in sources.values() for d in r["date"]}),
         "tiles_per_zoom": {str(k): v for k, v in sorted(zooms.items())},
-        "tiles": n_tiles,
-        "bytes": n_bytes,
-        "quality": args.quality,
-        "sources": [
-            {k: f[k] for k in ("file", "url", "bytes", "sha256", "fetched_at")} for f in sources
-        ],
-        "run": {"seconds": round(time.time() - t0, 1), "peak_rss_mb": round(peak_rss_mb())},
+        "tiles": sum(zooms.values()),
+        "bytes": size,
+        "quality": quality,
+        "sources": sorted(sources.values(), key=lambda r: r["file"]),
+        "pyramid_seconds": round(time.time() - t0, 1),
+        "zip_seconds": round(sum(r["seconds"] for r in sources.values()), 1),
     }
+    manifest_path = out / "manifest.json"
+    manifest = json.loads(manifest_path.read_text())
+    manifest["dop"] = dop_meta
     manifest_path.write_text(json.dumps(manifest, indent=1, ensure_ascii=False))
     log.info(
-        "DOP done in %.0f s, peak %.0f MB: %d tiles, %.0f MB",
+        "DOP pyramid in %.0f s: %d tiles, %.0f MB", time.time() - t0, dop_meta["tiles"], size / 1e6
+    )
+    return dop_meta
+
+
+def dop(args: argparse.Namespace) -> None:
+    """DOP20 → Web Mercator tiles (512 px WebP) z{minzoom}-18; z18 is 0.198 m per pixel at
+    Tübingen, the DOP20's 0.2 m. `dop` does every ZIP in data/raw/lgl/dop20/ and the pyramid;
+    `dop-zip --zip` one ZIP (so a large area can be done ZIP by ZIP); `dop-pyramid` the rest."""
+    raw, out = Path(args.lgl), Path(args.out)
+    if args.command in ("dop", "dop-zip"):
+        zips = [Path(args.zip)] if args.command == "dop-zip" else sorted(raw.glob("dop20/*.zip"))
+        if args.command == "dop":
+            (out / "dop" / "sources.jsonl").unlink(missing_ok=True)
+        for zp in zips:
+            dop_zip(raw, out, zp, args.quality)
+    if args.command in ("dop", "dop-pyramid"):
+        dop_pyramid(out, args.dop_minzoom, args.quality)
+
+
+def dom(args: argparse.Namespace) -> None:
+    """DOM1 (surface with buildings and trees) → Terrarium tiles in dom/ for the map's relief
+    shading (hillshade); `dom` in the manifest."""
+    t0 = time.time()
+    raw, out = Path(args.lgl), Path(args.out)
+    zips = sorted(raw.glob("dom1/*.zip"))
+    sources = [known_source(raw, zp) for zp in zips]
+    surface = read_grid_tif(zips, DOM_NAME, "DOM1")
+    fallback = (
+        Fallback(Path(args.fallback), args.fallback_zoom, dgm_bbox_ll(surface))
+        if args.fallback
+        else None
+    )
+    meta = build_dem(surface, fallback, out, range(args.dom_minzoom, args.maxzoom + 1), "dom")
+    meta["date"] = sorted({m.get("Aktualitaet") for m in surface.meta if m.get("Aktualitaet")})
+    meta["sources"] = sources
+    meta["run"] = {"seconds": round(time.time() - t0, 1), "peak_rss_mb": round(peak_rss_mb())}
+    manifest_path = out / "manifest.json"
+    manifest = json.loads(manifest_path.read_text())
+    manifest["dom"] = meta
+    manifest_path.write_text(json.dumps(manifest, indent=1, ensure_ascii=False))
+    log.info(
+        "DOM done in %.0f s, peak %.0f MB: %d tiles, %.0f MB",
         time.time() - t0,
         peak_rss_mb(),
-        n_tiles,
-        n_bytes / 1e6,
+        meta["tiles"],
+        meta["bytes"] / 1e6,
     )
 
 
@@ -1174,7 +1311,7 @@ def check(args: argparse.Namespace) -> None:
 
 def main() -> None:
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawTextHelpFormatter)
-    p.add_argument("command", choices=["build", "dop", "check"])
+    p.add_argument("command", choices=["build", "dop", "dop-zip", "dop-pyramid", "dom", "check"])
     p.add_argument("--lgl", default=str(ROOT / "data/raw/lgl"), help="downloaded LGL ZIPs")
     p.add_argument("--out", default=str(ROOT / "data/lgl3d"), help="output folder")
     p.add_argument(
@@ -1187,11 +1324,14 @@ def main() -> None:
     p.add_argument("--maxzoom", type=int, default=16)
     p.add_argument("--keep-dem", action="store_true", help="build: keep the existing DEM tiles")
     p.add_argument("--dop-minzoom", type=int, default=12, help="dop: lowest zoom")
+    p.add_argument("--dom-minzoom", type=int, default=12, help="dom: lowest zoom")
+    p.add_argument("--zip", help="dop-zip: the DOP20 ZIP to tile")
     p.add_argument("--quality", type=int, default=82, help="dop: WebP quality")
     p.add_argument("--points", type=int, default=1000, help="check: random terrain points")
     args = p.parse_args()
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
-    {"build": build, "dop": dop, "check": check}[args.command](args)
+    commands = {"build": build, "dom": dom, "check": check}
+    commands.get(args.command, dop)(args)
 
 
 if __name__ == "__main__":
