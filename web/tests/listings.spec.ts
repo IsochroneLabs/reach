@@ -71,7 +71,7 @@ test('a supermarket can be swapped for another or avoided, and counted again', a
 
 test('the pinned POI card offers the other places and avoiding', async ({ page }) => {
   const poi = page.locator('.poi-marker').filter({ hasText: 'Supermarket' }).first()
-  await expect(poi).toBeVisible({ timeout: 15_000 })
+  await expect(poi).toBeVisible({ timeout: process.env.CI ? 45_000 : 15_000 })
   await poi.click()
   const card = page.locator('.poi-popup.is-pinned')
   await card.getByRole('button', { name: 'Choose another' }).click()
@@ -107,8 +107,9 @@ test('hovering a WG square shows its card', async ({ page }) => {
     await expect(card).toContainText('€', { timeout: 1000 })
     await expect(card).toContainText('Click for all details', { timeout: 1000 })
     // 20 s: the illustrated map (relief shading, watercolour patterns) draws slower in the
-    // software GL of headless runs, and each zoom out above waits for a redraw
-  }).toPass({ timeout: 20_000 })
+    // software GL of headless runs, and each zoom out above waits for a redraw; CI: 45 s, the map's
+    // 'load' alone took more than 20 s there with two browsers on the runner
+  }).toPass({ timeout: process.env.CI ? 45_000 : 20_000 })
 })
 
 test('opening a WG from the map keeps the page in place', async ({ page }) => {

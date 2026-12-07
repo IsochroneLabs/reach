@@ -212,5 +212,13 @@ jobs:
           SHA: ${{ github.sha }}
         run: |
           test -n "$URL" || { echo "::error::wrangler printed no preview URL"; exit 1; }
-          curl -fsS --retry 5 --retry-all-errors --retry-delay 5 "$URL" | grep -q "content=\"$SHA\""
+          # the alias can serve the previous version for a while after the upload: wait until it
+          # serves this SHA (curl's own retries cover only HTTP errors, not a stale page)
+          for i in $(seq 1 24); do
+            if curl -fsS --retry 3 --retry-all-errors --retry-delay 5 "$URL" | grep -q "content=\"$SHA\""; then
+              ok=1; break
+            fi
+            sleep 5
+          done
+          test -n "${ok:-}" || { echo "::error::$URL did not serve $SHA within 2 minutes"; exit 1; }
           echo "Preview \`$PREVIEW_NAME\` of \`$SHA\`: $URL" >> "$GITHUB_STEP_SUMMARY"
