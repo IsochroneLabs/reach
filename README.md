@@ -66,6 +66,7 @@ them into a personal fit and reasons for each request. More: [`docs/architecture
 | `compose.prod.yaml` | ProDesk app and tunnel services, production images and persistent storage | S1.5 |
 | `.github/` | CODEOWNERS, PR template, workflows `ci.yml` and `deploy.yml` | S0.5, S1.5 |
 | `slides/` | Slide decks (LaTeX Beamer, one self-contained folder per date with its rendered PDF) | interim deck of 25 Nov 2026 |
+| `mockups/` | Design explorations with their own dev server, never deployed (`illustrated-map/`: illustrated 3D map, notes N36) | mockup |
 
 ## Getting started
 
