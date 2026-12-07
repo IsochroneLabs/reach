@@ -21,7 +21,8 @@ import { usePoiFacts } from './poiFacts'
 const MapView = lazy(() => import('./MapView').then((m) => ({ default: m.MapView })))
 const CELLS_KEY = 'reach.v1.cells'
 const VIEW_KEY = 'reach.v1.view'
-const REAL_KEY = 'reach.v1.real'
+const BASE_KEY = 'reach.v1.base'
+const HOUSES_KEY = 'reach.v1.houses'
 
 export function FitLegend() {
   const { t } = useI18n()
@@ -66,17 +67,19 @@ export function MapArea() {
     setView(next)
     storage.set(VIEW_KEY, next)
   }
-  // Real 3D (N46): only when the dev/preview server serves the LGL data; it is a 3D view
-  const [realOn, setRealOn] = useState(() => LGL3D && storage.get(REAL_KEY) === '1')
-  const real = LGL3D && realOn && view === '3d'
-  const toggleReal = () => {
-    const next = !real
-    setRealOn(next)
-    storage.set(REAL_KEY, next ? '1' : '0')
-    if (next && view !== '3d') {
-      setView('3d')
-      storage.set(VIEW_KEY, '3d')
-    }
+  // with LGL data (N46, local only): the drawn map or the aerial image; houses on or off
+  const [base, setBase] = useState<'map' | 'satellite'>(() =>
+    LGL3D && storage.get(BASE_KEY) === 'satellite' ? 'satellite' : 'map',
+  )
+  const chooseBase = (next: 'map' | 'satellite') => {
+    setBase(next)
+    storage.set(BASE_KEY, next)
+  }
+  const [houses, setHouses] = useState(() => storage.get(HOUSES_KEY) !== '0')
+  const toggleHouses = () => {
+    const next = !houses
+    setHouses(next)
+    storage.set(HOUSES_KEY, next ? '1' : '0')
   }
 
   const toggleCells = () => {
@@ -327,7 +330,8 @@ export function MapArea() {
             }}
             universityShares={universityShares}
             buildingText={buildingText}
-            real={real}
+            base={base}
+            houses={houses}
             lglText={lglText}
             focus={selectedListing?.point ?? state.focus}
             label={t('map.label')}
@@ -368,22 +372,36 @@ export function MapArea() {
         >
           {t('map.toggle.view')}
         </button>
-        {LGL3D && (
-          <button
-            type="button"
-            className="map-toggle"
-            aria-pressed={real}
-            title={t('map.toggle.real.title')}
-            onClick={toggleReal}
-          >
-            {t('map.toggle.real')}
-          </button>
-        )}
+        <button
+          type="button"
+          className="map-toggle"
+          aria-pressed={houses}
+          title={t('map.toggle.houses.title')}
+          onClick={toggleHouses}
+        >
+          {t('map.toggle.houses')}
+        </button>
       </div>
+      {LGL3D && (
+        <div className="map-toggles map-base" role="group" aria-label={t('map.base.label')}>
+          {(['map', 'satellite'] as const).map((b) => (
+            <button
+              key={b}
+              type="button"
+              className="map-toggle"
+              aria-pressed={base === b}
+              title={t(b === 'map' ? 'map.base.map.title' : 'map.base.satellite.title')}
+              onClick={() => chooseBase(b)}
+            >
+              {t(b === 'map' ? 'map.base.map' : 'map.base.satellite')}
+            </button>
+          ))}
+        </div>
+      )}
       {showCells && <FitLegend />}
       <p className="map-attrib">
         {t('map.attribution')}
-        {real && ` · ${t('map.attribution.lgl')}`}
+        {LGL3D && ` · ${t('map.attribution.lgl')}`}
       </p>
     </div>
   )

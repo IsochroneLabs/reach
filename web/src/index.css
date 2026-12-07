@@ -405,6 +405,9 @@ dialog.about::backdrop { background: rgb(17 17 17 / 40%); }
 }
 .map-toggle:last-child { border-right: 0; }
 .map-toggle[aria-pressed='true'] { background: var(--ink); color: var(--paper); }
+/* base map (Map | Satellite, local LGL data only): a second row below the toggles */
+.map-toggles.map-base { top: calc(var(--s-3) + 34px); }
+.map-hint:has(~ .map-base) { top: calc(var(--s-3) + 68px); }
 .rank-marker { display: grid; place-items: center; width: 28px; height: 28px; background: var(--ink); color: var(--paper); font-family: var(--f-mono); font-weight: 600; border: 2px solid var(--paper); outline: 1px solid var(--ink); cursor: pointer; padding: 0; }
 .pin-wrap { padding: 0; border: 0; background: none; cursor: pointer; width: 30px; height: 36px; }
 .cell-popup p { margin: 0 0 0.4rem; }

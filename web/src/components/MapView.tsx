@@ -29,10 +29,11 @@ import {
   loadLgl3dManifest,
   markHousesIn,
   setLglImagery,
+  setLglRelief,
   type LglBuilding,
   type Lgl3dManifest,
 } from '../map/lgl3d'
-import { illustratedStyle, TERRAIN_EXAGGERATION, type IllustratedMeta } from '../map/style'
+import { illustratedStyle, type IllustratedMeta } from '../map/style'
 
 /** One cell to draw: fit (null = no data) and whether it is highlighted. */
 export interface DrawCell {
@@ -105,7 +106,8 @@ export function MapView({
   cells,
   showCells,
   view,
-  real = false,
+  base = 'map',
+  houses: showHouses = true,
   markers,
   routes,
   pois,
@@ -127,8 +129,10 @@ export function MapView({
   showCells: boolean
   /** illustrated map: 3D (terrain, oblique camera) or flat (design.md §6.1) */
   view: MapViewMode
-  /** Real 3D (notes N46, local only): LGL LoD2 buildings on DGM1 terrain instead of the drawn houses */
-  real?: boolean
+  /** with LGL data (notes N46, local only): the drawn map with the DOM1 relief, or the aerial image */
+  base?: 'map' | 'satellite'
+  /** houses on the map: the drawn ones, with LGL data the LoD2 buildings in 3D */
+  houses?: boolean
   markers: MapMarker[]
   /** live walk/bike routes of the selected listing (F4.5) */
   routes: RouteLine[]
@@ -160,7 +164,7 @@ export function MapView({
     teaching: string
     institutes: string
   }
-  /** words of the LoD2 building card (Real 3D) */
+  /** words of the LoD2 building card (LGL data) */
   lglText?: {
     close: string
     building: string
@@ -193,10 +197,16 @@ export function MapView({
   const meta = useRef<IllustratedMeta | null>(null)
   const viewRef = useRef(view)
   const housesRequested = useRef(false)
-  const houses = useRef<FC | null>(null)
+  const housesData = useRef<FC | null>(null)
   const trees = useRef<FC | null>(null)
-  const realRef = useRef(real)
-  const lgl = useRef<{ manifest: Lgl3dManifest; layer: LglBuildingsLayer; raycaster: InstanceType<typeof import('three')['Raycaster']> } | null>(null)
+  const houses = showHouses
+  const [lglReady, setLglReady] = useState(false)
+  const [housesLoaded, setHousesLoaded] = useState(false)
+  const lgl = useRef<{
+    manifest: Lgl3dManifest
+    layer: LglBuildingsLayer | null
+    raycaster: InstanceType<typeof import('three')['Raycaster']> | null
+  } | null>(null)
   const lglCardRef = useRef<(b: LglBuilding, point: LonLat) => void>(() => {})
   const clickRef = useRef(onMapClick)
   const buildingRef = useRef<(props: Record<string, unknown>, point: LonLat) => void>(() => {})
@@ -372,9 +382,10 @@ export function MapView({
             setPoiPinned((k) => (k === placeKey ? null : placeKey))
             return
           }
-          // Real 3D: a LoD2 building shows its function and heights (N46)
-          if (realRef.current && lgl.current && m.getLayoutProperty(LGL_LAYER, 'visibility') !== 'none') {
-            const hit = lgl.current.layer.pick(e.point, lgl.current.raycaster)
+          // LGL data: a LoD2 building shows its function and heights (N46)
+          const lg = lgl.current
+          if (lg?.layer && lg.raycaster && m.getLayoutProperty(LGL_LAYER, 'visibility') !== 'none') {
+            const hit = lg.layer.pick(e.point, lg.raycaster)
             if (hit) {
               lglCardRef.current(hit, [e.lngLat.lng, e.lngLat.lat])
               return
@@ -440,7 +451,7 @@ export function MapView({
     if (!ready || !map.current) return
     const m = map.current
     const still = window.matchMedia('(prefers-reduced-motion: reduce)').matches
-    applyView(m, view, !still, realRef.current && lgl.current ? LGL_TERRAIN : undefined)
+    applyView(m, view, !still, lgl.current ? LGL_TERRAIN : undefined)
     // houses and trees (≈ 9 MB, ≈ 0.7 s of map work) only for the 3D view: the flat view is the
     // light one for weak devices. Loaded once, on the first switch to 3D.
     if (view === '3d' && meta.current && !housesRequested.current) {
@@ -448,61 +459,80 @@ export function MapView({
       Promise.all([loadBuildings(), loadTrees()])
         .then(([b, t]) => {
           if (map.current !== m) return
-          houses.current = b
+          housesData.current = b
           trees.current = t
           if (lgl.current) {
             markHousesIn(b, lgl.current.manifest.area.lnglat)
             markHousesIn(t, lgl.current.manifest.area.lnglat)
           }
           addHousesAndTrees(m, b, t)
-          if (realRef.current && lgl.current) hideHousesIn(m, true)
+          setHousesLoaded(true)
         })
         .catch((e) => console.warn('houses and trees not loaded', e))
     }
   }, [ready, view])
 
-  // Real 3D (N46, local only): LGL DGM1 terrain at exaggeration 1 and the LoD2 buildings; the
-  // drawn houses inside the LGL area step aside. Loaded once, on the first switch.
+  // LGL data (N46, local only): manifest and true terrain, once. A build-time constant
+  // (vite.config.ts): without LGL3D_DIR these effects and three.js drop out of the build.
   useEffect(() => {
-    realRef.current = real
-    // a build-time constant (vite.config.ts): without LGL3D_DIR this effect and three.js drop out
-    if (!__LGL3D__ || !ready || !map.current || !ml.current) return
+    if (!__LGL3D__ || !ready || !map.current || !ml.current || lgl.current) return
     const m = map.current
     const lib = ml.current
     let stop = false
-    const on = real && view === '3d'
-    ;(async () => {
-      if (on && !lgl.current) {
-        const [manifest, three] = await Promise.all([loadLgl3dManifest(), import('three')])
-        if (stop || map.current !== m) return
-        if (!manifest) {
-          console.warn('Real 3D: no /lgl3d/manifest.json (start the dev server with LGL3D_DIR)')
-          return
-        }
-        addLglDem(lib, m, manifest)
-        const layer = new LglBuildingsLayer(lib, three, manifest)
-        m.addLayer(layer)
-        lgl.current = { manifest, layer, raycaster: new three.Raycaster() }
-        // houses already on the map: mark the ones the LoD2 buildings replace
-        if (houses.current) {
-          markHousesIn(houses.current, manifest.area.lnglat)
-          ;(m.getSource('buildings') as GeoJSONSource | undefined)?.setData(houses.current as never)
-        }
-        if (trees.current) {
-          markHousesIn(trees.current, manifest.area.lnglat)
-          ;(m.getSource('trees') as GeoJSONSource | undefined)?.setData(trees.current as never)
-        }
+    loadLgl3dManifest().then((manifest) => {
+      if (stop || map.current !== m) return
+      if (!manifest) {
+        console.warn('LGL data: no /lgl3d/manifest.json (start the dev server with LGL3D_DIR)')
+        return
       }
-      if (stop || !lgl.current) return
-      m.setLayoutProperty(LGL_LAYER, 'visibility', on ? 'visible' : 'none')
-      hideHousesIn(m, on)
-      setLglImagery(m, lgl.current.manifest, on)
-      if (view === '3d') m.setTerrain(on ? LGL_TERRAIN : { source: 'dem', exaggeration: TERRAIN_EXAGGERATION })
-    })()
+      addLglDem(lib, m, manifest)
+      lgl.current = { manifest, layer: null, raycaster: null }
+      // houses and trees already on the map: mark the ones the LGL data replace
+      if (housesData.current && trees.current) {
+        markHousesIn(housesData.current, manifest.area.lnglat)
+        markHousesIn(trees.current, manifest.area.lnglat)
+        ;(m.getSource('buildings') as GeoJSONSource | undefined)?.setData(housesData.current as never)
+        ;(m.getSource('trees') as GeoJSONSource | undefined)?.setData(trees.current as never)
+      }
+      if (viewRef.current === '3d') m.setTerrain(LGL_TERRAIN)
+      setLglReady(true)
+    })
     return () => {
       stop = true
     }
-  }, [ready, real, view])
+  }, [ready])
+
+  // basemap (map or satellite) and houses on or off
+  useEffect(() => {
+    if (!ready || !map.current) return
+    const m = map.current
+    for (const id of ['walls', 'roofs', 'house-shadow']) {
+      if (m.getLayer(id)) m.setLayoutProperty(id, 'visibility', houses ? 'visible' : 'none')
+    }
+    const lg = lgl.current
+    if (!__LGL3D__ || !lg) return
+    const satellite = base === 'satellite'
+    // inside the LGL area the drawn houses and trees step aside for LoD2, DOM relief or photo
+    hideHousesIn(m, true)
+    setLglImagery(m, lg.manifest, satellite)
+    setLglRelief(m, lg.manifest, !satellite)
+    const want = houses && view === '3d'
+    if (want && !lg.layer && ml.current) {
+      const lib = ml.current
+      import('three').then((three) => {
+        if (map.current !== m || lg.layer) return
+        const layer = new LglBuildingsLayer(lib, three, lg.manifest)
+        layer.setStyle(satellite ? 'satellite' : 'map')
+        m.addLayer(layer)
+        lg.layer = layer
+        lg.raycaster = new three.Raycaster()
+      })
+    }
+    if (lg.layer) {
+      m.setLayoutProperty(LGL_LAYER, 'visibility', want ? 'visible' : 'none')
+      lg.layer.setStyle(satellite ? 'satellite' : 'map')
+    }
+  }, [ready, lglReady, housesLoaded, base, houses, view])
 
   // routes of the selected listing
   useEffect(() => {
@@ -884,7 +914,7 @@ export function MapView({
     buildingRef.current = showBuildingCard
   }, [showBuildingCard])
 
-  // card of a LoD2 building (Real 3D, N46): function, heights and the data source
+  // card of a LoD2 building (LGL data, N46): function, heights and the data source
   useEffect(() => {
     lglCardRef.current = (b, point) => {
       const lib = ml.current

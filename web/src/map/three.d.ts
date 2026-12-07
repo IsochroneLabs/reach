@@ -20,6 +20,7 @@ declare module 'three' {
   }
   export class BufferAttribute {
     constructor(array: ArrayLike<number>, itemSize: number, normalized?: boolean)
+    needsUpdate: boolean
   }
   export class BufferGeometry {
     setAttribute(name: string, a: BufferAttribute): this
