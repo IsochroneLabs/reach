@@ -864,3 +864,43 @@ the result with the site's own count, and a block lost the whole crawl.
   that links back to the search page; it became a listing `wg_gesucht:0` without data and the
   publish failed on its empty `last_seen`. A card now counts only if it links to the ad with its
   own id. The second run fetched all 371 ads (317 new); 370 are live.
+
+## N40. POI cards with the crawled Google Maps details
+
+*30 Nov 2026, Juju.* Every POI the app routes to shows its photo, the Google rating with the number
+of reviews, the address, the opening hours and a link to the place on Google Maps, as soon as the
+computer that publishes has a crawl snapshot (`data/places/`, notes N38).
+
+- `publish` reads all snapshots (newest answer per destination wins), keeps the matched places of
+  the run's destinations and labels and loads `place_media` and `place_photos` with the run
+  (`reach_pipeline.places.publish`). Without a snapshot both tables stay empty: the server, which
+  never crawls, has no Google data and the cards show the OSM details only.
+- The API adds the fields to each trip (`pois.add_media`) and serves the photos itself
+  (`GET /api/photos/{id}/{index}`), so the browser never asks Google. OSM opening hours and website
+  win where OSM has them; Google's fill the gaps and the card says "Opening hours (Google Maps)".
+- Review texts are not crawled or shown: they carry names and opinions of third persons. The card
+  shows the star value and the number of reviews.
+- The WG detail showed only campus rows since the campus became a mix of single buildings (N31):
+  the six trip rows were all buildings. Now at most three campus buildings (largest shares) and the
+  other destinations keep their rows.
+- Check shows the rating next to each destination in the trips table.
+- **Every POI is searched (30 Nov):** the crawl takes every destination and label of the run, of
+  every type, also types added to `config.yaml` later. Places without a name (370 of 1,265: 302
+  sport places, 44 parks) are searched as "<category> <nearest street>, Tübingen" and count only
+  within 75 m. Google's categories must contain a word of `place_media.categories` (per type or
+  `type:label`); a type without words is still searched, by name and distance (40 m without a
+  name), and the crawl log names it so its words can be added. Statuses `category_mismatch` and
+  `no_query` show where the word lists or the streets fall short.
+- **Category, business status, photos:** the card shows Google's category and, if Google says
+  one, the business status ("Dauerhaft geschlossen"). Category and status sit at the positions
+  gosom/google-maps-scraper reads (MIT). Up to 10 photos per place are kept; the search answer
+  usually carries about three, and more would need the full place page, which only a browser
+  builds (Playwright, not added). Not taken over from gosom or the google-maps-scraper-kit
+  (AGPL): proxies, the changed user agent, review texts, e-mails and phone numbers.
+- **Open:** Google's terms do not allow storing and showing their data in a public app; before the
+  hosted app shows any of it the team needs the official Places API (with its attribution rules) or
+  another source. Until then this stays a local preview.
+- **Resumed crawls (30 Nov, evening):** a newer `failed` search (no readable answer) no longer
+  hides an older answer of the same place, and the snapshot files are inputs of `publish`, so a
+  new or resumed crawl alone republishes. Before, 20 places lost their details after the first
+  refresh crawl stopped, and `publish` skipped as "up to date".

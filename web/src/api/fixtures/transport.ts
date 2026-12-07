@@ -278,14 +278,20 @@ function cell(id: string, p: FitRequest): CellDetail {
           t.share = Math.round((1000 * share) / (wsum || 1)) / 1000
         }
         if (type === 'grocery') {
-          // sample opening hours, as OSM tags them (N29), and sample place details (N33): the real
-          // source of photo and rating is not chosen yet
+          // sample opening hours, as OSM tags them (N29), and sample place details in the shape
+          // of the Google Maps crawl (N40); nothing here is real data of the source
           t.opening_hours = 'Mo-Sa 07:00-22:00; Su,PH off'
           t.open_in_window = true
           t.wheelchair = 'yes'
           t.rating = 4.2
           t.review_count = 118
-          if (typeof location !== 'undefined') t.photos = [new URL('/sample-place.svg', location.origin).href]
+          t.address = 'Beispielstraße 1, 72074 Tübingen'
+          t.category = 'Supermarkt'
+          t.place_url = 'https://www.google.com/maps/search/?api=1&query=example'
+          if (typeof location !== 'undefined') {
+            const photo = new URL('/sample-place.svg', location.origin).href
+            t.photos = [photo, `${photo}?2`]
+          }
         }
         if (mode === 'transit') {
           const walkOnly = row[9] < 0
