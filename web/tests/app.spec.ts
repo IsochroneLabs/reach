@@ -73,7 +73,7 @@ test('the trips of a WG are labelled on the map; hover shows details, a click pi
   await page.goto('/')
   await expect(page.getByTestId('listing-detail')).toBeVisible()
   const pois = page.locator('.poi-marker')
-  await expect(pois.first()).toBeVisible({ timeout: 15_000 }) // after the place request and the map
+  await expect(pois.first()).toBeVisible({ timeout: process.env.CI ? 45_000 : 15_000 }) // after the place request and the map
   const grocery = pois.filter({ hasText: 'Supermarket' }).first()
   await grocery.hover()
   const card = page.locator('.poi-popup')
