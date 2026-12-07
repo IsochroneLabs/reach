@@ -40,7 +40,7 @@ uv run --package reach-pipeline python web/scripts/make-illustrated.py \
 ## LGL 3D, local (`data/lgl3d/`, notes N46)
 
 A **local-only** "Real 3D" mode: the official LGL buildings (LoD2, with their roofs) on the official
-terrain (DGM1, 1 m grid) at true height, for Altstadt, Schlossberg, Wanne, Morgenstelle and
+terrain (DGM1, 1 m grid) at true height, covered with the official aerial image (DOP20, 20 cm), for Altstadt, Schlossberg, Wanne, Morgenstelle and
 Südstadt (UTM tiles E 501–507 km × N 5372–5378 km). Nothing of it is in `public/` or in a
 deployed build: the data stays in `data/` (git-ignored) and the Vite dev and preview servers serve
 it under `/lgl3d/` when `LGL3D_DIR` is set. The map then shows a "Real 3D" toggle next to "3D".
@@ -52,6 +52,10 @@ it under `/lgl3d/` when `LGL3D_DIR` is set. The map then shows a "Real 3D" toggl
 #    https://opengeodata.lgl-bw.de/data/dgm/dgm1_32_{E}_{N}_2_bw.zip   (E 501 503 505, N 5372 5374 5376)
 # 2. build (≈ 3.5 min, peak ≈ 0.9 GB RAM; --keep-dem rebuilds only the buildings in ≈ 40 s)
 uv run --package reach-pipeline python web/scripts/make-lgl3d.py build
+# 2b. aerial image: the 9 DOP20 RGB ZIPs (2.2 GB) in data/raw/lgl/dop20/, listed in the same
+#     manifest (https://opengeodata.lgl-bw.de/data/dop20/dop20rgb_32_{E}_{N}_2_bw.zip);
+#     ≈ 9 min, peak ≈ 1.7 GB RAM; Pillow is not a declared dependency yet
+uv run --with pillow==13.0.0 --package reach-pipeline python web/scripts/make-lgl3d.py dop
 # 3. accuracy check (numbers in N46)
 uv run --package reach-pipeline python web/scripts/make-lgl3d.py check
 # 4. run the app on it
@@ -62,6 +66,7 @@ cd web && LGL3D_DIR=data/lgl3d npm run dev
 |---|---|---|
 | `dem/{z}/{x}/{y}.webp` | Terrarium, 512 px, **lossless** WebP, z13–16 over the DGM1 area (z16 pixel 0.79 m); sampled at the pixel centres, bilinear between the 1 m DGM1 nodes, no smoothing; outside the area the illustrated map's Mapterhorn tiles | 354 tiles, 56 MB |
 | `b/{E}_{N}.bin` | one file per 1 km LoD2 file: wall, roof and ground polygons triangulated with the LoD2 vertices unchanged (EPSG:25832 relative to the 1 km origin as Float32, z absolute; error < 0.1 mm), polygon outlines, per building ID, ALKIS function, roof form, measured height, ground, eave and ridge height, address | 36 files, 25 MB (largest 2.5 MB) |
+| `dop/{z}/{x}/{y}.webp` | DOP20 aerial image (August 2025, TrueDOP) as 512 px WebP (quality 82), z18 = 0.198 m per pixel (the DOP's 0.2 m), z12–17 halved from it; bilinear from the 1 km TIFFs, transparent outside the area | 4,979 tiles, 211 MB |
 | `manifest.json` | source ZIPs with SHA-256, data dates, CRS, licence and attribution, tiles, counts, run time and peak memory | 22 KB |
 
 The buildings use a small binary format instead of glTF: typed-array views on the file go straight
@@ -75,7 +80,8 @@ other value). The terrain is drawn at exaggeration 1.0; the buildings are placed
 matrix MapLibre draws the terrain with (`src/map/lgl3d.ts`), so no geoid conversion is involved.
 
 **Sources and licence.** LGL Baden-Württemberg, Open GeoData: *3D-Gebäudemodelle LoD2* (ALKIS LoD2
-as of 1 Apr 2025, delivered Feb 2026) and *Digitales Geländemodell DGM1* (2020, accuracy 0.15 m).
+as of 1 Apr 2025, delivered Feb 2026), *Digitales Geländemodell DGM1* (2020, accuracy 0.15 m) and
+*Digitale Orthophotos DOP20* RGB (flight of 8 Aug 2025).
 Datenlizenz Deutschland – Namensnennung – Version 2.0; on the map: "Datenquelle: LGL,
 www.lgl-bw.de, dl-de/by-2-0". The data are fetched once by hand, never by the app at runtime.
 

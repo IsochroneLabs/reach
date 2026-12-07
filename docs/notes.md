@@ -1118,6 +1118,12 @@ state's own 3D data instead of the drawn houses (N37). Local only: nothing of it
 - **Speed** (Altstadt, 1440 × 900, camera turning for 6 s, Chrome with the laptop GPU, Apple M3
   Pro): Illustrated 59 fps, Real 3D 60 fps; with 4× CPU throttling 21.6 vs 26.4 fps (one mesh per
   1 km file is cheaper than thousands of fill-extrusion houses).
+- **Aerial image and LGL look** (Rico, same day, after the LGL's own 3D view): the 9 DOP20 RGB
+  ZIPs (2.2 GB, flight 2025-08-08, TrueDOP, 1 km TIFFs 5000 × 5000, EPSG:25832) become 4,979
+  WebP tiles z12–18 (211 MB; 551 s, peak 1.7 GB; `make-lgl3d.py dop`). In Real 3D the image lies
+  over the drawn land, roads and hillshade inside the area, with the fit wash moved above it;
+  drawn trees step aside like the houses; buildings take the LGL's colours (white walls, red
+  pitched roofs, light grey flat roofs, clear sun). Outside the area the illustrated map stays.
 - **Bugs found on the way:** lighting flipped with the view (the sign of a 4×4 determinant with
   entries around 1e8 is not reliable); now every triangle keeps its LoD2 polygon's outward
   orientation (99.98 % of the roofs face up) and the shader uses that normal.
