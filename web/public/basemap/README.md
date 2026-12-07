@@ -37,6 +37,48 @@ uv run --package reach-pipeline python web/scripts/make-illustrated.py \
   --pbf data/raw/<run_id>/osm/tuebingen-regbez-latest.osm.pbf
 ```
 
+## LGL 3D, local (`data/lgl3d/`, notes N46)
+
+A **local-only** "Real 3D" mode: the official LGL buildings (LoD2, with their roofs) on the official
+terrain (DGM1, 1 m grid) at true height, for Altstadt, Schlossberg, Wanne, Morgenstelle and
+Südstadt (UTM tiles E 501–507 km × N 5372–5378 km). Nothing of it is in `public/` or in a
+deployed build: the data stays in `data/` (git-ignored) and the Vite dev and preview servers serve
+it under `/lgl3d/` when `LGL3D_DIR` is set. The map then shows a "Real 3D" toggle next to "3D".
+
+```sh
+# 1. download the 18 ZIPs (9 LoD2, 9 DGM1, 175 MB) to data/raw/lgl/{lod2,dgm1}/ with
+#    data/raw/lgl/manifest.json (URL, size, SHA-256, time per file); URL pattern:
+#    https://opengeodata.lgl-bw.de/data/lod2/LoD2_32_{E}_{N}_2_bw.zip
+#    https://opengeodata.lgl-bw.de/data/dgm/dgm1_32_{E}_{N}_2_bw.zip   (E 501 503 505, N 5372 5374 5376)
+# 2. build (≈ 3.5 min, peak ≈ 0.9 GB RAM; --keep-dem rebuilds only the buildings in ≈ 40 s)
+uv run --package reach-pipeline python web/scripts/make-lgl3d.py build
+# 3. accuracy check (numbers in N46)
+uv run --package reach-pipeline python web/scripts/make-lgl3d.py check
+# 4. run the app on it
+cd web && LGL3D_DIR=data/lgl3d npm run dev
+```
+
+| Output | Content | Size (7 Dec 2026) |
+|---|---|---|
+| `dem/{z}/{x}/{y}.webp` | Terrarium, 512 px, **lossless** WebP, z13–16 over the DGM1 area (z16 pixel 0.79 m); sampled at the pixel centres, bilinear between the 1 m DGM1 nodes, no smoothing; outside the area the illustrated map's Mapterhorn tiles | 354 tiles, 56 MB |
+| `b/{E}_{N}.bin` | one file per 1 km LoD2 file: wall, roof and ground polygons triangulated with the LoD2 vertices unchanged (EPSG:25832 relative to the 1 km origin as Float32, z absolute; error < 0.1 mm), polygon outlines, per building ID, ALKIS function, roof form, measured height, ground, eave and ridge height, address | 36 files, 25 MB (largest 2.5 MB) |
+| `manifest.json` | source ZIPs with SHA-256, data dates, CRS, licence and attribution, tiles, counts, run time and peak memory | 22 KB |
+
+The buildings use a small binary format instead of glTF: typed-array views on the file go straight
+into three.js (no parser, no extra loader), and the per-building attributes the card shows travel
+in the same file.
+
+**Height reference.** Both products are ETRS89 / UTM 32N with heights in DHHN2016 (LoD2 `srsName`
+`urn:adv:crs:ETRS89_UTM32*DE_DHHN2016_NH`, DGM1 CSV `DE_DHHN2016_NH`; the script stops on any
+other value). The terrain is drawn at exaggeration 1.0; the buildings are placed with
+`MercatorCoordinate.fromLngLat` and their absolute LoD2 heights go in metres into the same camera
+matrix MapLibre draws the terrain with (`src/map/lgl3d.ts`), so no geoid conversion is involved.
+
+**Sources and licence.** LGL Baden-Württemberg, Open GeoData: *3D-Gebäudemodelle LoD2* (ALKIS LoD2
+as of 1 Apr 2025, delivered Feb 2026) and *Digitales Geländemodell DGM1* (2020, accuracy 0.15 m).
+Datenlizenz Deutschland – Namensnennung – Version 2.0; on the map: "Datenquelle: LGL,
+www.lgl-bw.de, dl-de/by-2-0". The data are fetched once by hand, never by the app at runtime.
+
 ## Monochrome basemap (earlier)
 
 `tuebingen.geojson` is a simplified extract of public OpenStreetMap data: roads, water, green

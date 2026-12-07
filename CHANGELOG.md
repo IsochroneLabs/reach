@@ -4,6 +4,8 @@ All notable changes to this project are documented in this file.
 
 ## [Unreleased]
 
+- Real 3D, local only (N46): `web/scripts/make-lgl3d.py` turns the official LGL LoD2 buildings and DGM1 terrain (Altstadt to Morgenstelle and Südstadt) into terrain tiles and building meshes in `data/lgl3d/`; with `LGL3D_DIR` the dev server serves them and the map offers a "Real 3D" toggle: true terrain (exaggeration 1), buildings with their roofs in a three.js layer, a card with function and heights on click, the LGL attribution on the map; deployed builds are unchanged
+
 ## [0.1.0] - 2026-12-07
 
 - Google place details stay off in the hosted app (N43): `place_media.enabled` (off in the repository) now also decides whether `publish` loads crawled snapshots and whether the API adds them to trips and places and serves `GET /api/photos`

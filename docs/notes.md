@@ -1060,3 +1060,74 @@ backup (S3.2); no Dependabot or audit in CI; WG-Gesucht images load from the sou
 
 **S3.1:** the tile and graph builds have no production service, so the scheduled `make refresh`
 of architecture §12 cannot run on the server as is; it needs a `refresh` on `compose.prod.yaml`.
+
+## N46. Real 3D from official LGL data (local only)
+
+*7 Dec 2026, Rico's request* ("lokal läuft die App mit echten Gebäuden aus LoD2 (mit Dächern) auf
+echtem Gelände aus DGM1"). A time-boxed test of how the map looks and how exact it is with the
+state's own 3D data instead of the drawn houses (N37). Local only: nothing of it is deployed.
+
+- **Data:** 18 ZIPs from LGL Open GeoData (9 × LoD2 CityGML 1.0, 9 × DGM1 XYZ, 2 × 2 km tiles
+  E 501–507, N 5372–5378 km; 175 MB, `data/raw/lgl/manifest.json` with SHA-256). 20,866
+  buildings (27,721 buildings and parts), all with roof and ground surfaces (no LoD1-only block);
+  roof form unknown (9999) for 1,783 of 27,721 (6.4 %), drawn from their LoD2 geometry; Z
+  312.9–533.6 m. One ZIP failed twice on SSL timeouts and loaded on the third try.
+- **Height reference:** LoD2 `urn:adv:crs:ETRS89_UTM32*DE_DHHN2016_NH`, DGM1
+  `ETRS89_UTM32` / `DE_DHHN2016_NH` (CSV per tile): one system, no geoid conversion; the script
+  stops on any other value. MapLibre draws terrain heights with one metre scale (the map centre's),
+  so the buildings take their x, y from `MercatorCoordinate.fromLngLat` per vertex and their
+  absolute z in metres through the same matrix as the terrain (`fromLngLat(…, z).z` would scale z
+  by each vertex's latitude: up to ≈ 0.25 m off the terrain 3 km from the centre).
+- **Build** (`web/scripts/make-lgl3d.py build`): 217 s, peak 0.88 GB RAM (DEM 150 s; buildings
+  alone with `--keep-dem` ≈ 40 s). 354 Terrarium tiles z13–16 (56 MB, lossless WebP), 36 building
+  files (25 MB, 815k triangles, 447k vertices; Float32 error < 0.1 mm, lon/lat fit < 0.02 mm);
+  11 of 316,279 polygons degenerate (zero area), skipped.
+- **Accuracy** (`… check`, all numbers against the DGM1):
+  - terrain tiles at 1,000 random points: z16 RMSE **0.010 m** (P95 0.019, max 0.13 m); z15
+    0.048 m; z13 0.23 m (MapLibre uses the coarser tiles only when zoomed out);
+  - building base at all 182,356 footprint corners of 18,915 buildings (bridges and canopies left
+    out): median |Δz| 0.43 m, **P95 3.5 m** (target 0.3 m not met). The cause is the model, not the
+    placement: LoD2 BW has one flat ground polygon at the **lowest** terrain point of the
+    footprint, so on a slope the uphill corners lie inside the hill (56.5 % of the corners
+    more than 0.3 m below the terrain). Against that lowest point the ground height matches:
+    median **0.019 m**, P95 **0.26 m**. 0.41 % of the corners are more than 0.3 m above the
+    terrain; 732 of the 790 buildings with such a corner stand on ground that varies > 0.3 m
+    under them. The largest are ground polygons of building parts high above the terrain
+    (Stiftskirche +44.6 m, Brunnenstraße 3 +17.9 m, Österbergstraße 16 +13.5 m,
+    Collegiumsgasse 5 +13.2 m; not examined further);
+  - five buildings by hand, the card shows the LoD2 values (clicked in the app):
+
+    | Building | LoD2 id | Function | Measured height | Top above ground | Ground (NHN) |
+    |---|---|---|---|---|---|
+    | Stiftskirche | DEBW_001000szxBi | Kirche | 40.8 m | 57.3 m (tower) | 336.4 m |
+    | Schloss Hohentübingen | DEBW_001000szxJu | Schloss | 28.4 m | 28.4 m | 361.9 m |
+    | Neue Aula | DEBW_001000szxJz | Hochschulgebäude | 24.9 m | 24.9 m | 326.6 m |
+    | Hörsaalzentrum Morgenstelle | DEBW_001000szyaq | Hochschulgebäude | 47.9 m | 47.9 m | 451.1 m |
+    | Wohnhaus Fürststraße 101 | DEBW_001000szAfv | Wohnhaus | 9.0 m | 9.0 m | 326.7 m |
+
+    For the Stiftskirche LoD2 gives a measured height of 40.8 m, while its highest LoD2 point
+    (the tower) is 57.3 m above its ground polygon.
+- **Map** (`web/src/map/lgl3d.ts`): a "Real 3D" toggle next to "3D" when `LGL3D_DIR` is set; the
+  LGL tiles drive the terrain at exaggeration 1.0 (outside the area the illustrated map's tiles);
+  a three.js custom layer loads the 1 km building files in view (from zoom 13), cream walls,
+  roofs by ALKIS roof form, fine outlines, soft light from the south-west; the drawn houses inside
+  the area step aside (marked by their first corner; MapLibre's `within` does not take polygons);
+  a click on a building shows function, address, heights, roof form of the clicked part and the
+  LoD2 id. Wash, routes, pins and WG squares lie on the terrain as before. Without `LGL3D_DIR` the
+  build has no three.js (743 kB) and no toggle.
+- **Speed** (Altstadt, 1440 × 900, camera turning for 6 s, Chrome with the laptop GPU, Apple M3
+  Pro): Illustrated 59 fps, Real 3D 60 fps; with 4× CPU throttling 21.6 vs 26.4 fps (one mesh per
+  1 km file is cheaper than thousands of fill-extrusion houses).
+- **Bugs found on the way:** lighting flipped with the view (the sign of a 4×4 determinant with
+  entries around 1e8 is not reliable); now every triangle keeps its LoD2 polygon's outward
+  orientation (99.98 % of the roofs face up) and the shader uses that normal.
+- **Open now:** Pillow (WebP tiles) is not a declared dependency, here as for
+  `make-illustrated.py`; the script tests that need it skip without it (a yes for
+  `uv add --dev pillow` lets CI run them). On phones the "Real 3D" button touches the "Sample
+  data" badge. The illustrated contour lines and hillshade still come from the Mapterhorn tiles.
+- **Missing for production:** serving the tiles from the server instead of `npm run dev` (81 MB
+  for 36 km²; Cloudflare's static assets are not the place, D5/A6), the whole city (about three
+  times this area; size not measured), a pipeline stage with manifest instead of a hand-run
+  script, a decision on three.js (+188 kB gzip) in the deployed bundle, memory on phones (every
+  loaded 1 km file is expanded to non-indexed triangles with normals and colours; not measured on
+  a device), and DOP20 aerial images (not loaded in this session).
