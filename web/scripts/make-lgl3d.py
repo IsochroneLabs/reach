@@ -854,6 +854,188 @@ def build(args: argparse.Namespace) -> None:
     )
 
 
+# ---- DOP20 aerial image -------------------------------------------------------------------------
+
+DOP_NAME = re.compile(r"dop20rgb_32_(\d+)_(\d+)_1_bw_(\d{4})\.tif$")
+DOP_PX = 0.2  # metres per pixel (Bodenpixelgroesse 20 cm, world file)
+
+
+class DopSource:
+    """The 1 km DOP20 tiles (5000 x 5000 RGB, EPSG:25832), read on demand with a small cache."""
+
+    def __init__(self, zips: list[Path], cache: int = 12):
+        self.index: dict[tuple[int, int], tuple[Path, str, float, float]] = {}
+        self.meta: list[dict] = []
+        for zp in zips:
+            with zipfile.ZipFile(zp) as zf:
+                names = zf.namelist()
+                for name in names:
+                    m = DOP_NAME.search(name)
+                    if not m:
+                        continue
+                    tfw = [float(v) for v in zf.read(name[:-4] + ".tfw").decode().split()]
+                    if tfw[0] != DOP_PX or tfw[3] != -DOP_PX or tfw[1] or tfw[2]:
+                        raise SystemExit(f"{name}: unexpected world file {tfw}")
+                    # centre of the upper left pixel
+                    self.index[(int(m[1]), int(m[2]))] = (zp, name, tfw[4], tfw[5])
+                    head, row = zf.read(name[:-4] + ".csv").decode().strip().splitlines()[:2]
+                    meta = dict(zip(head.split(";"), row.split(";"), strict=True))
+                    if meta.get("Koordinatenreferenzsystem_Lage") != "25832":
+                        raise SystemExit(f"{name}: unexpected CRS {meta}")
+                    self.meta.append(meta)
+        if not self.index:
+            raise SystemExit("no DOP20 .tif files found")
+        self.cache: dict[tuple[int, int], np.ndarray] = {}
+        self.order: list[tuple[int, int]] = []
+        self.size = cache
+
+    def tile(self, key: tuple[int, int]) -> np.ndarray | None:
+        if key not in self.index:
+            return None
+        if key not in self.cache:
+            from PIL import Image
+
+            zp, name, _, _ = self.index[key]
+            with zipfile.ZipFile(zp) as zf:
+                img = Image.open(io.BytesIO(zf.read(name))).convert("RGB")
+            self.cache[key] = np.asarray(img)
+            self.order.append(key)
+            if len(self.order) > self.size:
+                self.cache.pop(self.order.pop(0), None)
+        return self.cache[key]
+
+    def sample(self, e: np.ndarray, n: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+        """Bilinear RGB at E/N and whether the point has data (inside one of the 1 km tiles)."""
+        out = np.zeros(e.shape + (3,), dtype=np.float32)
+        ok = np.zeros(e.shape, dtype=bool)
+        ke = np.floor(e / 1000).astype(np.int64)
+        kn = np.floor(n / 1000).astype(np.int64)
+        for key in set(zip(ke.ravel().tolist(), kn.ravel().tolist(), strict=True)):
+            img = self.tile(key)
+            if img is None:
+                continue
+            sel = (ke == key[0]) & (kn == key[1])
+            _, _, x0, y0 = self.index[key]
+            fx = np.clip((e[sel] - x0) / DOP_PX, 0, img.shape[1] - 1.001)
+            fy = np.clip((y0 - n[sel]) / DOP_PX, 0, img.shape[0] - 1.001)
+            i, j = fx.astype(np.int64), fy.astype(np.int64)
+            tx, ty = (fx - i)[:, None], (fy - j)[:, None]
+            a = img[j, i] * (1 - tx) + img[j, i + 1] * tx
+            b = img[j + 1, i] * (1 - tx) + img[j + 1, i + 1] * tx
+            out[sel] = a * (1 - ty) + b * ty
+            ok[sel] = True
+        return out, ok
+
+
+def save_rgba(rgb: np.ndarray, alpha: np.ndarray, path: Path, quality: int) -> int:
+    from PIL import Image
+
+    path.parent.mkdir(parents=True, exist_ok=True)
+    a = np.dstack([np.clip(rgb + 0.5, 0, 255).astype(np.uint8), alpha.astype(np.uint8)])
+    img = Image.fromarray(a, "RGBA") if alpha.min() < 255 else Image.fromarray(a[..., :3], "RGB")
+    img.save(path, "WEBP", quality=quality, method=4)
+    return path.stat().st_size
+
+
+def dop(args: argparse.Namespace) -> None:
+    """DOP20 → Web Mercator tiles (512 px WebP) z{minzoom}-18 over the area; adds `dop` to the
+    manifest. z18 is 0.198 m per pixel at Tübingen, the DOP20's 0.2 m; lower zooms are halved."""
+    from PIL import Image
+
+    t0 = time.time()
+    raw = Path(args.lgl)
+    out = Path(args.out)
+    manifest_path = out / "manifest.json"
+    manifest = json.loads(manifest_path.read_text())
+    zips = sorted(raw.glob("dop20/*.zip"))
+    known = {f["file"]: f for f in json.loads((raw / "manifest.json").read_text())["files"]}
+    sources = []
+    for zp in zips:
+        rel = str(zp.relative_to(raw))
+        if rel not in known or sha256(zp) != known[rel]["sha256"]:
+            raise SystemExit(f"{zp}: not in data/raw/lgl/manifest.json or SHA-256 differs")
+        sources.append(known[rel])
+    src = DopSource(zips)
+    e0, n0, e1, n1 = manifest["area"]["utm"]
+    lon, lat = TO_LL.transform([e0, e1, e0, e1], [n0, n0, n1, n1])
+    bbox = (min(lon), min(lat), max(lon), max(lat))
+    zmax = 18
+    x0, x1, y0, y1 = tile_range(bbox, zmax)
+    root = out / "dop"
+    n_tiles = n_bytes = 0
+    present: set[tuple[int, int]] = set()
+    for y in range(y0, y1 + 1):
+        for x in range(x0, x1 + 1):
+            lo, la = pixel_lnglat(zmax, x, y)
+            e, n = TO_M.transform(lo, la)
+            rgb, ok = src.sample(e, n)
+            if not ok.any():
+                continue
+            n_bytes += save_rgba(
+                rgb, ok * 255, root / str(zmax) / str(x) / f"{y}.webp", args.quality
+            )
+            present.add((x, y))
+            n_tiles += 1
+        log.info(
+            "DOP z18 row %d/%d, %d tiles, peak %.0f MB",
+            y - y0 + 1,
+            y1 - y0 + 1,
+            n_tiles,
+            peak_rss_mb(),
+        )
+    zooms = {zmax: n_tiles}
+    for z in range(zmax - 1, args.dop_minzoom - 1, -1):
+        parents = {(x // 2, y // 2) for x, y in present}
+        child = present
+        present = set()
+        count = 0
+        for px, py in sorted(parents):
+            canvas = Image.new("RGBA", (2 * TILE_PX, 2 * TILE_PX), (0, 0, 0, 0))
+            for dx in (0, 1):
+                for dy in (0, 1):
+                    cx, cy = 2 * px + dx, 2 * py + dy
+                    if (cx, cy) in child:
+                        im = Image.open(root / str(z + 1) / str(cx) / f"{cy}.webp").convert("RGBA")
+                        canvas.paste(im, (dx * TILE_PX, dy * TILE_PX))
+            small = np.asarray(canvas.resize((TILE_PX, TILE_PX), Image.Resampling.BOX))
+            n_bytes += save_rgba(
+                small[..., :3].astype(np.float32),
+                small[..., 3],
+                root / str(z) / str(px) / f"{py}.webp",
+                args.quality,
+            )
+            present.add((px, py))
+            count += 1
+        zooms[z] = count
+        n_tiles += count
+        log.info("DOP z%d: %d tiles", z, count)
+    dates = sorted({m.get("Aktualitaet") for m in src.meta if m.get("Aktualitaet")})
+    manifest["dop"] = {
+        "tileSize": TILE_PX,
+        "format": "webp",
+        "minzoom": args.dop_minzoom,
+        "maxzoom": zmax,
+        "bbox": [round(v, 6) for v in bbox],
+        "date": dates,
+        "tiles_per_zoom": {str(k): v for k, v in sorted(zooms.items())},
+        "tiles": n_tiles,
+        "bytes": n_bytes,
+        "quality": args.quality,
+        "sources": [
+            {k: f[k] for k in ("file", "url", "bytes", "sha256", "fetched_at")} for f in sources
+        ],
+        "run": {"seconds": round(time.time() - t0, 1), "peak_rss_mb": round(peak_rss_mb())},
+    }
+    manifest_path.write_text(json.dumps(manifest, indent=1, ensure_ascii=False))
+    log.info(
+        "DOP done in %.0f s, peak %.0f MB: %d tiles, %.0f MB",
+        time.time() - t0,
+        peak_rss_mb(),
+        n_tiles,
+        n_bytes / 1e6,
+    )
+
+
 # ---- check --------------------------------------------------------------------------------------
 
 
@@ -992,7 +1174,7 @@ def check(args: argparse.Namespace) -> None:
 
 def main() -> None:
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawTextHelpFormatter)
-    p.add_argument("command", choices=["build", "check"])
+    p.add_argument("command", choices=["build", "dop", "check"])
     p.add_argument("--lgl", default=str(ROOT / "data/raw/lgl"), help="downloaded LGL ZIPs")
     p.add_argument("--out", default=str(ROOT / "data/lgl3d"), help="output folder")
     p.add_argument(
@@ -1004,10 +1186,12 @@ def main() -> None:
     p.add_argument("--minzoom", type=int, default=13)
     p.add_argument("--maxzoom", type=int, default=16)
     p.add_argument("--keep-dem", action="store_true", help="build: keep the existing DEM tiles")
+    p.add_argument("--dop-minzoom", type=int, default=12, help="dop: lowest zoom")
+    p.add_argument("--quality", type=int, default=82, help="dop: WebP quality")
     p.add_argument("--points", type=int, default=1000, help="check: random terrain points")
     args = p.parse_args()
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
-    build(args) if args.command == "build" else check(args)
+    {"build": build, "dop": dop, "check": check}[args.command](args)
 
 
 if __name__ == "__main__":
