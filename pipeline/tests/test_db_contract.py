@@ -209,6 +209,11 @@ def db_url() -> Iterator[str]:
         with psycopg.connect(url, autocommit=True) as conn:
             assert db.migrate(conn, SQL_DIR, {}) == ["0001_meta", "0002_listings"]
             assert db.migrate(conn, SQL_DIR, {}) == []  # idempotent
+            # the extension matches the library of the image (PostGIS update on a new image)
+            assert conn.execute(
+                "SELECT extversion = default_version FROM pg_extension e "
+                "JOIN pg_available_extensions a ON a.name = e.extname WHERE extname = 'postgis'"
+            ).fetchone() == (True,)
         yield url
     finally:
         with psycopg.connect(admin, autocommit=True) as conn:

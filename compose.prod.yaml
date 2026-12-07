@@ -1,13 +1,32 @@
 # The app and tunnel use separate Compose projects and share only the edge network.
+# Hardening (security review M7/M8, Dec 2026): third-party images pinned by digest, a memory
+# limit per service (REACH_MEM_* in the server .env, defaults from the budget in architecture
+# §12), rotated logs, no privilege escalation; the API and cloudflared drop all capabilities and
+# the API runs on a read-only root file system.
 name: reach
 
+x-hardening: &hardening
+  security_opt: ["no-new-privileges:true"]
+  logging:
+    driver: json-file
+    options:
+      max-size: ${REACH_LOG_MAX_SIZE:-10m}
+      max-file: ${REACH_LOG_MAX_FILES:-3}
+
 x-pipeline-image: &pipeline-image
+  <<: *hardening
   image: ${REACH_IMAGE_PREFIX:-ghcr.io/isochronelabs/reach}-pipeline:${REACH_RELEASE_SHA:?set the release SHA}
   profiles: [pipeline]
 
 services:
   db:
-    image: imresamu/postgis:18-3.6
+    <<: *hardening
+    # Official image (amd64, Debian trixie like the multi-arch build in compose.yaml): PostgreSQL
+    # 18.7 and PostGIS 3.7; `migrate` updates the extension. imresamu/postgis:18-3.6 was last
+    # rebuilt in Feb 2026 and still ships PostgreSQL 18.1 (review M8).
+    image: postgis/postgis:18-3.7@sha256:50e0ff06abeb94b6722ec9b64ae06adea4271b0c7f200934b81be72a2d7a827a
+    mem_limit: ${REACH_MEM_DB:-1536m}
+    memswap_limit: ${REACH_MEM_DB:-1536m}
     environment:
       POSTGRES_DB: ${POSTGRES_DB:-reach}
       POSTGRES_USER: ${POSTGRES_USER:-postgres}
@@ -23,12 +42,21 @@ services:
     restart: unless-stopped
 
   api:
+    <<: *hardening
     image: ${REACH_IMAGE_PREFIX:-ghcr.io/isochronelabs/reach}-api:${REACH_RELEASE_SHA:?set the release SHA}
+    mem_limit: ${REACH_MEM_API:-1g}
+    memswap_limit: ${REACH_MEM_API:-1g}
+    pids_limit: 256
+    cap_drop: [ALL]
+    read_only: true
+    tmpfs: [/tmp]
     environment:
       DATABASE_URL_API: ${DATABASE_URL_API:?set DATABASE_URL_API in the server .env}
       VALHALLA_URL: http://valhalla:8002
       OTP_URL: http://otp:8080
       REACH_CONFIG: config/production.yaml
+      # The API refuses to start without trusted proxies (rate limits per client, review M3).
+      REACH_ENVIRONMENT: production
       CORS_ORIGIN_REGEX: ${CORS_ORIGIN_REGEX:-}
     depends_on:
       db:
@@ -48,6 +76,8 @@ services:
 
   migrate:
     <<: *pipeline-image
+    mem_limit: ${REACH_MEM_MIGRATE:-512m}
+    memswap_limit: ${REACH_MEM_MIGRATE:-512m}
     command: [migrate]
     environment:
       DATABASE_URL_ADMIN: ${DATABASE_URL_ADMIN:?set DATABASE_URL_ADMIN in the server .env}
@@ -60,6 +90,9 @@ services:
 
   pipeline:
     <<: *pipeline-image
+    # validate peaks at about 3.8 GB (notes N11)
+    mem_limit: ${REACH_MEM_PIPELINE:-5g}
+    memswap_limit: ${REACH_MEM_PIPELINE:-5g}
     environment:
       VALHALLA_URL: http://valhalla:8002
       OTP_URL: http://otp:8080
@@ -72,8 +105,12 @@ services:
         condition: service_healthy
 
   valhalla:
-    image: ghcr.io/valhalla/valhalla:3.9.1
+    <<: *hardening
+    image: ghcr.io/valhalla/valhalla:3.9.1@sha256:4fd114eb1d26b8fc2f43bcb3df234c1b63a0bf13c277405e5943d5361dc575de
     profiles: [routing]
+    # 2 threads peak at 2.7-3.0 GB during large matrices and keep it (notes N1)
+    mem_limit: ${REACH_MEM_VALHALLA:-3584m}
+    memswap_limit: ${REACH_MEM_VALHALLA:-3584m}
     entrypoint: ["sh", "-euc"]
     command:
       - |
@@ -91,8 +128,12 @@ services:
     restart: unless-stopped
 
   otp:
+    <<: *hardening
     image: opentripplanner/opentripplanner:2.10.0@sha256:8d54e5c589186707ee365417f2202dc878c451fa3001b8edff07019531100933
     profiles: [routing]
+    # JVM heap OTP_SERVE_HEAP (2g) plus metaspace, threads and buffers
+    mem_limit: ${REACH_MEM_OTP:-3g}
+    memswap_limit: ${REACH_MEM_OTP:-3g}
     command: ["--load", "--serve"]
     environment:
       JAVA_OPTS: -Xmx${OTP_SERVE_HEAP:-2g}
@@ -107,8 +148,13 @@ services:
     restart: unless-stopped
 
   cloudflared:
-    image: cloudflare/cloudflared:2026.11.2
+    <<: *hardening
+    image: cloudflare/cloudflared:2026.11.2@sha256:55c7e3e8d89d5e8d20b75a82f3602cbf98e06db406e73e282073cfdc5a9a3af6
     profiles: [tunnel]
+    mem_limit: ${REACH_MEM_CLOUDFLARED:-256m}
+    memswap_limit: ${REACH_MEM_CLOUDFLARED:-256m}
+    pids_limit: 256
+    cap_drop: [ALL]
     command: ["tunnel", "--metrics", "127.0.0.1:20241", "run"]
     environment:
       TUNNEL_TOKEN: ${CLOUDFLARE_TUNNEL_TOKEN:-}

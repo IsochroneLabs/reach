@@ -7,6 +7,8 @@ name: reach
 services:
   db:
     # Multi-arch (amd64 + arm64) build of the official PostGIS image; postgis/postgis is amd64 only.
+    # Local only: production and CI use postgis/postgis:18-3.7 (compose.prod.yaml); there is no
+    # multi-arch 3.7 build yet, and `migrate` updates the extension when the image moves on.
     image: imresamu/postgis:18-3.6
     environment:
       POSTGRES_DB: ${POSTGRES_DB:-reach}

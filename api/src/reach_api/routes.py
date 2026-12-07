@@ -6,16 +6,19 @@ cache keys only on the run and the profile (the weight vector).
 
 from __future__ import annotations
 
+import asyncio
+import hashlib
 import json
 import re
 from typing import Annotated, Any, Literal
 
 from fastapi import APIRouter, Depends, HTTPException
+from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import Response
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 from reach_api import db as q
-from reach_api.deps import Deps, deps, rate_limited
+from reach_api.deps import Deps, deps, place_rate_limited, rate_limited
 from reach_api.fit import ProfileError, cell_summary, fit_response
 from reach_api.model import MODES, Model
 from reach_api.otp import OtpError
@@ -28,7 +31,13 @@ D = Annotated[Deps, Depends(deps)]
 
 
 class _Body(BaseModel):
-    model_config = ConfigDict(extra="forbid")
+    # Infinity and NaN are no valid input anywhere (review N10: NaN shares broke the JSON answer).
+    model_config = ConfigDict(extra="forbid", allow_inf_nan=False)
+
+
+def _unique(values: list[Any]) -> list[Any]:
+    """Duplicates add no information but multiply the work (security review H1)."""
+    return list(dict.fromkeys(values))
 
 
 class Preference(_Body):
@@ -36,16 +45,42 @@ class Preference(_Body):
     fine_time_min: float | None = Field(default=None, gt=0, le=180)
 
 
+class Labels(_Body):
+    """Favourite supermarkets (F2.5); the only label kind in the profile. Each one must name a
+    published label (fit.validate), so the list is bounded by the run after deduplication."""
+
+    grocery: list[Annotated[str, Field(max_length=100)]] | None = None
+
+    @field_validator("grocery")
+    @classmethod
+    def _dedupe(cls, value: list[str] | None) -> list[str] | None:
+        return None if value is None else _unique(value)
+
+
 class FitRequest(_Body):
-    programme: str | None = None
-    campus_days: dict[str, float] | None = None
+    programme: str | None = Field(default=None, max_length=100)
+    # Days per week at each campus site.
+    campus_days: dict[str, Annotated[float, Field(ge=0, le=7)]] | None = None
     modes: list[Literal["walk", "bike", "transit", "bike_transit"]] = Field(min_length=1)
+    # Every key must be a published type or category (fit.validate, before any work is done).
     destinations: dict[str, Preference]
-    labels: dict[str, list[str]] | None = None
+    labels: Labels | None = None
     area_level: Literal["district", "teilort"] | None = None
+
+    @field_validator("modes")
+    @classmethod
+    def _dedupe_modes(cls, value: list[str]) -> list[str]:
+        return _unique(value)
 
     def profile(self) -> dict[str, Any]:
         return self.model_dump(exclude_none=True)
+
+
+def fit_key(run_id: str, profile: dict[str, Any]) -> str:
+    """Cache key: run and a digest of the normalised profile, so its size never depends on the
+    request (review M2)."""
+    blob = json.dumps(profile, sort_keys=True, separators=(",", ":")).encode()
+    return f"{run_id}:{hashlib.sha256(blob).hexdigest()}"
 
 
 class SearchRequest(_Body):
@@ -269,13 +304,14 @@ async def search(body: SearchRequest, d: D) -> list[dict[str, Any]]:
 async def fit(body: FitRequest, d: D) -> Any:
     m = await _model(d)
     profile = body.profile()
-    key = m.run_id + json.dumps(profile, sort_keys=True)
+    key = fit_key(m.run_id, profile)
     cached = d.fit_cache.get(key)
     if cached is not None:
         return json.loads(cached)
     f = d.config.api.fit
     try:
-        out = fit_response(m, profile, f.a, f.p)
+        # vectorised over all cells: off the event loop, so other requests keep being served
+        out = await run_in_threadpool(fit_response, m, profile, f.a, f.p)
     except ProfileError as exc:
         raise HTTPException(422, str(exc)) from exc
     d.fit_cache.put(key, json.dumps(out))
@@ -293,7 +329,7 @@ async def cell(cell_id: str, body: FitRequest, d: D) -> dict[str, Any]:
         raise HTTPException(404, f"cell {cell_id} not found")
     f = d.config.api.fit
     try:
-        summary = cell_summary(m, body.profile(), cell_id, f.a, f.p)
+        summary = await run_in_threadpool(cell_summary, m, body.profile(), cell_id, f.a, f.p)
     except ProfileError as exc:
         raise HTTPException(422, str(exc)) from exc
     wanted = {dest: key for key, ids in summary["targets"].items() for dest in ids}
@@ -351,13 +387,19 @@ async def cell(cell_id: str, body: FitRequest, d: D) -> dict[str, Any]:
     }
 
 
-@router.post("/place", dependencies=[Depends(rate_limited)])
+@router.post("/place", dependencies=[Depends(place_rate_limited)])
 async def place(body: PlaceRequest, d: D) -> dict[str, Any]:
-    """F4.5: exact times from one point (listing address or dropped pin), no cache."""
+    """F4.5: exact times from one point (listing address or dropped pin), no cache. Gives up
+    after `api.place.timeout_s` (review M1); the pending engine calls are cancelled."""
     model = await _model(d)
     f = d.config.api.fit
     try:
-        return await place_detail(d, model, body.profile.profile(), body.point, f.a, f.p)
+        return await asyncio.wait_for(
+            place_detail(d, model, body.profile.profile(), body.point, f.a, f.p),
+            timeout=d.config.api.place.timeout_s,
+        )
+    except TimeoutError as exc:
+        raise HTTPException(504, "the live check took too long, try fewer destinations") from exc
     except ProfileError as exc:
         raise HTTPException(422, str(exc)) from exc
     except LookupError as exc:

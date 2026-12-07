@@ -18,7 +18,7 @@ import numpy as np
 
 from reach_api import db as q
 from reach_api.deps import Deps
-from reach_api.fit import ProfileError, cell_summary
+from reach_api.fit import ProfileError, cell_summary, validate
 from reach_api.model import CAMPUS, MODES, Model, Term
 from reach_api.otp import OtpError, OtpTrip
 from reach_api.pois import campus_shares, decorate
@@ -276,7 +276,10 @@ async def place_detail(
     a: float,
     p: float,
 ) -> dict[str, Any]:
-    """Body of POST /api/place: exact times from one point and the fit derived from them."""
+    """Body of POST /api/place: exact times from one point and the fit derived from them. The
+    profile is checked before any query, and at most `api.place.max_targets` destinations are
+    routed (security review M1)."""
+    validate(model, profile)
     cell = await d.db.fetch(q.Q_CELL_AT, [point[0], point[1]])
     if not cell:
         raise LookupError("point outside the routing area")
@@ -284,6 +287,12 @@ async def place_detail(
     chosen = await targets(d, model, profile, point)
     if not chosen:
         raise ProfileError("destinations: mark at least one destination as important")
+    limit = d.config.api.place.max_targets
+    if len(chosen) > limit:
+        raise ProfileError(
+            f"destinations: {len(chosen)} places to route, at most {limit} in a live check; "
+            "mark fewer destinations as important"
+        )
     out = await route(d, profile, chosen, point)
     terms, _ = _terms(model, chosen, out)
     modes = list(dict.fromkeys(["walk", *profile["modes"]]))

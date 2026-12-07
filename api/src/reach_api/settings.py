@@ -22,6 +22,9 @@ class Env(BaseSettings):
     otp_url: str | None = None
     cors_origin_regex: str | None = None
     reach_config: Path = Path("config/config.yaml")
+    # "production" in compose.prod.yaml: the API then refuses to start without trusted proxies,
+    # because behind the tunnel every client would share the proxy's rate-limit bucket.
+    reach_environment: str = "development"
     # Commit SHA of the image, set at build time (infra/api.Dockerfile); "dev" locally.
     build_sha: str = "dev"
 
@@ -38,6 +41,15 @@ class RateLimit(_Model):
     burst: int = Field(ge=1)
     per_minute: float = Field(gt=0)
     max_clients: int = Field(ge=1)
+    ipv6_prefix: int = Field(ge=1, le=128)
+
+
+class Place(_Model):
+    """POST /api/place: token cost, largest number of destinations to route, deadline."""
+
+    rate_cost: int = Field(ge=1)
+    max_targets: int = Field(ge=1)
+    timeout_s: float = Field(gt=0)
 
 
 class LiveValhalla(_Model):
@@ -98,6 +110,9 @@ class Api(_Model):
     rate_limit: RateLimit
     trusted_proxies: list[str]
     resolve_interval_s: float = Field(ge=0)
+    client_ip_header: str = Field(pattern=r"^[a-z0-9-]+$")
+    max_body_bytes: int = Field(ge=1024)
+    place: Place
     valhalla: LiveValhalla
     db_pool: DbPool
     fit: Fit
