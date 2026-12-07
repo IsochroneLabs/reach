@@ -113,3 +113,141 @@ def test_block_page_stops(tmp_path) -> None:
     )
     f = crawl.Fetcher(cfg.listings, httpx.Client(base_url=cfg.listings.base_url, transport=ok))
     assert "recaptcha" in f.get("/y")
+
+
+WG = "/wg-zimmer-in-Tuebingen.127.0.1.{page}.html"
+STUDIO = "/1-zimmer-wohnungen-in-Tuebingen.127.1.1.{page}.html"
+FLAT = "/wohnungen-in-Tuebingen.127.2.1.{page}.html"
+AD_PATH = "wg-zimmer-in-Tuebingen-Innenstadt"
+
+
+def _page(ids: list[int], *, total: int | None = None, path: str = WG, last: int = 0) -> str:
+    """A synthetic search page: chip with the total, cards, pagination links up to `last`."""
+    chip = f'<a class="wgg-chip wgg-chip-active">WG-Zimmer ({total})</a>' if total else ""
+    links = "".join(f'<a href="{path.format(page=p)}">{p + 1}</a>' for p in range(last + 1))
+    return chip + "".join(CARD.format(i=i, path=AD_PATH) for i in ids) + links
+
+
+def _site(wg_pages: list[list[int]], total: int) -> dict[str, str]:
+    last = len(wg_pages) - 1
+    pages = {
+        WG.format(page=p): _page(ids, total=total if p == 0 else None, last=last)
+        for p, ids in enumerate(wg_pages)
+    }
+    one = [90009001]
+    pages[STUDIO.format(page=0)] = _page(one, total=1, path=STUDIO)
+    pages[FLAT.format(page=0)] = _page(one, total=1, path=FLAT)
+    ad = (FIX / "wg_minimal.html").read_text(encoding="utf-8")
+    for ids in [*wg_pages, one]:
+        for i in ids:
+            pages[f"/{AD_PATH}.{i}.html"] = ad.replace("90000001", str(i))  # its own number
+    return pages
+
+
+def test_parse_total_and_last_page() -> None:
+    from reach_pipeline.listings.parse import parse_last_page, parse_total
+
+    assert parse_total('<a class="wgg-chip wgg-chip-active">WG-Zimmer (318)</a>') == 318
+    assert parse_total('<meta name="Description" content="21 1-Zimmer-Wohnungen in X">') == 21
+    assert parse_total("<p>nothing</p>") is None
+    raw = f'<a href="{WG.format(page=1)}">2</a><a href="{WG.format(page=15)}">16</a>'
+    assert parse_last_page(raw, WG) == 15
+    assert parse_last_page("<p/>", WG) is None
+
+
+def test_search_reads_every_page_and_counts_against_the_total(tmp_path, monkeypatch) -> None:
+    monkeypatch.setattr(crawl.time, "sleep", lambda s: None)
+    cfg = _cfg(tmp_path)
+    lst = cfg.listings.model_copy(update={"max_search_pages": None})  # no cap
+    pages = _site([[90000001, 90000002], [90000003, 90000004], [90000005]], total=5)
+    seen: list[str] = []
+    client = httpx.Client(base_url=lst.base_url, transport=_transport(pages, seen))
+    hits, counts = crawl.search(crawl.Fetcher(lst, client), lst, lst.max_search_pages)
+    assert counts["wg_room"] == (5, 5)
+    assert [WG.format(page=p) for p in range(3)] == [
+        u for u in seen if "wg-zimmer-in-Tuebingen.127" in u
+    ]
+    assert crawl.check_complete(counts, 0.95) == []
+    assert crawl.check_complete({"wg_room": (318, 60)}, 0.95) == ["wg_room 60 of 318"]
+    assert len(hits) == 6  # five rooms and the one ad shared by the studio and flat pages
+    assert counts["flat"] == (1, 1)
+
+
+def test_a_block_is_waited_out_then_continued_from_the_partial_rows(tmp_path, monkeypatch) -> None:
+    monkeypatch.setattr(crawl.time, "sleep", lambda s: None)
+    cfg = _cfg(tmp_path)
+    lst = cfg.listings.model_copy(update={"max_search_pages": None, "block_retries": 1})
+    cfg = cfg.model_copy(update={"listings": lst})
+    _run_dir(tmp_path)
+    pages = _site([[90000001, 90000002, 90000003]], total=3)
+    blocked = {f"/{AD_PATH}.90000002.html": 1}  # one captcha, then the page again
+    seen: list[str] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        seen.append(request.url.path)
+        if blocked.get(request.url.path, 0) > 0:
+            blocked[request.url.path] -= 1
+            return httpx.Response(200, text="Bitte lösen Sie das Captcha")
+        return httpx.Response(200, text=pages.get(request.url.path, ""))
+
+    client = httpx.Client(base_url=lst.base_url, transport=httpx.MockTransport(handler))
+    out = gpd.read_parquet(crawl.run(cfg, client=client) / "listings.parquet")
+    assert len(out) == 4 and seen.count(f"/{AD_PATH}.90000002.html") == 2
+    assert not (tmp_path / "listings" / "partial" / "rows.parquet").exists()
+
+    # a block that does not go away: partial snapshot, exit code 3, the next run continues
+    pages.update(_site([[90000001, 90000006, 90000007, 90000008]], total=4))
+    blocked[f"/{AD_PATH}.90000007.html"] = 99
+    with pytest.raises(crawl.PartialCrawl) as err:
+        crawl.run(cfg, client=client)
+    partial = gpd.read_parquet(err.value.snapshot / "listings.parquet")
+    assert "wg_gesucht:90000007" not in set(partial["listing_id"])
+    rows = pd.read_parquet(tmp_path / "listings" / "partial" / "rows.parquet")
+    assert "wg_gesucht:90000007" not in set(rows["listing_id"])
+    blocked.clear()
+    seen.clear()
+    final = gpd.read_parquet(crawl.run(cfg, client=client) / "listings.parquet")
+    fetched = [u for u in seen if u.startswith(f"/{AD_PATH}.")]
+    # 6 was fetched before the block; 7 was blocked and 8 not reached: only those two now
+    assert fetched == [f"/{AD_PATH}.90000007.html", f"/{AD_PATH}.90000008.html"]
+    assert "without 2 new ads" in str(err.value)
+    assert {"wg_gesucht:90000006", "wg_gesucht:90000007", "wg_gesucht:90000008"} <= set(
+        final["listing_id"]
+    )
+
+
+def test_network_errors_are_retried_gone_ads_skipped_then_a_partial_snapshot(
+    tmp_path, monkeypatch
+) -> None:
+    monkeypatch.setattr(crawl.time, "sleep", lambda s: None)
+    cfg = _cfg(tmp_path)
+    lst = cfg.listings.model_copy(update={"max_search_pages": None, "network_retries": 2})
+    cfg = cfg.model_copy(update={"listings": lst})
+    _run_dir(tmp_path)
+    pages = _site([[90000001, 90000002, 90000003, 90000004]], total=4)
+    timeouts = {f"/{AD_PATH}.90000002.html": 2}  # two timeouts, then the page
+    gone = {f"/{AD_PATH}.90000003.html"}  # taken down after the search
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        path = request.url.path
+        if timeouts.get(path, 0) > 0:
+            timeouts[path] -= 1
+            raise httpx.ReadTimeout("timed out", request=request)
+        if path in gone:
+            return httpx.Response(404, text="")
+        return httpx.Response(200, text=pages.get(path, ""))
+
+    client = httpx.Client(base_url=lst.base_url, transport=httpx.MockTransport(handler))
+    out = gpd.read_parquet(crawl.run(cfg, client=client) / "listings.parquet")
+    ids = set(out["listing_id"])
+    assert {"wg_gesucht:90000002", "wg_gesucht:90000004"} <= ids
+    assert "wg_gesucht:90000003" not in ids
+
+    # the network stays down: the ads so far are a partial snapshot (exit code 3), not lost
+    pages.update(_site([[90000001, 90000006, 90000007]], total=3))
+    timeouts[f"/{AD_PATH}.90000007.html"] = 99
+    with pytest.raises(crawl.PartialCrawl) as err:
+        crawl.run(cfg, client=client)
+    partial = gpd.read_parquet(err.value.snapshot / "listings.parquet")
+    assert "wg_gesucht:90000006" in set(partial["listing_id"])
+    assert "timed out" in str(err.value) and "without 1 new ads" in str(err.value)
