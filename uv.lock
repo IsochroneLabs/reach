@@ -958,7 +958,7 @@ wheels = [
 
 [[package]]
 name = "reach"
-version = "0.0.0"
+version = "0.1.0"
 source = { virtual = "." }
 
 [package.dev-dependencies]
@@ -987,7 +987,7 @@ dev = [
 
 [[package]]
 name = "reach-api"
-version = "0.0.0"
+version = "0.1.0"
 source = { editable = "api" }
 dependencies = [
     { name = "fastapi" },
@@ -1016,7 +1016,7 @@ requires-dist = [
 
 [[package]]
 name = "reach-pipeline"
-version = "0.0.0"
+version = "0.1.0"
 source = { editable = "pipeline" }
 dependencies = [
     { name = "duckdb" },
