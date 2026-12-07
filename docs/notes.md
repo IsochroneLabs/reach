@@ -904,3 +904,33 @@ computer that publishes has a crawl snapshot (`data/places/`, notes N38).
   hides an older answer of the same place, and the snapshot files are inputs of `publish`, so a
   new or resumed crawl alone republishes. Before, 20 places lost their details after the first
   refresh crawl stopped, and `publish` skipped as "up to date".
+
+## N41. Every building of a programme on the map
+
+*30 Nov 2026, Juju.* A programme's buildings were not all outlined:
+
+- **Merged buildings:** official buildings closer than 60 m form one destination (methodology
+  §3.2), but only the building it is named after carried the id, e.g. only the C-Bau of
+  Morgenstelle 6–14. `programmes build` now writes `members` to `campus_buildings.csv` (every
+  official building of the destination with teaching hours) and `make-university.py` gives each
+  member's footprint the destination's id. The routing is unchanged (one point per destination).
+- **Missing footprints:** the OSM export took building ways only. Building relations (207, among
+  them the Hörsaalzentrum Morgenstelle, the university library, the Medizinische Klinik, the
+  Hautklinik and the Alte Frauenklinik) were missing, and Morgenstelle 16 was drawn on the
+  chemistry building.
+- **Wrong neighbours:** every footprint within 25 m of an address point took it, which in the old
+  town added private houses, the Stiftskirche and the Melanchthonschule. Now each address point
+  takes its own footprint; only footprints tagged as university join a point by distance, and only
+  when no other official address is nearer.
+- **Not mapped:** 34 of 7,943 session hours (0.4 %) are in the Kino Metropol (30 h of large
+  lectures) and the Villa Köstlin, which are not on the university's address list.
+- **Full crawl (30 Nov, 18:40):** 2,085 course pages, 259 programmes (174 by compulsory hours),
+  40 destinations; 219 footprints, 63 with a teaching id. The old-town destination is now named
+  after the Burse (`bursagasse-1`, most hours) instead of `muenzgasse-11`, and Hintere
+  Grabenstraße 26 (81 h) is new: both need one routing run (with transit) before `publish`
+  accepts the tables; the published run still has the 39 sites of the interim tables.
+- **Open:** Alma has no course pages of Humanmedizin and Zahnmedizin, so they are not offered;
+  the persona `marie` (`staatsexamen-humanmedizin`) already pointed to a missing programme in
+  `dev`. A `programme_overrides` entry needs a routed clinic building. The web fixtures still
+  mirror the campus areas by hand (`make-fixtures.ts`).
+

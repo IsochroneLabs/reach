@@ -7,13 +7,20 @@ Tübingen) and every building that holds a teaching building of ``config/campus_
 (N30), within 2.5 km of a campus area. Each footprint gets
 
 - ``building_id``: the teaching building it belongs to (null if no course is taught there), which
-  the app matches with the programme's campus sites;
+  the app matches with the programme's campus sites. A teaching building merges official
+  buildings closer than 60 m (``members`` in ``campus_buildings.csv``, N41): every member's
+  footprint carries the teaching building's id, so the map outlines all of them;
 - ``title``, ``address``, ``institutes``: from the official address list, for the info card;
+
+Matching (N41): every address point takes its own footprint (the one it lies in, else the nearest
+free one); only footprints tagged as university also join the nearest point within 25 m, and only
+when no other official address is nearer. Building relations (multipolygons such as the
+Hörsaalzentrum Morgenstelle or the university library) are part of the export.
 - ``area``: the nearest campus area; ``name``: the OSM name.
 
 Run with the pipeline environment after ``reach_pipeline.programmes build``:
 
-    osmium tags-filter /tmp/tuebingen.osm.pbf -o /tmp/buildings.osm.pbf w/building
+    osmium tags-filter /tmp/tuebingen.osm.pbf -o /tmp/buildings.osm.pbf w/building r/building
     osmium export /tmp/buildings.osm.pbf -f geojsonseq -o /tmp/buildings.geojsonseq \\
         --geometry-types=polygon -a type,id
     uv run --package reach-pipeline python web/scripts/make-university.py \\
@@ -78,6 +85,50 @@ def read_points(path: Path, project) -> list[tuple[Point, dict[str, str]]]:
     ]
 
 
+def is_university(tags: dict) -> bool:
+    operator = (tags.get("operator") or "").lower()
+    return (
+        tags.get("amenity") == "university"
+        or tags.get("building") == "university"
+        or any(op in operator for op in OPERATORS)
+    )
+
+
+def own_footprints(points, metrics, tree: STRtree, limit: float) -> list[dict | None]:
+    """Footprint index → row: every point takes the footprint it lies in or the nearest free one
+    within ``limit`` metres; the point closest to a footprint chooses first."""
+    options = []
+    for point, row in points:
+        hits = [(metrics[i].distance(point), int(i)) for i in tree.query(point.buffer(limit))]
+        hits = sorted(h for h in hits if h[0] <= limit)
+        if hits:
+            options.append((hits, row))
+    out: list[dict | None] = [None] * len(metrics)
+    key = lambda r: r.get("building_id") or r.get("title")  # noqa: E731
+    for hits, row in sorted(options, key=lambda o: o[0][0][0]):
+        for _, i in hits:
+            if out[i] is not None and key(out[i]) == key(row):
+                break  # a point of the same building already has this footprint
+            if out[i] is None:
+                out[i] = row
+                break
+    return out
+
+
+def members(
+    teaching: list[tuple[Point, dict[str, str]]], official: list[tuple[Point, dict[str, str]]]
+) -> list[tuple[Point, dict[str, str]]]:
+    """The other official buildings of each merged teaching building, as points of that teaching
+    building (its row, the member's location), so their footprints get its id too (N41)."""
+    by_title = {row["title"]: point for point, row in official}
+    out = []
+    for _, row in teaching:
+        for title in (row.get("members") or "").split("|"):
+            if title in by_title:
+                out.append((by_title[title], row))
+    return out
+
+
 def nearest_within(geom, points, tree: STRtree, limit: float) -> dict[str, str] | None:
     """The row of the point closest to ``geom`` within ``limit`` metres, if any."""
     if not points:
@@ -101,6 +152,7 @@ def main() -> None:
     areas = {key: Point(project(*value["point"])) for key, value in cfg["areas"].items()}
     teaching = read_points(args.config.parent / "campus_buildings.csv", project)
     official = read_points(args.config.parent / "university_buildings.csv", project)
+    teaching += members(teaching, official)
     teaching_tree = STRtree([p for p, _ in teaching])
     official_tree = STRtree([p for p, _ in official])
 
@@ -125,31 +177,33 @@ def main() -> None:
             if distance <= MAX_AREA_M:
                 footprints.append((geom, metric, tags, area))
 
-    teach_of = [nearest_within(m, teaching, teaching_tree, MATCH_M) for _, m, _, _ in footprints]
-    # teaching buildings whose address point is further from the outline: nearest footprint
-    found = {t["building_id"] for t in teach_of if t}
-    footprint_tree = STRtree([m for _, m, _, _ in footprints])
-    for point, row in teaching:
-        if row["building_id"] in found:
+    # Each address point gets its own footprint (the one it lies in, else the nearest). Only
+    # footprints tagged as university also take the nearest point within MATCH_M, so the parts of
+    # a large complex join it but the neighbour houses of the old town do not (N41).
+    tagged = [is_university(tags) for _, _, tags, _ in footprints]
+    metrics = [m for _, m, _, _ in footprints]
+    footprint_tree = STRtree(metrics)
+    teach_of = own_footprints(teaching, metrics, footprint_tree, FALLBACK_M)
+    off_of = own_footprints(official, metrics, footprint_tree, MATCH_M)
+    for i, metric in enumerate(metrics):
+        if not tagged[i]:
             continue
-        hits = [i for i in footprint_tree.query(point.buffer(FALLBACK_M)) if teach_of[i] is None]
-        best = min(hits, key=lambda i: footprints[i][1].distance(point), default=None)
-        if best is not None and footprints[best][1].distance(point) <= FALLBACK_M:
-            teach_of[best] = row
+        near_off = off_of[i] or nearest_within(metric, official, official_tree, MATCH_M)
+        off_of[i] = near_off
+        if teach_of[i] is None:
+            teach = nearest_within(metric, teaching, teaching_tree, MATCH_M)
+            # a footprint of another official address is that building, not part of this one
+            if teach and (near_off is None or near_off["title"] in teach["members"].split("|")):
+                teach_of[i] = teach
 
     features = []
     counts = {"tagged": 0, "teaching": 0, "official": 0}
     seen_teaching: set[str] = set()
-    for (geom, metric, tags, area), teach in zip(footprints, teach_of, strict=True):
+    for (geom, _, tags, area), teach, off, uni in zip(
+        footprints, teach_of, off_of, tagged, strict=True
+    ):
         name = (tags.get("name") or "").strip()
-        operator = (tags.get("operator") or "").lower()
-        tagged = (
-            tags.get("amenity") == "university"
-            or tags.get("building") == "university"
-            or any(op in operator for op in OPERATORS)
-        )
-        off = nearest_within(metric, official, official_tree, MATCH_M)
-        if not (tagged or teach or off):
+        if not (uni or teach or off):
             continue
         geometry = tidy(geom.simplify(0.00002, preserve_topology=True))
         if geometry is None:
@@ -175,7 +229,7 @@ def main() -> None:
                 "geometry": geometry,
             }
         )
-        counts["tagged"] += tagged
+        counts["tagged"] += uni
         counts["teaching"] += teach is not None
         counts["official"] += off is not None
         if teach:
