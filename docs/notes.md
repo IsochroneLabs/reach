@@ -728,6 +728,24 @@ Gebäude klicken und sehen, welches Gebäude das ist"). Web and the outline scri
 - After the full Alma crawl and `programmes build`, rerun the script (command in its docstring)
   and the fixtures (`make-fixtures.ts`) so they carry building ids.
 
+## N36. Illustrated 3D map mockup: what to decide, what is deferred
+
+*30 Nov 2026, Rico's request.* A design exploration in `mockups/illustrated-map/` (never deployed;
+README there), built on the scan in `docs/ui_scan.md`. MapLibre 6.19 with its own "illustrated"
+style, 3D terrain from cached Mapterhorn tiles (LGL DGM, dl-de/by-2-0) and mock fits.
+
+- **Decision for the team:** whether any of the look goes into `web/`. It breaks `design.md`
+  R1, R2 and R5 (O27); relief and hillshade are the parts most useful for the bike-climb question
+  and could also be drawn in the Atelier greys.
+- **Terrain under D5:** a production version needs the DEM from our own origin (extract or
+  PMTiles built on the server, like the basemap of N18), not the Mapterhorn endpoint.
+- **Deferred:** approach B, a three.js "Diorama" view (terrain mesh from a heightmap with a
+  painted watercolour texture, instanced trees, extruded houses with gabled roofs, NPR shading,
+  orthographic oblique camera, raycast click → cell → Check). Adds the `three` dependency; not
+  built.
+- **Open bug:** a terrain render artefact over the rail yard at some camera positions (README
+  "Known limits"); cause not found.
+
 ## N37. The illustrated map in the app
 
 *30 Nov 2026, Rico's request* ("baue diese map in unsere bestehende ui ein … das 3d modell mit
