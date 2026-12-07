@@ -1,0 +1,1014 @@
+"""Build the local "Real 3D" data from official LGL data (web/public/basemap/README.md, N46).
+
+Inputs: the LGL Open GeoData ZIPs in `data/raw/lgl/` (LoD2 CityGML buildings and DGM1 terrain,
+2 x 2 km tiles, with the `manifest.json` written when they were downloaded) and the Mapterhorn
+z12 tiles of the illustrated map (used only outside the DGM1 area). Outputs go to `data/lgl3d/`
+and are served by the Vite dev server when `LGL3D_DIR` is set (never committed, never deployed):
+
+- `dem/{z}/{x}/{y}.webp`  Terrarium elevation, 512 px, lossless WebP, z13-16 over the DGM1 area
+                          (z16 pixel = 0.79 m at 48.5 N); sampled at pixel centres, bilinear
+                          between the 1 m DGM1 nodes, no smoothing
+- `b/{E}_{N}.bin`         buildings of one 1 km LoD2 file: wall, roof and ground polygons
+                          triangulated, vertices unchanged from LoD2 (EPSG:25832 relative to
+                          the 1 km origin, Float32, Z absolute DHHN2016), see write_tile()
+- `manifest.json`         sources with SHA-256, data dates, licence, tiles, counts, run stats
+
+`check` compares the output with the DGM1 (building bases, terrain tiles) and prints the
+numbers for the PR. Run from the repository root:
+
+    uv run --package reach-pipeline python web/scripts/make-lgl3d.py build
+    uv run --package reach-pipeline python web/scripts/make-lgl3d.py check
+"""
+
+from __future__ import annotations
+
+import argparse
+import hashlib
+import io
+import json
+import logging
+import math
+import re
+import resource
+import struct
+import sys
+import time
+import xml.etree.ElementTree as ET
+import zipfile
+from collections import Counter
+from dataclasses import dataclass
+from pathlib import Path
+from typing import TYPE_CHECKING
+
+import numpy as np
+import shapely
+from pyarrow import csv as pacsv
+from pyproj import Transformer
+
+if TYPE_CHECKING:
+    from PIL import Image
+
+log = logging.getLogger("lgl3d")
+
+ROOT = Path(__file__).resolve().parent.parent.parent
+TO_M = Transformer.from_crs(4326, 25832, always_xy=True)
+TO_LL = Transformer.from_crs(25832, 4326, always_xy=True)
+
+B = "{http://www.opengis.net/citygml/building/1.0}"
+G = "{http://www.opengis.net/gml}"
+XAL = "{urn:oasis:names:tc:ciq:xsdschema:xAL:2.0}"
+# the one height system both products must share (CityGML srsName, DGM1 CSV metadata)
+LOD2_SRS = "urn:adv:crs:ETRS89_UTM32*DE_DHHN2016_NH"
+DGM_SRS = ("ETRS89_UTM32", "DE_DHHN2016_NH")
+
+MAGIC = b"RL3D"
+VERSION = 1
+TILE_PX = 512
+# triangle classes in the .bin files; roofs are ROOF + index into header["roof_types"]
+WALL, GROUND, ROOF = 0, 1, 2
+
+# ALKIS Dachform (roofType) and the most frequent Gebäudefunktion codes in Tübingen
+ROOF_TYPES = {
+    "1000": "Flachdach",
+    "2100": "Pultdach",
+    "2200": "Versetztes Pultdach",
+    "3100": "Satteldach",
+    "3200": "Walmdach",
+    "3300": "Krüppelwalmdach",
+    "3400": "Mansardendach",
+    "3500": "Zeltdach",
+    "3600": "Kegeldach",
+    "3700": "Kuppeldach",
+    "3800": "Sheddach",
+    "3900": "Bogendach",
+    "4000": "Turmdach",
+    "5000": "Mischform",
+    "9999": "Sonstiges (unbekannt)",
+}
+FUNCTIONS = {
+    "31001_1000": "Wohngebäude",
+    "31001_1010": "Wohnhaus",
+    "31001_1020": "Wohnheim",
+    "31001_1024": "Studenten-, Schülerwohnheim",
+    "31001_1100": "Gemischt genutztes Gebäude mit Wohnen",
+    "31001_1120": "Wohngebäude mit Handel und Dienstleistungen",
+    "31001_1121": "Wohn- und Verwaltungsgebäude",
+    "31001_1122": "Wohn- und Bürogebäude",
+    "31001_1123": "Wohn- und Geschäftsgebäude",
+    "31001_1130": "Wohngebäude mit Gewerbe und Industrie",
+    "31001_1131": "Wohn- und Betriebsgebäude",
+    "31001_1210": "Land- und forstwirtschaftliches Wohngebäude",
+    "31001_1220": "Land- und forstwirtschaftliches Wohn- und Betriebsgebäude",
+    "31001_1313": "Gartenhaus",
+    "31001_2000": "Gebäude für Wirtschaft oder Gewerbe",
+    "31001_2010": "Gebäude für Handel und Dienstleistungen",
+    "31001_2020": "Bürogebäude",
+    "31001_2030": "Kreditinstitut",
+    "31001_2050": "Geschäftsgebäude",
+    "31001_2071": "Hotel, Motel, Pension",
+    "31001_2081": "Gaststätte, Restaurant",
+    "31001_2100": "Gebäude für Produktion",
+    "31001_2112": "Betriebsgebäude",
+    "31001_2120": "Gebäude für Handwerk",
+    "31001_2140": "Gebäude für Vorratshaltung",
+    "31001_2143": "Lagerhalle, Lagerschuppen, Lagerhaus",
+    "31001_2460": "Gebäude zum Parken",
+    "31001_2461": "Parkhaus",
+    "31001_2463": "Garage",
+    "31001_2500": "Gebäude zur Versorgung",
+    "31001_2523": "Umformer",
+    "31001_2700": "Gebäude für Land- und Forstwirtschaft",
+    "31001_2720": "Land- und forstwirtschaftliches Betriebsgebäude",
+    "31001_2721": "Scheune",
+    "31001_2723": "Schuppen",
+    "31001_2724": "Stall",
+    "31001_2740": "Treibhaus, Gewächshaus",
+    "31001_3000": "Gebäude für öffentliche Zwecke",
+    "31001_3010": "Verwaltungsgebäude",
+    "31001_3020": "Gebäude für Bildung und Forschung",
+    "31001_3021": "Allgemein bildende Schule",
+    "31001_3022": "Berufsbildende Schule",
+    "31001_3023": "Hochschulgebäude (Fachhochschule, Universität)",
+    "31001_3024": "Forschungsinstitut",
+    "31001_3030": "Gebäude für kulturelle Zwecke",
+    "31001_3031": "Schloss",
+    "31001_3032": "Theater, Oper",
+    "31001_3034": "Museum",
+    "31001_3037": "Bibliothek, Bücherei",
+    "31001_3038": "Burg, Festung",
+    "31001_3040": "Gebäude für religiöse Zwecke",
+    "31001_3041": "Kirche",
+    "31001_3043": "Kapelle",
+    "31001_3044": "Gemeindehaus",
+    "31001_3048": "Kloster",
+    "31001_3050": "Gebäude für Gesundheitswesen",
+    "31001_3051": "Krankenhaus",
+    "31001_3053": "Ärztehaus, Poliklinik",
+    "31001_3060": "Gebäude für soziale Zwecke",
+    "31001_3065": "Kinderkrippe, Kindergarten, Kindertagesstätte",
+    "31001_3071": "Polizei",
+    "31001_3072": "Feuerwehr",
+    "31001_3091": "Bahnhofsgebäude",
+    "31001_3200": "Gebäude für Erholungszwecke",
+    "31001_3210": "Gebäude für Sportzwecke",
+    "31001_3211": "Sport-, Turnhalle",
+    "31001_3221": "Hallenbad",
+    "51009_1610": "Überdachung",
+    "53001_1800": "Brücke",
+}
+
+
+def peak_rss_mb() -> float:
+    r = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss
+    return r / 1e6 if sys.platform == "darwin" else r / 1e3  # bytes on macOS, KiB on Linux
+
+
+def sha256(path: Path) -> str:
+    h = hashlib.sha256()
+    with path.open("rb") as f:
+        for chunk in iter(lambda: f.read(1 << 20), b""):
+            h.update(chunk)
+    return h.hexdigest()
+
+
+# ---- DGM1 ---------------------------------------------------------------------------------------
+
+DGM_NAME = re.compile(r"dgm1_32_(\d+)_(\d+)_1_bw_(\d{4})\.xyz$")
+
+
+@dataclass
+class Dgm:
+    """DGM1 mosaic: z[j, i] is the height at E = e0 + i + 0.5, N = n1 - j - 0.5 (NaN = no data)."""
+
+    e0: float
+    n1: float
+    z: np.ndarray
+    meta: list[dict]
+
+    def sample(self, e: np.ndarray, n: np.ndarray) -> np.ndarray:
+        """Bilinear between the 1 m nodes (exact at a node); NaN outside or next to a gap."""
+        fx = np.asarray(e, dtype=np.float64) - self.e0 - 0.5
+        fy = self.n1 - np.asarray(n, dtype=np.float64) - 0.5
+        h, w = self.z.shape
+        i = np.floor(fx).astype(np.int64)
+        j = np.floor(fy).astype(np.int64)
+        ok = (i >= 0) & (j >= 0) & (i < w - 1) & (j < h - 1)
+        # a point exactly on the last node row/column still counts as inside
+        i = np.clip(i, 0, w - 2)
+        j = np.clip(j, 0, h - 2)
+        tx = fx - i
+        ty = fy - j
+        ok &= (tx <= 1) & (ty <= 1)
+        z = self.z
+        top = z[j, i] * (1 - tx) + z[j, i + 1] * tx
+        bot = z[j + 1, i] * (1 - tx) + z[j + 1, i + 1] * tx
+        out = top * (1 - ty) + bot * ty
+        return np.where(ok, out, np.nan)
+
+
+def read_dgm(zips: list[Path]) -> Dgm:
+    """Read the XYZ grids of all DGM1 ZIPs into one array (1 km files, cell centres at .5 m)."""
+    entries = []
+    for zp in zips:
+        with zipfile.ZipFile(zp) as zf:
+            for name in zf.namelist():
+                m = DGM_NAME.search(name)
+                if m:
+                    entries.append((zp, name, int(m[1]), int(m[2])))
+    if not entries:
+        raise SystemExit("no DGM1 .xyz files found")
+    es = [e for *_, e, _ in entries]
+    ns = [n for *_, n in entries]
+    e0, n1 = min(es) * 1000.0, (max(ns) + 1) * 1000.0
+    w, h = (max(es) - min(es) + 1) * 1000, (max(ns) - min(ns) + 1) * 1000
+    z = np.full((h, w), np.nan, dtype=np.float64)
+    meta = []
+    opts = pacsv.ReadOptions(column_names=["x", "y", "z"])
+    parse = pacsv.ParseOptions(delimiter=" ")
+    for zp, name, _, _ in entries:
+        with zipfile.ZipFile(zp) as zf:
+            t = pacsv.read_csv(io.BytesIO(zf.read(name)), read_options=opts, parse_options=parse)
+            csv_name = name[:-4] + ".csv"
+            if csv_name in zf.namelist():
+                head, row = zf.read(csv_name).decode("utf-8").strip().splitlines()[:2]
+                meta.append(dict(zip(head.split(";"), row.split(";"), strict=True)))
+        x = t.column("x").to_numpy()
+        y = t.column("y").to_numpy()
+        i = np.floor(x - e0).astype(np.int64)
+        j = np.floor(n1 - y).astype(np.int64)
+        if not np.allclose(x - e0 - i, 0.5) or not np.allclose(n1 - y - j, 0.5):
+            raise SystemExit(f"{name}: DGM1 nodes are not on the expected .5 m grid")
+        z[j, i] = t.column("z").to_numpy()
+    for m in meta:
+        if (m.get("Koordinatenreferenzsystem_Lage"), m.get("Koordinatenreferenzsystem_Hoehe")) != (
+            DGM_SRS
+        ):
+            raise SystemExit(f"DGM1 {m.get('Kachelname')}: unexpected CRS {m}")
+    log.info(
+        "DGM1: %d files, %d x %d m, %d nodes without data",
+        len(entries),
+        w,
+        h,
+        int(np.isnan(z).sum()),
+    )
+    return Dgm(e0, n1, z, meta)
+
+
+# ---- Terrarium tiles ----------------------------------------------------------------------------
+
+
+def tile_range(bbox_ll: tuple[float, float, float, float], z: int) -> tuple[int, int, int, int]:
+    """Tile x0, x1, y0, y1 (inclusive) covering a lon/lat bbox."""
+    w, s, e, n = bbox_ll
+
+    def txy(lon: float, lat: float) -> tuple[int, int]:
+        k = 2**z
+        x = int((lon + 180) / 360 * k)
+        y = int((1 - math.asinh(math.tan(math.radians(lat))) / math.pi) / 2 * k)
+        return x, y
+
+    x0, y0 = txy(w, n)
+    x1, y1 = txy(e, s)
+    return x0, x1, y0, y1
+
+
+def pixel_lnglat(z: int, x: int, y: int, size: int = TILE_PX) -> tuple[np.ndarray, np.ndarray]:
+    """Lon/lat of the pixel centres of a tile (MapLibre places DEM pixels at cell centres)."""
+    k = (np.arange(size) + 0.5) / size
+    mx = (x + k) / 2**z
+    my = (y + k) / 2**z
+    lon = mx * 360 - 180
+    lat = np.degrees(np.arctan(np.sinh(np.pi * (1 - 2 * my))))
+    return np.meshgrid(lon, lat)
+
+
+def decode_terrarium(img: Image.Image) -> np.ndarray:
+    # Pillow is imported where tiles are read or written (not a declared dependency yet, N46)
+    a = np.asarray(img.convert("RGB"), dtype=np.float64)
+    return a[..., 0] * 256 + a[..., 1] + a[..., 2] / 256 - 32768
+
+
+def read_terrarium(path: Path) -> np.ndarray:
+    from PIL import Image
+
+    return decode_terrarium(Image.open(path))
+
+
+def encode_terrarium(h: np.ndarray) -> Image.Image:
+    """Terrarium RGB, rounded to 1/256 m (3.9 mm steps, at most 2 mm off)."""
+    from PIL import Image
+
+    v = np.round((h + 32768) * 256).astype(np.int64)
+    rgb = np.stack([v // 65536, (v // 256) % 256, v % 256], axis=-1).astype(np.uint8)
+    return Image.fromarray(rgb, "RGB")
+
+
+class Fallback:
+    """Heights outside the DGM1 area from the illustrated map's Mapterhorn tiles (one zoom)."""
+
+    def __init__(self, dem_dir: Path, z: int, bbox_ll: tuple[float, float, float, float]):
+        x0, x1, y0, y1 = tile_range(bbox_ll, z)
+        x0, x1, y0, y1 = x0 - 1, x1 + 1, y0 - 1, y1 + 1
+        rows = []
+        for ty in range(y0, y1 + 1):
+            row = []
+            for tx in range(x0, x1 + 1):
+                p = dem_dir / str(z) / str(tx) / f"{ty}.webp"
+                if not p.exists():
+                    raise SystemExit(f"missing fallback DEM tile {p}")
+                row.append(read_terrarium(p))
+            rows.append(np.hstack(row))
+        self.h = np.vstack(rows)
+        self.z, self.x0, self.y0 = z, x0, y0
+
+    def sample(self, lon: np.ndarray, lat: np.ndarray) -> np.ndarray:
+        k = 2**self.z
+        mx = (lon + 180) / 360 * k
+        my = (1 - np.arcsinh(np.tan(np.radians(lat))) / np.pi) / 2 * k
+        fx = (mx - self.x0) * TILE_PX - 0.5
+        fy = (my - self.y0) * TILE_PX - 0.5
+        i = np.clip(np.floor(fx).astype(np.int64), 0, self.h.shape[1] - 2)
+        j = np.clip(np.floor(fy).astype(np.int64), 0, self.h.shape[0] - 2)
+        tx, ty = fx - i, fy - j
+        top = self.h[j, i] * (1 - tx) + self.h[j, i + 1] * tx
+        bot = self.h[j + 1, i] * (1 - tx) + self.h[j + 1, i + 1] * tx
+        return top * (1 - ty) + bot * ty
+
+
+def dgm_extent(dgm: Dgm) -> tuple[float, float, float, float]:
+    """E/N extent of the nodes with data (half a metre beyond the outer nodes)."""
+    rows = np.flatnonzero(~np.isnan(dgm.z).all(axis=1))
+    cols = np.flatnonzero(~np.isnan(dgm.z).all(axis=0))
+    return (dgm.e0 + cols[0], dgm.n1 - rows[-1] - 1, dgm.e0 + cols[-1] + 1, dgm.n1 - rows[0])
+
+
+def dgm_bbox_ll(dgm: Dgm) -> tuple[float, float, float, float]:
+    e0, n0, e1, n1 = dgm_extent(dgm)
+    lon, lat = TO_LL.transform(np.array([e0, e1, e0, e1]), np.array([n0, n0, n1, n1]))
+    return float(lon.min()), float(lat.min()), float(lon.max()), float(lat.max())
+
+
+def build_dem(dgm: Dgm, fallback: Fallback | None, out: Path, zooms: range) -> dict:
+    """Terrarium tiles over the DGM1 area; pixels outside it come from the fallback tiles."""
+    bbox = dgm_bbox_ll(dgm)
+    ranges, n_tiles, n_bytes, filled = {}, 0, 0, 0
+    for z in zooms:
+        x0, x1, y0, y1 = tile_range(bbox, z)
+        ranges[str(z)] = [x0, x1, y0, y1]
+        for x in range(x0, x1 + 1):
+            for y in range(y0, y1 + 1):
+                lon, lat = pixel_lnglat(z, x, y)
+                e, n = TO_M.transform(lon, lat)
+                h = dgm.sample(e, n)
+                gap = np.isnan(h)
+                if gap.any():
+                    if fallback is None:
+                        raise SystemExit(f"tile {z}/{x}/{y} leaves the DGM1 area; need --fallback")
+                    h[gap] = fallback.sample(lon[gap], lat[gap])
+                    filled += int(gap.sum())
+                img = encode_terrarium(h)
+                p = out / "dem" / str(z) / str(x) / f"{y}.webp"
+                p.parent.mkdir(parents=True, exist_ok=True)
+                img.save(p, "WEBP", lossless=True, quality=100, method=4)
+                if n_tiles == 0:  # lossless means lossless: check one round trip
+                    back = read_terrarium(p)
+                    if not np.array_equal(back, decode_terrarium(img)):
+                        raise SystemExit("WebP round trip changed the heights")
+                n_tiles += 1
+                n_bytes += p.stat().st_size
+        log.info("DEM z%d: %d tiles", z, (x1 - x0 + 1) * (y1 - y0 + 1))
+    return {
+        "tileSize": TILE_PX,
+        "encoding": "terrarium",
+        "minzoom": zooms.start,
+        "maxzoom": zooms.stop - 1,
+        "ranges": ranges,
+        "bbox": [round(v, 6) for v in bbox],
+        "tiles": n_tiles,
+        "bytes": n_bytes,
+        "fallback_pixels": filled,
+    }
+
+
+# ---- LoD2 ---------------------------------------------------------------------------------------
+
+LOD2_NAME = re.compile(r"LoD2_32_(\d+)_(\d+)_1_BW\.gml$")
+
+
+def ring_coords(ring: ET.Element) -> np.ndarray:
+    pl = ring.find(f"{G}posList")
+    if pl is None:
+        vals = [float(v) for p in ring.iter(f"{G}pos") for v in p.text.split()]
+    else:
+        vals = [float(v) for v in pl.text.split()]
+    a = np.array(vals, dtype=np.float64).reshape(-1, 3)
+    if len(a) > 1 and np.array_equal(a[0], a[-1]):
+        a = a[:-1]
+    return a
+
+
+def triangulate(rings: list[np.ndarray]) -> np.ndarray:
+    """Triangles of one planar 3D polygon as indices into the stacked ring vertices.
+
+    The polygon is projected onto the coordinate plane its normal is closest to (no rotation, so
+    the 3D vertices stay exactly the LoD2 ones), then triangulated: quads directly, everything
+    else by a constrained Delaunay triangulation that respects holes. Every triangle keeps the
+    orientation of its polygon (CityGML: outer surfaces face outwards), so the viewer can light
+    it from its normal alone.
+    """
+    tris, normal = _triangulate(rings)
+    if len(tris) == 0:
+        return tris
+    pts = np.vstack(rings)
+    a, b, c = pts[tris[:, 0]], pts[tris[:, 1]], pts[tris[:, 2]]
+    flip = np.cross(b - a, c - a) @ normal < 0
+    tris[flip] = tris[flip][:, [0, 2, 1]]
+    return tris
+
+
+def _triangulate(rings: list[np.ndarray]) -> tuple[np.ndarray, np.ndarray]:
+    """Triangles in any orientation and the polygon's Newell normal."""
+    none = (np.empty((0, 3), dtype=np.int64), np.zeros(3))
+    ext = rings[0]
+    if len(ext) < 3:
+        return none
+    nx = ny = nz = 0.0  # Newell normal
+    for a, b in zip(ext, np.roll(ext, -1, axis=0), strict=True):
+        nx += (a[1] - b[1]) * (a[2] + b[2])
+        ny += (a[2] - b[2]) * (a[0] + b[0])
+        nz += (a[0] - b[0]) * (a[1] + b[1])
+    newell = np.array([nx, ny, nz])
+    normal = np.abs(newell)
+    if normal.max() < 1e-9:
+        return none
+    keep = [k for k in range(3) if k != int(normal.argmax())]
+    flat = [r[:, keep] for r in rings]
+    if len(rings) == 1 and len(ext) == 3:
+        return np.array([[0, 1, 2]]), newell
+    if len(rings) == 1 and len(ext) == 4:
+        p = flat[0]
+
+        def area(i: int, j: int, k: int) -> float:
+            return (p[j, 0] - p[i, 0]) * (p[k, 1] - p[i, 1]) - (p[k, 0] - p[i, 0]) * (
+                p[j, 1] - p[i, 1]
+            )
+
+        if area(0, 1, 2) * area(0, 2, 3) > 0:
+            return np.array([[0, 1, 2], [0, 2, 3]]), newell
+        return np.array([[1, 2, 3], [1, 3, 0]]), newell
+    index = {}
+    base = 0
+    for r in flat:
+        for k, (u, v) in enumerate(r):
+            index.setdefault((u, v), base + k)
+        base += len(r)
+    try:
+        poly = shapely.Polygon(flat[0], flat[1:])
+        tris = shapely.constrained_delaunay_triangles(poly)
+    except shapely.errors.GEOSException:
+        return none
+    out = []
+    for t in shapely.get_parts(tris):
+        c = shapely.get_coordinates(t)[:3]
+        try:
+            out.append([index[(u, v)] for u, v in c])
+        except KeyError:  # a vertex GEOS added (invalid polygon): drop the triangle
+            continue
+    return np.array(out, dtype=np.int64).reshape(-1, 3), newell
+
+
+@dataclass
+class Building:
+    gml_id: str
+    function: str | None
+    roof: str | None
+    measured: float | None
+    address: str | None
+    polys: list[tuple[int, list[np.ndarray]]]  # (class, rings)
+    unit_roofs: list[str]
+
+
+def read_building(el: ET.Element, roof_index: dict[str, int]) -> Building:
+    units = [el, *el.findall(f"{B}consistsOfBuildingPart/{B}BuildingPart")]
+    polys: list[tuple[int, list[np.ndarray]]] = []
+    roofs: list[str] = []
+    heights = []
+    for u in units:
+        rt = u.findtext(f"{B}roofType") or el.findtext(f"{B}roofType") or "9999"
+        mh = u.findtext(f"{B}measuredHeight")
+        if mh is not None:
+            heights.append(float(mh))
+        if u is not el or len(units) == 1:
+            roofs.append(rt)
+        for bb in u.findall(f"{B}boundedBy"):
+            for surf in bb:
+                kind = surf.tag.rsplit("}", 1)[-1]
+                if kind == "WallSurface":
+                    cls = WALL
+                elif kind == "GroundSurface":
+                    cls = GROUND
+                elif kind == "RoofSurface":
+                    cls = ROOF + roof_index.setdefault(rt, len(roof_index))
+                else:  # ClosureSurface: virtual, closes open sides; not drawn
+                    continue
+                for poly in surf.iter(f"{G}Polygon"):
+                    rings = [ring_coords(r) for r in poly.iter(f"{G}LinearRing")]
+                    polys.append((cls, rings))
+    street = el.findtext(f".//{XAL}ThoroughfareName")
+    number = el.findtext(f".//{XAL}ThoroughfareNumber")
+    address = f"{street} {number}" if street and number else street
+    main = el.findtext(f"{B}roofType") or (Counter(roofs).most_common(1)[0][0] if roofs else None)
+    return Building(
+        gml_id=el.get(f"{G}id"),
+        function=el.findtext(f"{B}function"),
+        roof=main,
+        measured=max(heights) if heights else None,
+        address=address,
+        polys=polys,
+        unit_roofs=roofs,
+    )
+
+
+def block_polys(b: Building) -> list[tuple[int, list[np.ndarray]]]:
+    """A building without roof surfaces: walls and a flat roof at ground + measured height."""
+    out = []
+    for cls, rings in b.polys:
+        if cls != GROUND:
+            continue
+        ring = rings[0]
+        top = ring.copy()
+        top[:, 2] = ring[:, 2].min() + (b.measured or 0.0)
+        out.append((ROOF, [top]))
+        for a, c in zip(ring, np.roll(ring, -1, axis=0), strict=True):
+            ta, tc = a.copy(), c.copy()
+            ta[2] = tc[2] = top[0, 2]
+            out.append((WALL, [np.array([a, c, tc, ta])]))
+    return out
+
+
+def lnglat_poly(e0: float, n0: float) -> tuple[list[float], list[float], float]:
+    """Quadratic fit of EPSG:25832 (local km) to lon/lat over the tile; residual in metres."""
+    u, v = np.meshgrid(np.linspace(-0.3, 1.3, 33), np.linspace(-0.3, 1.3, 33))
+    u, v = u.ravel(), v.ravel()
+    lon, lat = TO_LL.transform(e0 + u * 1000, n0 + v * 1000)
+    a = np.stack([np.ones_like(u), u, v, u * u, u * v, v * v], axis=1)
+    c_lon = np.linalg.lstsq(a, lon, rcond=None)[0]
+    c_lat = np.linalg.lstsq(a, lat, rcond=None)[0]
+    e, n = TO_M.transform(a @ c_lon, a @ c_lat)
+    resid = float(np.hypot(e - (e0 + u * 1000), n - (n0 + v * 1000)).max())
+    return c_lon.tolist(), c_lat.tolist(), resid
+
+
+def write_tile(
+    path: Path,
+    header: dict,
+    pos: np.ndarray,
+    tri: np.ndarray,
+    tri_b: np.ndarray,
+    tri_c: np.ndarray,
+    edges: np.ndarray,
+) -> int:
+    """Binary tile, little endian, every block 4-byte aligned:
+
+    "RL3D", uint32 version, uint32 header length, header JSON (UTF-8, space padded),
+    Float32 positions [v*3] (x, y relative to the 1 km origin, z absolute),
+    Uint32 triangle indices [t*3], Uint16 building index [t], Uint8 class [t] (padded),
+    Uint32 edge indices [e*2] (polygon outlines, without triangulation diagonals).
+    Typed-array views on this buffer go straight into three.js, no parser.
+    """
+    hj = json.dumps(header, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
+    hj += b" " * (-len(hj) % 4)
+    cls = tri_c.astype(np.uint8).tobytes()
+    cls += b"\0" * (-len(cls) % 4)
+    tb = tri_b.astype(np.uint16).tobytes()
+    tb += b"\0" * (-len(tb) % 4)
+    blob = b"".join(
+        [
+            MAGIC,
+            struct.pack("<II", VERSION, len(hj)),
+            hj,
+            pos.astype("<f4").tobytes(),
+            tri.astype("<u4").tobytes(),
+            tb,
+            cls,
+            edges.astype("<u4").tobytes(),
+        ]
+    )
+    path.write_bytes(blob)
+    return len(blob)
+
+
+def read_tile(path: Path) -> tuple[dict, dict[str, np.ndarray]]:
+    buf = path.read_bytes()
+    if buf[:4] != MAGIC:
+        raise SystemExit(f"{path}: not an RL3D tile")
+    _, hl = struct.unpack_from("<II", buf, 4)
+    header = json.loads(buf[12 : 12 + hl])
+    off = 12 + hl
+    c = header["counts"]
+    out = {}
+    for name, dt, n in [
+        ("pos", "<f4", c["v"] * 3),
+        ("tri", "<u4", c["t"] * 3),
+        ("tri_b", "<u2", c["t"]),
+        ("tri_c", "u1", c["t"]),
+        ("edges", "<u4", c["e"] * 2),
+    ]:
+        a = np.frombuffer(buf, dtype=dt, count=n, offset=off)
+        out[name] = a
+        off += a.nbytes + (-a.nbytes % 4)
+    out["pos"] = out["pos"].reshape(-1, 3)
+    out["tri"] = out["tri"].reshape(-1, 3)
+    out["edges"] = out["edges"].reshape(-1, 2)
+    return header, out
+
+
+def build_tile(gml: io.IOBase, e0: float, n0: float, path: Path, stats: Counter) -> dict:
+    roof_index: dict[str, int] = {}
+    verts: dict[tuple[float, float, float], int] = {}
+    tris, tri_b, tri_c = [], [], []
+    edges: set[tuple[int, int]] = set()
+    buildings = []
+    max_err = 0.0
+    for ev, el in ET.iterparse(gml, events=("start", "end")):
+        if ev == "start":
+            if el.tag == f"{G}Envelope" and el.get("srsName") not in (None, LOD2_SRS):
+                raise SystemExit(f"{path.name}: unexpected srsName {el.get('srsName')}")
+            continue
+        if el.tag != f"{B}Building":
+            continue
+        b = read_building(el, roof_index)
+        el.clear()
+        stats["buildings"] += 1
+        stats["units"] += len(b.unit_roofs)
+        stats["units_roof_9999"] += sum(r == "9999" for r in b.unit_roofs)
+        polys = b.polys
+        if not any(c >= ROOF for c, _ in polys):
+            polys = [p for p in polys if p[0] == GROUND] + block_polys(b)
+            roof = roof_index.setdefault(b.roof or "9999", len(roof_index))
+            polys = [(ROOF + roof if c == ROOF else c, r) for c, r in polys]
+            stats["blocks_from_measured_height"] += 1
+        if not any(c >= ROOF for c, _ in polys):
+            stats["buildings_without_geometry"] += 1
+            continue
+        bi = len(buildings)
+        ground = [r[0][:, 2].min() for c, r in polys if c == GROUND]
+        roofz = np.concatenate([r[0][:, 2] for c, r in polys if c >= ROOF])
+        buildings.append(
+            [
+                b.gml_id,
+                b.function,
+                b.roof,
+                None if b.measured is None else round(b.measured, 3),
+                round(float(min(ground)), 3) if ground else None,
+                round(float(roofz.min()), 3),
+                round(float(roofz.max()), 3),
+                b.address,
+            ]
+        )
+        for cls, rings in polys:
+            stats["polygons"] += 1
+            t = triangulate(rings)
+            if len(t) == 0:
+                stats["polygons_degenerate"] += 1
+                continue
+            stacked = np.vstack(rings)
+            ids = np.empty(len(stacked), dtype=np.int64)
+            for k, (x, y, z) in enumerate(stacked):
+                key = (x - e0, y - n0, z)
+                ids[k] = verts.setdefault(key, len(verts))
+            tris.append(ids[t])
+            tri_b.append(np.full(len(t), bi))
+            tri_c.append(np.full(len(t), cls))
+            base = 0
+            for r in rings:
+                n = len(r)
+                a = ids[base : base + n]
+                bnext = np.roll(a, -1)
+                for p, q in zip(a.tolist(), bnext.tolist(), strict=True):
+                    if p != q:
+                        edges.add((p, q) if p < q else (q, p))
+                base += n
+    if len(buildings) > 65535:
+        raise SystemExit(f"{path.name}: more than 65535 buildings in one tile")
+    pos = np.array(list(verts.keys()), dtype=np.float64).reshape(-1, 3)
+    if len(pos):
+        max_err = float(np.abs(pos.astype(np.float32).astype(np.float64) - pos).max())
+    tri = np.vstack(tris) if tris else np.empty((0, 3), dtype=np.int64)
+    tb = np.concatenate(tri_b) if tri_b else np.empty(0, dtype=np.int64)
+    tc = np.concatenate(tri_c) if tri_c else np.empty(0, dtype=np.int64)
+    ed = np.array(sorted(edges), dtype=np.int64).reshape(-1, 2)
+    c_lon, c_lat, resid = lnglat_poly(e0, n0)
+    roof_types = [r for r, _ in sorted(roof_index.items(), key=lambda kv: kv[1])]
+    header = {
+        "origin": [e0, n0],
+        "crs": "EPSG:25832 + DHHN2016 (z absolute)",
+        "lnglat": {"terms": "1,u,v,u2,uv,v2; u,v = local km", "lon": c_lon, "lat": c_lat},
+        "counts": {"v": len(pos), "t": len(tri), "e": len(ed), "b": len(buildings)},
+        "roof_types": roof_types,
+        "fields": [
+            "id",
+            "function",
+            "roof",
+            "measured_height",
+            "ground_z",
+            "eave_z",
+            "ridge_z",
+            "address",
+        ],
+        "buildings": buildings,
+    }
+    size = write_tile(path, header, pos, tri, tb, tc, ed)
+    lon, lat = TO_LL.transform(pos[:, 0] + e0, pos[:, 1] + n0) if len(pos) else ([], [])
+    stats["triangles"] += len(tri)
+    stats["vertices"] += len(pos)
+    return {
+        "file": f"b/{path.name}",
+        "origin": [e0, n0],
+        "bbox": [
+            round(float(np.min(lon)), 6),
+            round(float(np.min(lat)), 6),
+            round(float(np.max(lon)), 6),
+            round(float(np.max(lat)), 6),
+        ]
+        if len(pos)
+        else None,
+        "buildings": len(buildings),
+        "triangles": len(tri),
+        "bytes": size,
+        "float32_max_error_m": max_err,
+        "lnglat_fit_max_error_m": resid,
+    }
+
+
+# ---- build --------------------------------------------------------------------------------------
+
+
+def lgl_info(zips: list[Path]) -> dict:
+    """Data dates and licence named in the LoD2 delivery (INFO_OpenData_LoD2_*.txt)."""
+    with zipfile.ZipFile(zips[0]) as zf:
+        names = [n for n in zf.namelist() if "INFO_OpenData" in n]
+        licence = [n.rsplit("/", 1)[-1] for n in zf.namelist() if n.endswith(".pdf")]
+        text = zf.read(names[0]).decode("cp1252") if names else ""
+    keep = [
+        ln.strip().lstrip("\x95\u2022 ").strip()
+        for ln in text.splitlines()
+        if any(k in ln for k in ("Aktualit", "Koordinatenreferenz", "Auslesedatum"))
+    ]
+    return {"info": keep, "licence_files": licence}
+
+
+def build(args: argparse.Namespace) -> None:
+    t0 = time.time()
+    raw = Path(args.lgl)
+    out = Path(args.out)
+    manifest = json.loads((raw / "manifest.json").read_text())
+    sources = []
+    for f in manifest["files"]:
+        p = raw / f["file"]
+        digest = sha256(p)
+        if digest != f["sha256"]:
+            raise SystemExit(f"{p}: SHA-256 differs from data/raw/lgl/manifest.json")
+        sources.append({k: f[k] for k in ("file", "url", "bytes", "sha256", "fetched_at")})
+    lod2 = sorted(raw.glob("lod2/*.zip"))
+    dgm_zips = sorted(raw.glob("dgm1/*.zip"))
+    out.mkdir(parents=True, exist_ok=True)
+
+    dgm = read_dgm(dgm_zips)
+    previous = out / "manifest.json"
+    if getattr(args, "keep_dem", False) and previous.exists():
+        dem = json.loads(previous.read_text())["dem"]  # buildings only; tiles stay as they are
+    else:
+        fallback = (
+            Fallback(Path(args.fallback), args.fallback_zoom, dgm_bbox_ll(dgm))
+            if args.fallback
+            else None
+        )
+        dem = build_dem(dgm, fallback, out, range(args.minzoom, args.maxzoom + 1))
+    t_dem = time.time() - t0
+    log.info("DEM done in %.0f s (%d tiles, %.1f MB)", t_dem, dem["tiles"], dem["bytes"] / 1e6)
+
+    stats: Counter = Counter()
+    tiles = []
+    (out / "b").mkdir(exist_ok=True)
+    for zp in lod2:
+        with zipfile.ZipFile(zp) as zf:
+            for name in sorted(zf.namelist()):
+                m = LOD2_NAME.search(name)
+                if not m:
+                    continue
+                e0, n0 = int(m[1]) * 1000.0, int(m[2]) * 1000.0
+                with zf.open(name) as gml:
+                    tiles.append(build_tile(gml, e0, n0, out / "b" / f"{m[1]}_{m[2]}.bin", stats))
+                log.info("LoD2 %s: %d buildings", name.rsplit("/", 1)[-1], tiles[-1]["buildings"])
+    t_all = time.time() - t0
+    ae0, an0, ae1, an1 = dgm_extent(dgm)
+    corners = TO_LL.transform([ae0, ae1, ae1, ae0], [an0, an0, an1, an1])
+    dates = sorted({m.get("Aktualitaet") for m in dgm.meta if m.get("Aktualitaet")})
+    accuracy = sorted({m.get("Genauigkeit") for m in dgm.meta if m.get("Genauigkeit")})
+    info = lgl_info(lod2)
+    result = {
+        "generated_by": "web/scripts/make-lgl3d.py",
+        "generated_at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
+        "licence": manifest["licence"],
+        "attribution": manifest["attribution"],
+        "licence_files": info["licence_files"],
+        "crs": {
+            "position": "EPSG:25832 (ETRS89 / UTM 32N)",
+            "height": "DHHN2016 (NHN)",
+            "lod2_srsName": LOD2_SRS,
+            "dgm1": "/".join(DGM_SRS),
+        },
+        "data_date": {
+            "lod2_delivery": info["info"],
+            "dgm1_aktualitaet": dates,
+            "dgm1_genauigkeit_m": accuracy,
+        },
+        "sources": sources,
+        "area": {
+            "utm": [ae0, an0, ae1, an1],
+            "lnglat": [[round(x, 7), round(y, 7)] for x, y in zip(*corners, strict=True)],
+        },
+        "origin_lnglat": [round(v, 7) for v in TO_LL.transform(ae0, an0)],
+        "dem": dem,
+        "tiles": tiles,
+        # ALKIS code lists (German, as published) for the building card
+        "labels": {"function": FUNCTIONS, "roof": ROOF_TYPES},
+        "counts": dict(stats),
+        "bytes": {"dem": dem["bytes"], "buildings": sum(t["bytes"] for t in tiles)},
+        "run": {
+            "seconds": round(t_all, 1),
+            "dem_seconds": round(t_dem, 1),
+            "peak_rss_mb": round(peak_rss_mb()),
+        },
+    }
+    (out / "manifest.json").write_text(json.dumps(result, indent=1, ensure_ascii=False))
+    log.info(
+        "done in %.0f s, peak %.0f MB: %d buildings, %d triangles, %.1f MB buildings, %.1f MB DEM",
+        t_all,
+        peak_rss_mb(),
+        stats["buildings"],
+        stats["triangles"],
+        result["bytes"]["buildings"] / 1e6,
+        dem["bytes"] / 1e6,
+    )
+
+
+# ---- check --------------------------------------------------------------------------------------
+
+
+class TileSampler:
+    """Heights from our Terrarium tiles the way MapLibre samples them (cell centres, bilinear,
+    neighbour tiles across edges: DEMData.sampleBilinear after backfillBorder)."""
+
+    def __init__(self, root: Path, z: int):
+        self.root, self.z, self.cache = root, z, {}
+
+    def tile(self, x: int, y: int) -> np.ndarray:
+        if (x, y) not in self.cache:
+            p = self.root / "dem" / str(self.z) / str(x) / f"{y}.webp"
+            self.cache[(x, y)] = read_terrarium(p) if p.exists() else None
+        return self.cache[(x, y)]
+
+    def px(self, gx: int, gy: int) -> float:
+        t = self.tile(gx // TILE_PX, gy // TILE_PX)
+        return math.nan if t is None else t[gy % TILE_PX, gx % TILE_PX]
+
+    def sample(self, lon: float, lat: float) -> float:
+        k = 2**self.z
+        gx = (lon + 180) / 360 * k * TILE_PX - 0.5
+        gy = (1 - math.asinh(math.tan(math.radians(lat))) / math.pi) / 2 * k * TILE_PX - 0.5
+        i, j = math.floor(gx), math.floor(gy)
+        tx, ty = gx - i, gy - j
+        a, b = self.px(i, j), self.px(i + 1, j)
+        c, d = self.px(i, j + 1), self.px(i + 1, j + 1)
+        return (a * (1 - tx) + b * tx) * (1 - ty) + (c * (1 - tx) + d * tx) * ty
+
+
+# buildings for the hand check, found by a point inside their OSM footprint
+# (university.geojson, the landmarks of the illustrated map) or, for the Schloss, whose OSM point
+# lies in the courtyard, by its ALKIS function (Schloss) and address (Burgsteige 11)
+HAND = [
+    ("Stiftskirche", "DEBW_001000szxBi"),
+    ("Schloss Hohentübingen", "DEBW_001000szxJu"),
+    ("Neue Aula", "DEBW_001000szxJz"),
+    ("Hörsaalzentrum Morgenstelle", "DEBW_001000szyaq"),
+    ("Wohnhaus Südstadt", "DEBW_001000szAfv"),
+]
+
+
+def check(args: argparse.Namespace) -> None:
+    out = Path(args.out)
+    m = json.loads((out / "manifest.json").read_text())
+    dgm = read_dgm(sorted(Path(args.lgl).glob("dgm1/*.zip")))
+    # 1. building bases: every vertex of every ground polygon vs the DGM1 at that point. Only
+    # buildings (31001_*): canopies and bridges (51xxx, 53xxx) have their underside in the air.
+    dz, low, worst = [], [], []
+    tiles = {}
+    skipped = 0
+    for t in m["tiles"]:
+        header, a = read_tile(out / t["file"])
+        tiles[t["file"]] = (header, a)
+        e0, n0 = header["origin"]
+        ground = a["tri"][a["tri_c"] == GROUND]
+        gb = a["tri_b"][a["tri_c"] == GROUND]
+        vid, first = np.unique(ground.ravel(), return_index=True)
+        bid = np.repeat(gb, 3)[first]
+        p = a["pos"][vid].astype(np.float64)
+        d = p[:, 2] - dgm.sample(p[:, 0] + e0, p[:, 1] + n0)
+        fn = np.array([(b[1] or "").startswith("31001") for b in header["buildings"]], dtype=bool)
+        skipped += int((~fn).sum())
+        ok = ~np.isnan(d) & fn[bid]
+        dz.append(d[ok])
+        for b in np.unique(bid[ok]):
+            sel = ok & (bid == b)
+            terr = p[sel, 2] - d[sel]
+            row = header["buildings"][b]
+            # LoD2 BW: one flat ground polygon; compare its height with the lowest terrain corner
+            low.append(row[4] - terr.min())
+            worst.append((float(d[sel].max()), float(terr.max() - terr.min()), row))
+    dz = np.concatenate(dz)
+    ad = np.abs(dz)
+    low = np.abs(np.array(low))
+    worst.sort(key=lambda w: -w[0])
+    off = [w for w in worst if w[0] > 0.3]
+    on_slope = sum(1 for w in off if w[1] > 0.3)
+    print("1. Building base vs DGM1 at all footprint corners (buildings only)")
+    print(f"   corners {len(dz)}, buildings {len(worst)}, structures left out {skipped}")
+    print(
+        f"   signed median {np.median(dz):+.3f} m, median |dz| {np.median(ad):.3f} m, "
+        f"P95 |dz| {np.percentile(ad, 95):.3f} m, max {ad.max():.2f} m"
+    )
+    print(
+        f"   corners within 0.3 m: {np.mean(ad <= 0.3) * 100:.1f} %; base below the terrain "
+        f"(buried): {np.mean(dz < -0.3) * 100:.1f} %; above it by > 0.3 m (floating): "
+        f"{np.mean(dz > 0.3) * 100:.2f} %"
+    )
+    print(
+        f"   ground height vs the lowest terrain corner: median {np.median(low):.3f} m, "
+        f"P95 {np.percentile(low, 95):.3f} m"
+    )
+    print(
+        f"   buildings with a corner > 0.3 m above the terrain: {len(off)}, of these "
+        f"{on_slope} on ground that varies > 0.3 m under the footprint (slope)"
+    )
+    print("   highest corners above the terrain:")
+    for w in worst[:6]:
+        b = w[2]
+        print(
+            f"   - {b[0]} {b[7] or ''} ({FUNCTIONS.get(b[1], b[1])}): {w[0]:+.2f} m, "
+            f"terrain range under footprint {w[1]:.2f} m"
+        )
+    # 2. terrain tiles vs DGM1 at random points
+    rng = np.random.default_rng(20261207)
+    ae0, an0, ae1, an1 = dgm_extent(dgm)
+    e = ae0 + 2 + rng.random(args.points) * (ae1 - ae0 - 4)
+    n = an0 + 2 + rng.random(args.points) * (an1 - an0 - 4)
+    ref = dgm.sample(e, n)
+    lon, lat = TO_LL.transform(e, n)
+    print(f"2. Terrain tiles vs DGM1 at {args.points} random points")
+    for z in (m["dem"]["maxzoom"], m["dem"]["maxzoom"] - 1, m["dem"]["minzoom"]):
+        ts = TileSampler(out, z)
+        got = np.array([ts.sample(a, b) for a, b in zip(lon, lat, strict=True)])
+        err = got - ref
+        print(
+            f"   z{z}: RMSE {np.sqrt(np.nanmean(err**2)):.3f} m, P95 |d| "
+            f"{np.nanpercentile(np.abs(err), 95):.3f} m, max {np.nanmax(np.abs(err)):.3f} m"
+        )
+    # 3. hand check
+    print("3. Five buildings (LoD2 values; the map's building card shows the same fields)")
+    rows = {b[0]: b for header, _ in tiles.values() for b in header["buildings"]}
+    for label, gid in HAND:
+        if gid not in rows:
+            print(f"   - {label}: {gid} not in the data")
+            continue
+        _, fn, rt, mh, gz, ez, rz, addr = rows[gid]
+        print(
+            f"   - {label}: {gid} {addr or ''}; {FUNCTIONS.get(fn, fn)}; "
+            f"{ROOF_TYPES.get(rt, rt)}; measuredHeight {mh} m; ground {gz} m, eave {ez} m, "
+            f"ridge {rz} m NHN; ridge - ground {rz - gz:.2f} m"
+        )
+
+
+def main() -> None:
+    p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawTextHelpFormatter)
+    p.add_argument("command", choices=["build", "check"])
+    p.add_argument("--lgl", default=str(ROOT / "data/raw/lgl"), help="downloaded LGL ZIPs")
+    p.add_argument("--out", default=str(ROOT / "data/lgl3d"), help="output folder")
+    p.add_argument(
+        "--fallback",
+        default=str(ROOT / "web/public/basemap/illustrated/dem"),
+        help="Terrarium tiles for pixels outside the DGM1 area ('' = none)",
+    )
+    p.add_argument("--fallback-zoom", type=int, default=12)
+    p.add_argument("--minzoom", type=int, default=13)
+    p.add_argument("--maxzoom", type=int, default=16)
+    p.add_argument("--keep-dem", action="store_true", help="build: keep the existing DEM tiles")
+    p.add_argument("--points", type=int, default=1000, help="check: random terrain points")
+    args = p.parse_args()
+    logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
+    build(args) if args.command == "build" else check(args)
+
+
+if __name__ == "__main__":
+    main()
