@@ -332,7 +332,7 @@ REACH_RELEASE_SHA=$sha docker compose --project-name reach --env-file /opt/reach
 The Makefile's Docker targets (`up`, `refresh`, the tile and graph builds) drive `compose.yaml`
 and refuse to run with `REACH_ENVIRONMENT=production` (security review M9). The tile and graph
 builds have no production service yet, so the scheduled refresh (S3.1) needs a `refresh` on
-`compose.prod.yaml` before it can run here (notes N43).
+`compose.prod.yaml` before it can run here (notes N44).
 
 A power or internet outage takes the ProDesk offline. The Worker remains available and
 the application shows that the API is unreachable.

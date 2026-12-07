@@ -148,7 +148,7 @@ routes have no geometry in the API yet, so the map draws the fastest walk/bike t
 fine_time_min?}`), `labels.grocery` (favourite brands/groups, empty = any, duplicates dropped;
 `grocery` is the only key of `labels`), `area_level` (`district`). No number may be NaN or
 Infinity. `POST /api/place` refuses profiles with more than `api.place.max_targets` places to
-route (422) and costs `api.place.rate_cost` rate-limit tokens (security review, notes N43).
+route (422) and costs `api.place.rate_cost` rate-limit tokens (security review, notes N44).
 
 **Fit** (meth. §6): per term the best mode the student selected; *s* = 1 / (1 + (T / (a·t))^p)
 with `api.fit.a`, `api.fit.p`; fit = 100 · Σ w·s / Σ w (null if Σ w = 0); campus term = mean of
@@ -373,7 +373,7 @@ geocoding, the point (`POST /api/place`). Nothing of it is stored on the server.
 
 | Version | Date | Change | Why |
 |---|---|---|---|
-| v1.8.0 draft | 2026-12-07 | API limits: 413 above `api.max_body_bytes`; FitRequest without duplicates, `labels` only `grocery`, `campus_days` 0–7, no NaN/Infinity; `/api/place` at most `api.place.max_targets` places, 504 after `api.place.timeout_s`, `api.place.rate_cost` tokens; 422 without the input | Security review before the first production deploy (notes N43, findings H1, M1, M2) |
+| v1.8.0 draft | 2026-12-07 | API limits: 413 above `api.max_body_bytes`; FitRequest without duplicates, `labels` only `grocery`, `campus_days` 0–7, no NaN/Infinity; `/api/place` at most `api.place.max_targets` places, 504 after `api.place.timeout_s`, `api.place.rate_cost` tokens; 422 without the input | Security review before the first production deploy (notes N44, findings H1, M1, M2) |
 | v1.7.0 draft | 2026-11-30 | `GET /api/places` with Place; the app reads it instead of `GET /api/label-destinations` | Juju, 30 Nov 2026: every POI of the chosen categories clickable on the map with its Google details and a symbol per type (notes N42); Trip and Place `source_name` for unnamed OSM places |
 | v1.6.0 draft | 2026-11-30 | `place_media` (with `categories`, `business_status`) and `place_photos` in the run schema; Trip `rating`, `review_count`, `photos`, `address`, `place_url`, `opening_hours_source`; `GET /api/photos/{destination_id}/{index}` | Juju, 30 Nov 2026: show photo, rating, reviews, opening hours and address of every POI from the local Google Maps crawl (notes N40) |
 | v1.5.0 draft | 2026-11-27 | `campus_sites` are teaching buildings with `address` and `area`; `programmes` are Alma programmes with `degree` and `basis`; both API lists carry the new fields | Juju, 27 Nov 2026: building-level campus and real programmes (methodology v1.6, notes N31) |

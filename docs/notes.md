@@ -124,7 +124,7 @@ with ~4 GB for this stage. **To do:** measure the city run on the server
 
 ## N12. The preview environment's Cloudflare token is usable from every branch
 
-**Status:** accepted (22 Nov 2026), replaced by N43 (7 Dec 2026: previews get their own
+**Status:** accepted (22 Nov 2026), replaced by N44 (7 Dec 2026: previews get their own
 Cloudflare account before the first production deploy) · **Related:** docs/deployment.md,
 `ci.yml` `preview`
 
@@ -650,6 +650,13 @@ Informatik and Medizin; Humanmedizin (Staatsexamen) is not among the first 340 p
 not list it with rooms, it needs a `programme_overrides` entry from someone who knows the teaching
 buildings. The persona "Marie" points at `staatsexamen-humanmedizin` until then.
 
+## N32. Not used
+
+*7 Dec 2026, numbering check.* No note ever had this number: an earlier session used
+"N31/N32" only as a working name of the uncommitted Google Maps scraper (see N33, N38). The
+number stays free so later references keep their meaning. Also known: N23a stands before N22
+(added later, kept for stable links). No number is used twice.
+
 ## N33. The map first: folded columns, every WG on the map, POI cards with photo, rating and hours
 
 *29 Nov 2026, Juju's request.* Three changes to *Find*, web only:
@@ -976,7 +983,7 @@ sport categories as names without a card).
   by keyboard; the trip markers of the open WG are.
 
 
-## N43. Security review before the first production deploy
+## N44. Security review before the first production deploy
 
 **Status:** open · **Related:** docs/deployment.md, `compose.prod.yaml`, `infra/deploy/`,
 architecture §9, §12, O19, O24
