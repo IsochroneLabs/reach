@@ -648,6 +648,13 @@ Informatik and Medizin; Humanmedizin (Staatsexamen) is not among the first 340 p
 not list it with rooms, it needs a `programme_overrides` entry from someone who knows the teaching
 buildings. The persona "Marie" points at `staatsexamen-humanmedizin` until then.
 
+## N32. Not used
+
+*7 Dec 2026, numbering check.* No note ever had this number: an earlier session used
+"N31/N32" only as a working name of the uncommitted Google Maps scraper (see N33, N38). The
+number stays free so later references keep their meaning. Also known: N23a stands before N22
+(added later, kept for stable links). No number is used twice.
+
 ## N33. The map first: folded columns, every WG on the map, POI cards with photo, rating and hours
 
 *29 Nov 2026, Juju's request.* Three changes to *Find*, web only:
