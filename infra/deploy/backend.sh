@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Runs on the ProDesk via SSH, or on an isolated runner during the rollback drill.
+# Runs on the server (netcup VPS) via SSH, or on an isolated runner during the rollback drill.
 set -euo pipefail
 umask 077
 
