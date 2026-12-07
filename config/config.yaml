@@ -483,6 +483,67 @@ listings:
   description_max_chars: 400
   title_max_chars: 120
 
+# Place details (photos, rating, opening hours) of Google Maps for a local preview (notes N38).
+# Off here: run it with a local copy of this file that sets `enabled: true`, e.g.
+# `uv run python -m reach_pipeline.places.crawl --config <copy>`, then `… places.preview`.
+# Not part of `make refresh`, nothing goes into PostGIS or the app. Google's terms forbid the
+# scraping and the photos are not ours (N33, N38): the results stay on the computer that ran
+# it; the team decides on a licensed source (Places API or OSM + Wikimedia) for production.
+place_media:
+  enabled: false
+  provider: google_maps
+  # Polite crawling: one request at a time, at least request_interval_s apart.
+  request_interval_s: 2.0
+  timeout_s: 30
+  user_agent: "reach-student-project (University of Tuebingen course project)"
+  # A place of the source further away than this from our OSM point is not our place.
+  max_match_distance_m: 250
+  # Places without a name (most sport pitches, many parks): searched as "<category> <nearest
+  # street>, <city>" and matched only this close (notes N40).
+  unnamed_street_max_m: 250
+  unnamed_max_match_distance_m: 75
+  # ... and only this close when their type has no category words below
+  unchecked_max_match_distance_m: 40
+  # Google categories (as Google writes them in German, substrings, case-insensitive) that
+  # confirm a match, per destination type or "type:label". A new destination type is searched
+  # without an entry (name and distance only, the crawl log names it): add its words here.
+  categories:
+    mensa: [Mensa, Kantine, Cafeteria, Restaurant, Café, Imbiss]
+    library: [Bibliothek, Bücherei, Archiv]
+    grocery: [Supermarkt, Discounter, Lebensmittel, Bio, Markt, Reformhaus, Feinkost, Asia]
+    pharmacy: [Apotheke]
+    doctor: [Arzt, Ärzt, Praxis, Medizin, Klinik, Psycho, Therap, Gesundheit, Zentrum]
+    park: [Park, Grünanlage, Garten, Spielplatz, Natur, Wald, Erholung, Friedhof, Aussicht]
+    place_of_worship: [Kirche, Gemeinde, Kapelle, Moschee, Synagoge, Tempel, Kloster, Pfarr, Relig, Gebet]
+    nightlife: [Bar, Kneipe, Club, Pub, Disco, Lounge, Biergarten, Cocktail, Wein, Brauerei, Lokal]
+    cinema_theatre: [Kino, Theater, Bühne, Konzert, Oper, Kabarett, Kultur, Veranstaltung]
+    main_station: [Bahnhof, Bahn]
+    university_sports: [Sport, Universität, Hochschul]
+    sport: [Sport, Fitness, Platz, Halle, Verein, Studio, Bad, Stadion, Anlage, Club, Center, Zentrum, Tennis, Fußball, Kletter, Boulder, Yoga, Tanz, Golf, Reit, Schwimm, Kampf, Bowling, Kegel, Billard, Skate, Ruder, Kanu, Segel, Schieß, Bogen, Eis]
+    sport:football: [Fußball, Sportplatz, Bolzplatz, Stadion, Sportanlage, Sportverein]
+    sport:tennis: [Tennis]
+    sport:swimming: [Schwimm, Bad]
+    sport:climbing: [Kletter, Boulder]
+    sport:fitness: [Fitness, Studio, Gym, Sport]
+    sport:yoga: [Yoga, Pilates]
+    sport:dance: [Tanz]
+    hobby: [Musik, Kunst, Atelier, Verein, Werkstatt, Schule, Club, Spiel, Chor, Theater, Kurs, Kultur, Bildung, Zentrum]
+  # Photos per place (0 = none), downloaded in our own size into data/places/<snapshot>/.
+  # 10 (Juju, 30 Nov 2026); the search answer often carries only about three.
+  photos_per_destination: 10
+  photo_width_px: 640
+  photo_height_px: 360
+  # 0 = every destination and label of the latest run.
+  max_destinations: 0
+  retention_snapshots: 3
+  # Stop after this many searches in a row without a readable answer (failed places are asked
+  # again by the next run).
+  max_consecutive_failures: 5
+  # ... then wait failure_pause_s and go on, at most max_pauses times (0 = stop at once); Google
+  # stops answering after about an hour of searches and answers again after a pause.
+  failure_pause_s: 900
+  max_pauses: 8
+
 # API (arch. §9), read by reach_api.settings; the pipeline ignores this section. DRAFT.
 api:
   # Frontend origins allowed by CORS (D3/D4): production and preview hostnames follow in S0.5/S1.2.

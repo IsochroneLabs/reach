@@ -1,0 +1,357 @@
+"""Place details crawl (notes N38): parsing, matching, resuming and the preview, without network.
+
+The search answer below is synthetic: it only has the shape the parser reads (no recorded data
+of the source in the repository).
+"""
+
+from __future__ import annotations
+
+import json
+import re
+from pathlib import Path
+
+import geopandas as gpd
+import pandas as pd
+import pytest
+from shapely.geometry import Point
+
+from reach_pipeline.places import crawl, preview
+from reach_pipeline.places.base import hours_text, hours_to_osm
+from reach_pipeline.places.google import Blocked, parse_places, resized
+
+
+def _place(name: str, lat: float, lon: float, rating: float, reviews: int) -> list:
+    data: list = [None] * 210
+    data[4] = [None] * 7 + [rating, reviews]
+    data[7] = ["https://example.org/"]
+    data[9] = [None, None, lat, lon]
+    data[11] = name
+    data[39] = "Teststraße 1, 72074 Tübingen"
+    data[78] = "place-1"
+    monday = ["Montag", 1, None, [["8–20 Uhr", [[8], [20]]]]]
+    saturday = ["Samstag", 6, None, [["8–14 Uhr", [[8], [14, 30]]]]]
+    sunday = ["Sonntag", 7, None, [["Geschlossen"]]]
+    data[203] = [[monday, saturday, sunday]]
+    data[13] = ["Supermarkt", "Lebensmittelgeschäft"]
+    data[34] = [None] * 4 + [[None] * 4 + ["Dauerhaft geschlossen"]]
+    data[72] = [[[None] * 6 + [["https://lh5.example/p/abc=w163-h92-k-no", None, [163, 92]]]]]
+    return data
+
+
+def payload(*places: list) -> str:
+    return ")]}'\n" + json.dumps([None, [[None, places[0]], *[[None, p] for p in places[1:]]]])
+
+
+def test_parse_reads_name_point_rating_hours_photos() -> None:
+    (place,) = parse_places(payload(_place("Markt am Test", 48.52, 9.05, 4.4, 120)), photo_limit=2)
+    assert place.name == "Markt am Test"
+    assert (place.lat, place.lon) == (48.52, 9.05)
+    assert (place.rating, place.review_count) == (4.4, 120)
+    assert place.hours == {0: [("08:00", "20:00")], 5: [("08:00", "14:30")]}
+    assert place.website == "https://example.org/"
+    assert [p.url for p in place.photos] == ["https://lh5.example/p/abc=w163-h92-k-no"]
+    assert place.categories == ["Supermarkt", "Lebensmittelgeschäft"]
+    assert place.business_status == "Dauerhaft geschlossen"
+
+
+def test_parse_rejects_a_page_that_is_not_data() -> None:
+    with pytest.raises(Exception, match="unexpected answer"):
+        parse_places("<html>consent</html>")
+
+
+def test_blocked_is_an_external_error_the_crawl_stops_on() -> None:
+    assert issubclass(Blocked, Exception)
+
+
+def test_hours_in_osm_syntax_and_as_text() -> None:
+    hours = {d: [("08:00", "20:00")] for d in range(5)} | {5: [("08:00", "14:00")]}
+    assert hours_to_osm(hours) == "Mo-Fr 08:00-20:00; Sa 08:00-14:00"
+    assert hours_text(hours, german=True) == "Mo–Fr 08:00–20:00, Sa 08:00–14:00"
+    assert hours_to_osm({}) is None
+
+
+def test_resized_photo_url() -> None:
+    assert resized("https://x/p=w163-h92-k-no", 640, 360) == "https://x/p=w640-h360-k-no"
+    assert resized("https://x/p", 640, 360) == "https://x/p=w640-h360-k-no"
+
+
+def test_name_matching_needs_a_shared_word() -> None:
+    assert crawl.name_matches("EDEKA Schöck", "EDEKA Schöck Tübingen")
+    assert not crawl.name_matches("Lidl", "Aldi Süd")  # short words say nothing
+    assert not crawl.name_matches("Stadtbibliothek", "Universitätsbibliothek")
+
+
+def _run(tmp_path: Path) -> Path:
+    vdir = tmp_path / "runs" / "20261130T000000Z" / "validate"
+    vdir.mkdir(parents=True)
+    dest = gpd.GeoDataFrame(
+        {
+            "destination_id": ["park:1", "park:1", "grocery:2", "doctor:3"],
+            "destination_type": ["park", "park", "grocery", "doctor"],
+            "name": ["Anlagenpark", "Anlagenpark", "EDEKA Schöck", None],
+        },
+        geometry=[Point(503000, 5373000)] * 4,
+        crs=crawl.CRS,
+    )
+    dest.to_parquet(vdir / "destinations.parquet")
+    return vdir
+
+
+def test_wanted_asks_once_per_place_also_without_a_name(tmp_path: Path) -> None:
+    vdir = _run(tmp_path)
+    places = crawl.wanted(None, vdir, None)  # type: ignore[arg-type]
+    assert list(places["destination_id"]) == ["park:1", "grocery:2", "doctor:3"]
+    assert places.set_index("destination_id").loc["doctor:3", "name"] == ""
+
+
+def test_earlier_snapshots_are_known_newest_first(tmp_path: Path) -> None:
+    for snap, status in (("20261127T000000Z", "no_match"), ("20261130T000000Z", "matched")):
+        (tmp_path / snap).mkdir()
+        rows = [{"destination_id": "park:1", "status": status}]
+        crawl.write(tmp_path / snap, rows, [])
+    (tmp_path / "20261128T000000Z").mkdir()
+    crawl.write(tmp_path / "20261128T000000Z", [{"destination_id": "grocery:2"}], [])
+    known = crawl.previous(tmp_path)
+    assert known is not None
+    assert set(known["destination_id"]) == {"park:1", "grocery:2"}
+    assert known.set_index("destination_id").loc["park:1", "status"] == "matched"
+
+
+def test_preview_page_lists_ours_next_to_the_source(tmp_path: Path) -> None:
+    vdir = _run(tmp_path)
+    table = preview.ours(vdir).merge(
+        pd.DataFrame(
+            [
+                {
+                    "destination_id": "grocery:2",
+                    "name": "EDEKA Schöck <b>",
+                    "address": "Teststraße 1",
+                    "rating": 4.4,
+                    "review_count": 120,
+                    "opening_hours": "Mo-Sa 08:00-20:00",
+                    "website": "https://example.org/",
+                    "match_distance_m": 12.0,
+                    "status": "matched",
+                }
+            ]
+        ),
+        on="destination_id",
+        how="left",
+    )
+    html = preview.page(table, {"grocery:2": ["photos/grocery_2_0.jpg"]})
+    assert "EDEKA Schöck &lt;b&gt;" in html  # the source's text is escaped
+    assert "★★★★☆ 4.4 (120)" in html
+    assert 'src="photos/grocery_2_0.jpg"' in html
+    assert 'data-status="not_asked"' in html  # the park was not asked yet
+
+
+REPO = Path(__file__).resolve().parents[2]
+
+
+def test_search_text_of_places_with_and_without_a_name() -> None:
+    from types import SimpleNamespace
+
+    from reach_pipeline.config import load_config
+
+    cfg = load_config(REPO / "config" / "config.yaml")
+    row = SimpleNamespace(name="EDEKA Schöck", destination_type="grocery", label=None)
+    assert crawl.query_of(cfg, row, None) == "EDEKA Schöck, Tübingen"
+    pitch = SimpleNamespace(name="", destination_type="sport", label="tennis")
+    assert crawl.query_of(cfg, pitch, "Wilhelmstraße") == "Tennis Wilhelmstraße, Tübingen"
+    park = SimpleNamespace(name="", destination_type="park", label=float("nan"))
+    assert crawl.query_of(cfg, park, "Neckarhalde") == "Park Neckarhalde, Tübingen"
+    assert crawl.query_of(cfg, park, None) is None  # nothing to search for
+
+
+def test_choose_checks_name_distance_and_category() -> None:
+    from types import SimpleNamespace
+
+    from reach_pipeline.config import PlaceMedia
+    from reach_pipeline.places.base import PlaceDetails
+
+    media = PlaceMedia(
+        user_agent="test",
+        categories={"grocery": ["Supermarkt"], "sport:tennis": ["Tennis"]},
+    )
+    lon, lat = crawl.TO_PROJECTION.transform(503000, 5373000, direction="INVERSE")
+
+    def cand(name: str, cats: list[str], east_m: float = 0.0) -> PlaceDetails:
+        x, y = crawl.TO_PROJECTION.transform(503000 + east_m, 5373000, direction="INVERSE")
+        return PlaceDetails(provider="google_maps", name=name, lon=x, lat=y, categories=cats)
+
+    point = Point(503000, 5373000)
+    shop = SimpleNamespace(
+        name="EDEKA Schöck", destination_type="grocery", label=None, geometry=point
+    )
+    assert crawl.choose(shop, [cand("EDEKA Schöck", ["Bäckerei"])], media)[2] == "category_mismatch"
+    d, best, status = crawl.choose(
+        shop,
+        [cand("EDEKA Schöck Café", ["Café"], 5), cand("EDEKA Schöck", ["Supermarkt"], 40)],
+        media,
+    )
+    assert status == "matched" and best.categories == ["Supermarkt"] and round(d) == 40
+    pitch = SimpleNamespace(name="", destination_type="sport", label="tennis", geometry=point)
+    assert crawl.choose(pitch, [cand("TC Blau-Weiß", ["Tennisclub"], 60)], media)[2] == "matched"
+    assert crawl.choose(pitch, [cand("TC Blau-Weiß", ["Tennisclub"], 90)], media)[2] == "no_match"
+    # a type without category words (a new one): only very close places count
+    new = SimpleNamespace(name="", destination_type="bakery", label=None, geometry=point)
+    assert crawl.choose(new, [cand("Bäcker Gehr", [], 30)], media)[2] == "matched"
+    assert crawl.choose(new, [cand("Bäcker Gehr", [], 50)], media)[2] == "no_match"
+
+
+def test_run_searches_named_and_unnamed_places_of_every_type(tmp_path: Path) -> None:
+    from reach_pipeline.config import load_config
+    from reach_pipeline.places.base import PlaceDetails
+
+    cfg = load_config(REPO / "config" / "config.yaml")
+    media = cfg.place_media.model_copy(update={"enabled": True, "photos_per_destination": 0})
+    cfg = cfg.model_copy(update={"data_dir": tmp_path, "place_media": media})
+    vdir = _run(tmp_path)
+    gpd.GeoDataFrame(
+        {"street": ["Teststraße"]}, geometry=[Point(503010, 5373000)], crs=crawl.CRS
+    ).to_parquet(vdir / "addresses.parquet")
+    lon, lat = crawl.TO_PROJECTION.transform(503000, 5373000, direction="INVERSE")
+
+    class Fake:
+        requests = 0
+        asked: list[str] = []
+
+        def search(self, query: str, photo_limit: int = 0) -> list[PlaceDetails]:
+            self.asked.append(query)
+            return [
+                PlaceDetails(
+                    provider="google_maps",
+                    name="EDEKA Schöck",
+                    lon=lon,
+                    lat=lat,
+                    categories=["Supermarkt"],
+                ),
+                PlaceDetails(
+                    provider="google_maps",
+                    name="Praxis Dr. Test",
+                    lon=lon,
+                    lat=lat,
+                    categories=["Allgemeinarzt"],
+                ),
+            ]
+
+    fake = Fake()
+    out = crawl.run(cfg, client=fake)  # type: ignore[arg-type]
+    assert fake.asked == [
+        "Anlagenpark, Tübingen",
+        "EDEKA Schöck, Tübingen",
+        "Arztpraxis Teststraße, Tübingen",
+    ]
+    rows = pd.read_parquet(out / "places.parquet").set_index("destination_id")
+    assert rows.loc["grocery:2", "status"] == "matched"
+    assert rows.loc["grocery:2", "categories"] == "Supermarkt"
+    assert rows.loc["doctor:3", "status"] == "matched"  # no name: category and 0 m distance
+    assert rows.loc["park:1", "status"] == "no_match"
+
+
+def test_failed_searches_are_asked_again_and_a_run_of_failures_stops(tmp_path: Path) -> None:
+    from reach_pipeline.config import load_config
+    from reach_pipeline.errors import ExternalError
+
+    cfg = load_config(REPO / "config" / "config.yaml")
+    media = cfg.place_media.model_copy(
+        update={
+            "enabled": True,
+            "photos_per_destination": 0,
+            "max_consecutive_failures": 1,
+            "max_pauses": 0,
+        }
+    )
+    cfg = cfg.model_copy(update={"data_dir": tmp_path, "place_media": media})
+    _run(tmp_path)
+
+    class Failing:
+        requests = 0
+        asked: list[str] = []
+
+        def search(self, query: str, photo_limit: int = 0) -> list:
+            self.asked.append(query)
+            raise ExternalError("places: unexpected answer from Google")
+
+    with pytest.raises(ExternalError, match="2 searches in a row failed"):
+        crawl.run(cfg, client=Failing())  # type: ignore[arg-type]
+    first = crawl.previous(tmp_path / "places")
+    assert first is not None and set(first["status"]) == {"failed"}  # written, not lost
+
+    class Empty:
+        requests = 0
+        asked: list[str] = []
+
+        def search(self, query: str, photo_limit: int = 0) -> list:
+            self.asked.append(query)
+            return []
+
+    again = Empty()
+    crawl.run(cfg, client=again)  # type: ignore[arg-type]
+    assert "Anlagenpark, Tübingen" in again.asked  # the failed place is asked again
+
+
+def test_a_run_of_failures_pauses_then_goes_on(tmp_path: Path) -> None:
+    from reach_pipeline.config import load_config
+    from reach_pipeline.errors import ExternalError
+
+    cfg = load_config(REPO / "config" / "config.yaml")
+    media = cfg.place_media.model_copy(
+        update={
+            "enabled": True,
+            "photos_per_destination": 0,
+            "max_consecutive_failures": 1,
+            "failure_pause_s": 60,
+            "max_pauses": 1,
+        }
+    )
+    cfg = cfg.model_copy(update={"data_dir": tmp_path, "place_media": media})
+    _run(tmp_path)
+
+    class FailTwice:
+        requests = 0
+        asked: list[str] = []
+
+        def search(self, query: str, photo_limit: int = 0) -> list:
+            self.asked.append(query)
+            if len(self.asked) <= 2:
+                raise ExternalError("places: unexpected answer from Google")
+            return []
+
+    waits: list[float] = []
+    client = FailTwice()
+    out = crawl.run(cfg, client=client, sleep=waits.append)  # type: ignore[arg-type]
+    assert waits == [60]  # one pause, then on instead of stopping
+    rows = pd.read_parquet(out / "places.parquet").set_index("destination_id")
+    assert list(rows["status"]) == ["failed", "failed", "no_query"]  # the run reached the end
+
+
+def test_since_leaves_out_older_snapshots(tmp_path: Path) -> None:
+    for snap, status in (("20261127T000000Z", "no_match"), ("20261130T181512Z", "matched")):
+        (tmp_path / snap).mkdir()
+        crawl.write(tmp_path / snap, [{"destination_id": f"park:{snap[:8]}", "status": status}], [])
+    known = crawl.previous(tmp_path, since="20261130T181512Z")
+    assert known is not None and list(known["destination_id"]) == ["park:20261130"]
+    assert len(crawl.previous(tmp_path)) == 2  # type: ignore[arg-type]
+
+
+def test_search_tries_the_data_twice_then_gives_up(monkeypatch: pytest.MonkeyPatch) -> None:
+    from reach_pipeline.errors import ExternalError
+    from reach_pipeline.places import google
+
+    calls: list[str | None] = []
+
+    def fake_get(self, url: str, headers=None, expect: str | None = None) -> str:  # noqa: ANN001
+        calls.append(expect)
+        if expect is None:
+            return '<a href="/search?tbm=map&amp;q=x">'
+        raise ExternalError("places: unexpected answer from Google (application/octet-stream)")
+
+    monkeypatch.setattr(google.GoogleMaps, "_get", fake_get)
+    monkeypatch.setattr(google, "SEARCH_LINK", re.compile(r'href="(/search[^"]*)"'))
+    with (
+        google.GoogleMaps(retry_pause_s=0) as client,
+        pytest.raises(ExternalError, match="2 tries"),
+    ):
+        client.search("Test, Tübingen")
+    assert calls == [None, google.XSSI, google.XSSI]  # the page once, the data twice

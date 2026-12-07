@@ -4,6 +4,7 @@ All notable changes to this project are documented in this file.
 
 ## [Unreleased]
 
+- Google Maps place details crawl for a local preview (N38, N40): every POI of the run, also those without a name, matched by name, distance and Google's category; rating, number of reviews, opening hours, category, business status and up to 10 photos per place into `data/places/`; switched off in the repository, a local copy of the config switches it on
 - WG-Gesucht crawl reads every search page instead of one per kind (all ~370 Tübingen ads instead of 60), checks the result against the site's count, waits out a block and resumes a stopped crawl (N39)
 - Illustrated 3D map (design.md §6.1, §6.2, N37): Tübingen as a watercolour landscape with relief (2× terrain, two-light hillshade, elevation tint, contour lines, hill and river names), lit houses with stepped roofs and ground shadows, trees and paper grain, complete when zoomed out; the fit as a soft petrol wash instead of grey squares; pins, POIs, routes (walk dotted, bike dashed) and cards on the map in the same hand-drawn style; a "3D" toggle next to "Grid" (weak devices and reduced motion start flat); all map data from our own origin
 - Production releases deploy the ProDesk API and Cloudflare frontend from the same commit, verify both SHAs, and restore the last verified release on failure.
