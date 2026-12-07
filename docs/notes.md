@@ -672,7 +672,7 @@ until the team decides. Options: Wikimedia Commons via the OSM tags `wikimedia_c
 `wikidata` (919 of 4,022 destinations and labels in the 27 Nov run, licence credit needed, no
 ratings), or the Google Places API (key and billing account, Google's caching limits). The
 unofficial Google Maps scraper left uncommitted in the main checkout (`places/`, "N31/N32") breaks
-Google's terms and is not continued. OSM has opening hours for 1,836 of the 4,022 places. The
+Google's terms; on 30 Nov 2026 Juju had it finished for a local preview only (N38). OSM has opening hours for 1,836 of the 4,022 places. The
 sample data shows a sample photo (`web/public/sample-place.svg`), a rating and hours for every
 supermarket.
 
@@ -772,3 +772,46 @@ the generated data committed under `web/public/basemap/illustrated/`, 3D as the 
 - **Open:** `architecture.md` §10 (O27) still says "monochrome map ramp" (needs a yes to change);
   whether to delete the earlier `tuebingen.geojson` + `style.json` (4.5 MB, no longer loaded);
   serving the files from the server instead of Cloudflare once S1.5 exists.
+
+## N38. The three scrapers: where the code is, how to run them, what is open
+
+**Status:** 30 Nov 2026 · **Related:** N20, N23a, N24, N26, N31, N33, architecture rule 8
+
+All three run offline on a team member's computer, write to the git-ignored `data/` and never run
+in the app (AGENTS.md rule 8). None of their raw data is in the repository; test fixtures are
+anonymised or synthetic.
+
+| Scraper | Code | Run | Output | Rate, stop | Permission |
+|---|---|---|---|---|---|
+| WG-Gesucht ads | `reach_pipeline.listings` on `dev` | `make listings` (= `… listings.crawl`, then `… listings.publish`); a shared snapshot: `make listings-publish` | `data/listings/<snapshot>/`, schema `lst_<snapshot>` | 20 s between requests; stops on a captcha page | SMP request not sent (N20, N26); demo only |
+| Alma course pages | `reach_pipeline.alma_courses`, `reach_pipeline.programmes` on `dev` | `uv run python -m reach_pipeline.alma_courses crawl` (cached pages are skipped, so it resumes), then `… programmes build` | cache `data/raw/alma/<semester>/courses/`; `config/programmes.csv`, `config/campus_buildings.csv` | one page at a time, 3 s apart, needs the university VPN | `robots.txt` disallows crawlers; team decision 27 Nov (N23a, N24) |
+| Google Maps place details | `reach_pipeline.places` (pipeline only) in the draft PR of `feature/juju-place-crawl`; history on `exp/juju-place-media` | a local copy of the config with `place_media.enabled: true`, then `uv run python -m reach_pipeline.places.crawl --config <copy>` and `… places.preview --config <copy>` | `data/places/<snapshot>/places.parquet`, `photos.parquet`; preview `data/places/preview/index.html` | one request at a time, 2 s apart; stops on HTTP 403/429 or a captcha; writes every 25 places and resumes | none: Google's terms forbid it, the data and photos are Google's (N33) |
+
+**State on 30 Nov 2026, 16:15 CET:**
+
+- *Alma:* the full course crawl is running (800 of 2,085 open pages). `dev` holds the interim
+  tables from 340 course pages (N31). Open after it: `programmes build`, review (WiWi: Mohlstraße
+  36, Nauklerstraße 47, Kupferbau, Neue Aula; Informatik; Medizin, which may need
+  `programme_overrides`), commit the two CSVs, rerun `web/scripts/make-university.py` and
+  `web/scripts/make-fixtures.ts` so outlines and fixtures carry building ids (N35), refresh.
+- *WG-Gesucht:* the snapshot of 27 Nov 2026 (60 ads, `data/listings/20261127T090214Z/`) is
+  current; no new crawl. The code on `dev` is the code that made it. Teammates get the same ads
+  by copying Juju's snapshot folder (shared outside GitHub, not through the repository) into
+  `data/listings/` and running `make listings-publish` (tested on 30 Nov: 60 listings live in
+  the API). `make listings` wraps the documented crawl command; as a make target it has not run
+  yet. On the server the daily listings job (O24) is still to be set up with the server files.
+- *Google Maps:* Juju asked for a one-off look at what Google holds for all of Tübingen's POIs
+  before deciding on the official Places API. The session of 27 Nov left the crawler
+  uncommitted; it is now on `exp/juju-place-media` (snapshot commit plus fixes: one request per
+  destination id, no unnamed places, progressive writes, a local preview page, tests on a
+  synthetic answer), and its pipeline part is proposed for `dev` on `feature/juju-place-crawl`
+  (switched off in `config/config.yaml`, no DB, API or contract change) so everyone has the
+  same version. A trial matched 3 of 5 university buildings (rating, reviews, photos); the
+  crawl of the 882 named places of the 30 Nov run is running. The results and the preview stay
+  on Juju's computer and are not published. The branch also holds the 27 Nov drafts of the run
+  schema, API and POI card fields for the place details; they are not part of the data contract
+  (Juju: "warte damit").
+- **Decision open for production:** licensed source for photos, ratings and hours: Google Places
+  API (key, billing account, Google's caching limits, conflicts with rule 8 if fetched at
+  runtime) or OSM + Wikimedia Commons (free, credit needed, no ratings).
+

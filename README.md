@@ -86,6 +86,11 @@ npm run lint && npm run build && npm run test:e2e      # web checks (Playwright:
 The test-clip refresh downloads the sources (~260 MB), builds Valhalla tiles without elevation,
 publishes into the local PostGIS and takes about a minute. All commands: [`AGENTS.md`](AGENTS.md).
 
+**WG-Gesucht ads** are data and never go through GitHub. To see the same ads as a teammate, copy
+their snapshot folder (`data/listings/<snapshot>/listings.parquet`, about 100 kB) into your
+`data/listings/` and run `make listings-publish`; `make listings` crawls a new snapshot politely
+and publishes it (notes N38).
+
 ## Data sources
 
 | Source | Used for | Licence |
@@ -95,7 +100,9 @@ publishes into the local PostGIS and takes about a minute. All commands: [`AGENT
 | [Destatis](https://www.destatis.de/) Zensus 2022, 100 m grid: population; average net cold rent | Where people live; rent (optional) | dl-de/by-2-0 |
 | Elevation tiles downloaded by Valhalla | Hills for walking and cycling | per source, attribution in the app |
 | [Mapterhorn](https://mapterhorn.com) elevation tiles (LGL BW DGM 1 / DGM ALS_3, Copernicus GLO-30), cached once | Relief of the illustrated map | dl-de/by-2-0 (LGL), Copernicus licence; attribution in the app |
-| `config/campus.yaml` (team) | Campus sites per programme | – |
+| `config/campus.yaml` (team), `config/university_buildings.csv` (university address list) | Campus areas, official university buildings | – |
+| [Alma](https://alma.uni-tuebingen.de/) course pages, crawled offline (notes N24, N31, N38) | Programmes and their teaching buildings (`config/programmes.csv`, `config/campus_buildings.csv`) | University of Tübingen; crawled politely by team decision |
+| [WG-Gesucht](https://www.wg-gesucht.de/) ads, crawled offline (notes N26, N38) | Open rooms and flats in *Find* (demo) | SMP GmbH & Co. KG; permission not yet requested, demo only |
 
 No public data APIs are called at runtime. Pipeline data is never committed to the repository; the generated basemap files in `web/public/basemap/` are the exception (public map data served from our own origin, D5).
 
