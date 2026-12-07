@@ -13,10 +13,13 @@ from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 
 import psycopg
-from fastapi import FastAPI, Request
+from fastapi import FastAPI, HTTPException, Request
+from fastapi.encoders import jsonable_encoder
+from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from psycopg_pool import PoolTimeout
+from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
 from reach_api import __version__
 from reach_api.db import PostgresDatabase
@@ -38,6 +41,47 @@ def _require(name: str, value: str | None) -> str:
     return value
 
 
+class BodyLimit:
+    """Refuses request bodies larger than `max_bytes` with 413 before they are parsed: by the
+    Content-Length header, or while a chunked body streams in (security review M2)."""
+
+    def __init__(self, app: ASGIApp, max_bytes: int) -> None:
+        self.app = app
+        self.max_bytes = max_bytes
+
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        if scope["type"] != "http":
+            await self.app(scope, receive, send)
+            return
+        length = dict(scope["headers"]).get(b"content-length")
+        if length is not None and (not length.isdigit() or int(length) > self.max_bytes):
+            await JSONResponse({"detail": "request body too large"}, status_code=413)(
+                scope, receive, send
+            )
+            return
+        received = 0
+
+        async def limited() -> Message:
+            nonlocal received
+            message = await receive()
+            if message["type"] == "http.request":
+                received += len(message.get("body", b""))
+                if received > self.max_bytes:
+                    raise HTTPException(413, "request body too large")
+            return message
+
+        await self.app(scope, limited, send)
+
+
+def check_production(environment: str, config: Config) -> None:
+    """In production the API sits behind the tunnel: without a trusted proxy every client would
+    share the proxy's rate-limit bucket (security review M3), so it refuses to start."""
+    if environment == "production" and not config.api.trusted_proxies:
+        raise RuntimeError(
+            "REACH_ENVIRONMENT=production needs api.trusted_proxies (config/production.yaml)"
+        )
+
+
 def create_app(deps: Deps | None = None) -> FastAPI:
     env = Env()
     config: Config = deps.config if deps is not None else load_config(env.reach_config)
@@ -52,6 +96,7 @@ def create_app(deps: Deps | None = None) -> FastAPI:
         logging.basicConfig(
             level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s %(message)s"
         )
+        check_production(env.reach_environment, config)
         dsn = _require("DATABASE_URL_API", env.database_url_api)
         valhalla_url = _require("VALHALLA_URL", env.valhalla_url)
         db = PostgresDatabase(dsn, config.api.db_pool)
@@ -84,6 +129,8 @@ def create_app(deps: Deps | None = None) -> FastAPI:
         allow_methods=["GET", "HEAD", "POST"],
         allow_headers=["Content-Type"],
     )
+    # Added last, so it runs first: oversized bodies never reach CORS, parsing or the limiter.
+    app.add_middleware(BodyLimit, max_bytes=config.api.max_body_bytes)
 
     @app.api_route("/api/health", methods=GET_HEAD)
     def health() -> dict[str, str]:
@@ -92,6 +139,13 @@ def create_app(deps: Deps | None = None) -> FastAPI:
 
     app.include_router(router)
     app.include_router(listings_router)
+
+    @app.exception_handler(RequestValidationError)
+    async def _invalid(request: Request, exc: RequestValidationError) -> JSONResponse:
+        # FastAPI's default echoes the input: a NaN or Infinity there turned the 422 into a 500,
+        # and the body is never sent back anyway (AGENTS.md rule 9).
+        errors = [{k: v for k, v in e.items() if k != "input"} for e in exc.errors()]
+        return JSONResponse({"detail": jsonable_encoder(errors)}, status_code=422)
 
     @app.exception_handler(NotPublished)
     async def _not_published(request: Request, exc: NotPublished) -> JSONResponse:

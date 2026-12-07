@@ -10,7 +10,7 @@ from fastapi import HTTPException, Request
 from reach_api.cache import LRUCache
 from reach_api.db import Database
 from reach_api.otp import OtpClient
-from reach_api.ratelimit import RateLimiter, TrustedProxies, client_ip
+from reach_api.ratelimit import RateLimiter, TrustedProxies, bucket_key, client_ip
 from reach_api.settings import Config
 from reach_api.store import ModelStore
 from reach_api.valhalla import ValhallaClient
@@ -44,15 +44,25 @@ def deps(request: Request) -> Deps:
     return request.app.state.deps
 
 
-async def rate_limited(request: Request) -> None:
-    """Dependency of the computing endpoints: one token per request and client IP. Async on
-    purpose: it runs on the event loop, so the limiter's state is never shared between
-    threads (a sync dependency would run in the threadpool)."""
+def _take(request: Request, cost: int) -> None:
     d = deps(request)
+    api = d.config.api
     peer = request.client.host if request.client else None
-    ip = client_ip(peer, request.headers.get("x-forwarded-for"), d.proxies)
-    allowed, retry_after = d.limiter.allow(ip)
+    ip = client_ip(peer, request.headers.get(api.client_ip_header), d.proxies, api.client_ip_header)
+    allowed, retry_after = d.limiter.allow(bucket_key(ip, api.rate_limit.ipv6_prefix), cost)
     if not allowed:
         raise HTTPException(
             429, "too many requests", headers={"Retry-After": str(max(1, round(retry_after)))}
         )
+
+
+async def rate_limited(request: Request) -> None:
+    """Dependency of the computing endpoints: one token per request and client IP. Async on
+    purpose: it runs on the event loop, so the limiter's state is never shared between
+    threads (a sync dependency would run in the threadpool)."""
+    _take(request, 1)
+
+
+async def place_rate_limited(request: Request) -> None:
+    """POST /api/place routes live and costs `api.place.rate_cost` tokens (review M1)."""
+    _take(request, deps(request).config.api.place.rate_cost)
