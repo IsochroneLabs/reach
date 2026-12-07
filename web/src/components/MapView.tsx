@@ -8,7 +8,7 @@ import type { LonLat } from '../api/types'
 import type { Poi, RouteLine } from '../remote/listings'
 import { API_BASE, BASEMAP_STYLE, USE_FIXTURES } from '../config'
 import { cellCentre, cellRing } from '../geo/laea'
-import { loadBuildings, loadLabels, loadMeta, loadTrees } from '../map/data'
+import { loadBuildings, loadLabels, loadMeta, loadTrees, type FC } from '../map/data'
 import {
   addHousesAndTrees,
   addLandLabels,
@@ -20,7 +20,18 @@ import {
   type MapViewMode,
 } from '../map/illustrated'
 import { glyphSvg, glyphTypes, pinImage } from '../map/icons'
-import { illustratedStyle, type IllustratedMeta } from '../map/style'
+import {
+  addLglDem,
+  hideHousesIn,
+  LGL_LAYER,
+  LGL_TERRAIN,
+  LglBuildingsLayer,
+  loadLgl3dManifest,
+  markHousesIn,
+  type LglBuilding,
+  type Lgl3dManifest,
+} from '../map/lgl3d'
+import { illustratedStyle, TERRAIN_EXAGGERATION, type IllustratedMeta } from '../map/style'
 
 /** One cell to draw: fit (null = no data) and whether it is highlighted. */
 export interface DrawCell {
@@ -93,6 +104,7 @@ export function MapView({
   cells,
   showCells,
   view,
+  real = false,
   markers,
   routes,
   pois,
@@ -100,6 +112,7 @@ export function MapView({
   poiText,
   universityShares,
   buildingText,
+  lglText,
   focus,
   label,
   popup,
@@ -113,6 +126,8 @@ export function MapView({
   showCells: boolean
   /** illustrated map: 3D (terrain, oblique camera) or flat (design.md §6.1) */
   view: MapViewMode
+  /** Real 3D (notes N46, local only): LGL LoD2 buildings on DGM1 terrain instead of the drawn houses */
+  real?: boolean
   markers: MapMarker[]
   /** live walk/bike routes of the selected listing (F4.5) */
   routes: RouteLine[]
@@ -144,6 +159,17 @@ export function MapView({
     teaching: string
     institutes: string
   }
+  /** words of the LoD2 building card (Real 3D) */
+  lglText?: {
+    close: string
+    building: string
+    height: (m: string) => string
+    ridge: (m: string) => string
+    eave: (m: string) => string
+    ground: (m: string) => string
+    roof: string
+    source: string
+  }
   focus: LonLat | null
   label: string
   popup: { point: LonLat; content: ReactNode; onClose: () => void } | null
@@ -166,6 +192,10 @@ export function MapView({
   const meta = useRef<IllustratedMeta | null>(null)
   const viewRef = useRef(view)
   const housesRequested = useRef(false)
+  const houses = useRef<FC | null>(null)
+  const realRef = useRef(real)
+  const lgl = useRef<{ manifest: Lgl3dManifest; layer: LglBuildingsLayer; raycaster: InstanceType<typeof import('three')['Raycaster']> } | null>(null)
+  const lglCardRef = useRef<(b: LglBuilding, point: LonLat) => void>(() => {})
   const clickRef = useRef(onMapClick)
   const buildingRef = useRef<(props: Record<string, unknown>, point: LonLat) => void>(() => {})
   const closeRef = useRef<(() => void) | null>(null)
@@ -340,6 +370,14 @@ export function MapView({
             setPoiPinned((k) => (k === placeKey ? null : placeKey))
             return
           }
+          // Real 3D: a LoD2 building shows its function and heights (N46)
+          if (realRef.current && lgl.current && m.getLayoutProperty(LGL_LAYER, 'visibility') !== 'none') {
+            const hit = lgl.current.layer.pick(e.point, lgl.current.raycaster)
+            if (hit) {
+              lglCardRef.current(hit, [e.lngLat.lng, e.lngLat.lat])
+              return
+            }
+          }
           // a university building shows its card (N35) instead of the cell under it
           const b = m.queryRenderedFeatures(e.point, { layers: ['university-fill'] })[0]
           if (b) {
@@ -400,18 +438,60 @@ export function MapView({
     if (!ready || !map.current) return
     const m = map.current
     const still = window.matchMedia('(prefers-reduced-motion: reduce)').matches
-    applyView(m, view, !still)
+    applyView(m, view, !still, realRef.current && lgl.current ? LGL_TERRAIN : undefined)
     // houses and trees (≈ 9 MB, ≈ 0.7 s of map work) only for the 3D view: the flat view is the
     // light one for weak devices. Loaded once, on the first switch to 3D.
     if (view === '3d' && meta.current && !housesRequested.current) {
       housesRequested.current = true
       Promise.all([loadBuildings(), loadTrees()])
         .then(([b, t]) => {
-          if (map.current === m) addHousesAndTrees(m, b, t)
+          if (map.current !== m) return
+          houses.current = b
+          if (lgl.current) markHousesIn(b, lgl.current.manifest.area.lnglat)
+          addHousesAndTrees(m, b, t)
+          if (realRef.current && lgl.current) hideHousesIn(m, true)
         })
         .catch((e) => console.warn('houses and trees not loaded', e))
     }
   }, [ready, view])
+
+  // Real 3D (N46, local only): LGL DGM1 terrain at exaggeration 1 and the LoD2 buildings; the
+  // drawn houses inside the LGL area step aside. Loaded once, on the first switch.
+  useEffect(() => {
+    realRef.current = real
+    // a build-time constant (vite.config.ts): without LGL3D_DIR this effect and three.js drop out
+    if (!__LGL3D__ || !ready || !map.current || !ml.current) return
+    const m = map.current
+    const lib = ml.current
+    let stop = false
+    const on = real && view === '3d'
+    ;(async () => {
+      if (on && !lgl.current) {
+        const [manifest, three] = await Promise.all([loadLgl3dManifest(), import('three')])
+        if (stop || map.current !== m) return
+        if (!manifest) {
+          console.warn('Real 3D: no /lgl3d/manifest.json (start the dev server with LGL3D_DIR)')
+          return
+        }
+        addLglDem(lib, m, manifest)
+        const layer = new LglBuildingsLayer(lib, three, manifest)
+        m.addLayer(layer)
+        lgl.current = { manifest, layer, raycaster: new three.Raycaster() }
+        // houses already on the map: mark the ones the LoD2 buildings replace
+        if (houses.current) {
+          markHousesIn(houses.current, manifest.area.lnglat)
+          ;(m.getSource('buildings') as GeoJSONSource | undefined)?.setData(houses.current as never)
+        }
+      }
+      if (stop || !lgl.current) return
+      m.setLayoutProperty(LGL_LAYER, 'visibility', on ? 'visible' : 'none')
+      hideHousesIn(m, on)
+      if (view === '3d') m.setTerrain(on ? LGL_TERRAIN : { source: 'dem', exaggeration: TERRAIN_EXAGGERATION })
+    })()
+    return () => {
+      stop = true
+    }
+  }, [ready, real, view])
 
   // routes of the selected listing
   useEffect(() => {
@@ -792,6 +872,44 @@ export function MapView({
   useEffect(() => {
     buildingRef.current = showBuildingCard
   }, [showBuildingCard])
+
+  // card of a LoD2 building (Real 3D, N46): function, heights and the data source
+  useEffect(() => {
+    lglCardRef.current = (b, point) => {
+      const lib = ml.current
+      if (!lib || !map.current || !lglText) return
+      buildingPopup.current?.remove()
+      const m = (x: number) => x.toFixed(1)
+      const box = document.createElement('div')
+      box.className = 'poi-card building-card'
+      box.dataset.testid = 'lgl-building-card'
+      const add = (cls: string, text: string) => {
+        const el = document.createElement('p')
+        el.className = cls
+        el.textContent = text
+        box.append(el)
+      }
+      add('poi-card-title', b.functionLabel ?? b.function ?? lglText.building)
+      if (b.address) add('poi-card-detail', b.address)
+      const ground = b.groundZ
+      if (b.measuredHeight != null) add('poi-card-open', lglText.height(m(b.measuredHeight)))
+      if (ground != null) {
+        add('poi-card-detail', lglText.ridge(m(b.ridgeZ - ground)))
+        add('poi-card-detail', lglText.eave(m(b.eaveZ - ground)))
+        add('poi-card-detail', lglText.ground(m(ground)))
+      }
+      if (b.roofLabel ?? b.roof) add('poi-card-detail', `${lglText.roof}: ${b.roofLabel ?? b.roof}`)
+      add('poi-card-credit', `${lglText.source} · ${b.id}`)
+      const popup = new lib.Popup({ offset: 6, maxWidth: '280px', className: 'poi-popup is-pinned' })
+        .setLngLat(point)
+        .setDOMContent(box)
+        .addTo(map.current)
+      const btn = popup.getElement()?.querySelector('.maplibregl-popup-close-button')
+      btn?.setAttribute('aria-label', lglText.close)
+      btn?.setAttribute('title', lglText.close)
+      buildingPopup.current = popup
+    }
+  }, [lglText])
 
   // hover card of a WG marker (N34), one at a time
   const listingPopup = useRef<Popup | null>(null)

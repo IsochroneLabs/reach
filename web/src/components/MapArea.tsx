@@ -9,6 +9,7 @@ import { useI18n } from '../i18n/i18n'
 import { useFit } from '../remote/fit'
 import { useListings, type Poi } from '../remote/listings'
 import { useRefs } from '../remote/refs'
+import { LGL3D } from '../config'
 import { MAX_PLACES } from '../settings'
 import { useStore } from '../state/store'
 import { usePanels } from '../state/panels'
@@ -20,6 +21,7 @@ import { usePoiFacts } from './poiFacts'
 const MapView = lazy(() => import('./MapView').then((m) => ({ default: m.MapView })))
 const CELLS_KEY = 'reach.v1.cells'
 const VIEW_KEY = 'reach.v1.view'
+const REAL_KEY = 'reach.v1.real'
 
 export function FitLegend() {
   const { t } = useI18n()
@@ -63,6 +65,18 @@ export function MapArea() {
     const next = view === '3d' ? 'flat' : '3d'
     setView(next)
     storage.set(VIEW_KEY, next)
+  }
+  // Real 3D (N46): only when the dev/preview server serves the LGL data; it is a 3D view
+  const [realOn, setRealOn] = useState(() => LGL3D && storage.get(REAL_KEY) === '1')
+  const real = LGL3D && realOn && view === '3d'
+  const toggleReal = () => {
+    const next = !real
+    setRealOn(next)
+    storage.set(REAL_KEY, next ? '1' : '0')
+    if (next && view !== '3d') {
+      setView('3d')
+      storage.set(VIEW_KEY, '3d')
+    }
   }
 
   const toggleCells = () => {
@@ -164,6 +178,19 @@ export function MapArea() {
       institutes: t('map.building.institutes'),
     }),
     [t, state.profile.programme],
+  )
+  const lglText = useMemo(
+    () => ({
+      close: t('poi.close'),
+      building: t('map.lgl.building'),
+      height: (m: string) => t('map.lgl.height', { m }),
+      ridge: (m: string) => t('map.lgl.ridge', { m }),
+      eave: (m: string) => t('map.lgl.eave', { m }),
+      ground: (m: string) => t('map.lgl.ground', { m }),
+      roof: t('map.lgl.roof'),
+      source: t('map.lgl.source'),
+    }),
+    [t],
   )
 
   // open WG-Gesucht ads in Find (F4.7): one square per listing with a point, all of them (N33);
@@ -300,6 +327,8 @@ export function MapArea() {
             }}
             universityShares={universityShares}
             buildingText={buildingText}
+            real={real}
+            lglText={lglText}
             focus={selectedListing?.point ?? state.focus}
             label={t('map.label')}
             popup={popup}
@@ -339,9 +368,23 @@ export function MapArea() {
         >
           {t('map.toggle.view')}
         </button>
+        {LGL3D && (
+          <button
+            type="button"
+            className="map-toggle"
+            aria-pressed={real}
+            title={t('map.toggle.real.title')}
+            onClick={toggleReal}
+          >
+            {t('map.toggle.real')}
+          </button>
+        )}
       </div>
       {showCells && <FitLegend />}
-      <p className="map-attrib">{t('map.attribution')}</p>
+      <p className="map-attrib">
+        {t('map.attribution')}
+        {real && ` · ${t('map.attribution.lgl')}`}
+      </p>
     </div>
   )
 }

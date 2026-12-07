@@ -32,6 +32,7 @@ export default defineConfig({
         url: `http://127.0.0.1:${PORT}`,
         reuseExistingServer: !process.env.CI,
         // Fixture mode for the data; /api/health still goes to /api and is answered by page.route.
-        env: { VITE_API_BASE: '/api', VITE_API_FIXTURES: '1', VITE_BUILD_SHA: 'playwright' },
+        // LGL3D_DIR: three LoD2 houses for the Real 3D toggle (lgl3d.spec.ts, notes N46)
+        env: { VITE_API_BASE: '/api', VITE_API_FIXTURES: '1', VITE_BUILD_SHA: 'playwright', LGL3D_DIR: 'web/tests/fixtures/lgl3d' },
       },
 })

@@ -24,3 +24,12 @@ export const USE_FIXTURES: boolean = import.meta.env.VITE_API_FIXTURES === '1' |
  * (public OSM data, no third-party tile host). Must point to our own origin (A6).
  */
 export const BASEMAP_STYLE: string = import.meta.env.VITE_BASEMAP_STYLE ?? ''
+
+/**
+ * "Real 3D" (notes N46, local only): true when the dev or preview server was started with
+ * LGL3D_DIR (vite.config.ts), which serves the output of scripts/make-lgl3d.py under /lgl3d/.
+ * The map then offers a "Real 3D" toggle; deployed builds never have it.
+ */
+export const LGL3D: boolean = typeof __LGL3D__ !== 'undefined' ? __LGL3D__ : false
+/** Path of the Real 3D data on our own origin. */
+export const LGL3D_BASE = '/lgl3d/'
