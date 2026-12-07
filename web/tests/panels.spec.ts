@@ -40,7 +40,9 @@ test('the app starts on the map alone, the columns fold away and come back', asy
 
 test('every WG is on the map; a click opens its detail in the results column', async ({ page }) => {
   const markers = page.locator('.listing-marker')
-  await expect.poll(() => markers.count(), { timeout: 15_000 }).toBeGreaterThan(2) // every sample WG with a point
+  // the markers come with the map's 'load', which waits for the whole illustrated style: in the
+  // software GL of CI, with a second browser on the runner, that can take longer than 15 s
+  await expect.poll(() => markers.count(), { timeout: process.env.CI ? 45_000 : 15_000 }).toBeGreaterThan(2) // every sample WG with a point
   const n = await markers.count()
   await expect(page.locator('#results')).toBeHidden()
   await expect(page.locator('.listing-marker.is-selected')).toHaveCount(0) // nothing opens by itself
