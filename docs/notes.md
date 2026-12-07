@@ -1041,3 +1041,25 @@ backup (S3.2); no Dependabot or audit in CI; WG-Gesucht images load from the sou
 
 **S3.1:** the tile and graph builds have no production service, so the scheduled `make refresh`
 of architecture §12 cannot run on the server as is; it needs a `refresh` on `compose.prod.yaml`.
+
+## N45. The server is a netcup VPS
+
+*7 Dec 2026, Rico.* The team rented a netcup **VPS Lite 3 G12.5s** for production instead of
+Konstantin's home server (O18 before): KVM, 8 vCores, 16 GB RAM, 320 GB SSD (block storage up to
+4 TB), 1 Gbit/s (throttled to 100 Mbit/s while the 24-hour average is above that), IPv4 + IPv6
+/64, location picked by netcup (Nuremberg, Vienna or Amsterdam), snapshots and a remote console;
+16.66 € / month incl. VAT, minimum term and billing period 2 months (product page read 7 Dec
+2026).
+
+- **Stays:** Docker Compose, the Cloudflare Tunnel for the API and the deploy SSH (O19), the
+  domain (O20), the 16 GB memory budget, all workflows and secret names.
+- **Changes:** the VPS has a public IP. The runbook (`docs/deployment.md`) now starts with a base
+  step: key-only SSH, no root login, `ufw` deny-incoming except SSH, unattended upgrades, swap,
+  Docker from Docker's repository, a snapshot. "LAN SSH" became admin SSH; the remote console
+  is the break-glass access. `compose.prod.yaml` publishes no port (checked), which matters
+  because Docker bypasses `ufw`.
+- **Open:** who of the team pays and holds the netcup account; the Debian version of the image
+  **[VERIFY]**; the measured memory of the first deploy (architecture §12).
+- Earlier notes that say "ProDesk" or "home server" (N15 and the S1.5 entries) describe the plan
+  of their date.
+

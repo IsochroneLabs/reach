@@ -1,6 +1,6 @@
 # Architecture — reach
 
-> **Status:** v1.6-draft (30 Nov 2026). Target architecture of the rebuild. Every change bumps the
+> **Status:** v1.7-draft (7 Dec 2026). Target architecture of the rebuild. Every change bumps the
 > version and adds a line to the [Change log](#change-log). Decisions are listed in
 > [Section 13](#13-decisions); items marked **[OPEN]** are settled before the related code is
 > written. What is computed (destinations, travel times, fit, validation) is defined in
@@ -302,9 +302,9 @@ skipped with a warning. The data refresh is separate: a scheduled job on the ser
 
 | Topic | Choice |
 |---|---|
-| Server | O18: Konstantin's home server, x86_64 Linux, 16 GB RAM, Docker Engine + Compose, swap; available until after grading |
-| Memory budget | 16 GB available (O18); planned as if 8 GB so the refresh keeps its heavy steps one after the other and the server stays usable for its owner; measured on first deploy **[VERIFY]**: PostGIS ≈ 0.5 GB, API ≈ 0.2 GB, Valhalla idle < 0.1 GB but 1.4–3 GB during large matrices (archive N4), OTP ≈ 0.9 GB graph build, ≈ 1.35 GB during `travel_times`, ≈ 0.6 GB idle after the restart (spike, PR #79); `validate` up to ≈ 3.8 GB during the OSM clip (notes N11); the refresh runs heavy steps one after the other (A4) |
-| Public access | O19: only through the Cloudflare Tunnel (API hostname + SSH behind Access); no port forwarding on the home router; PostGIS, Valhalla and OTP only on the internal Docker network |
+| Server | O18: netcup VPS Lite 3 G12.5s (KVM, 8 vCores, 16 GB RAM, 320 GB SSD, 1 Gbit/s, public IPv4 + IPv6 /64, data centre in Nuremberg, Vienna or Amsterdam), Debian, Docker Engine + Compose, swap; rented until after grading |
+| Memory budget | 16 GB available (O18); planned as if 8 GB so the refresh keeps its heavy steps one after the other and the services keep headroom next to each other; measured on first deploy **[VERIFY]**: PostGIS ≈ 0.5 GB, API ≈ 0.2 GB, Valhalla idle < 0.1 GB but 1.4–3 GB during large matrices (archive N4), OTP ≈ 0.9 GB graph build, ≈ 1.35 GB during `travel_times`, ≈ 0.6 GB idle after the restart (spike, PR #79); `validate` up to ≈ 3.8 GB during the OSM clip (notes N11); the refresh runs heavy steps one after the other (A4) |
+| Public access | O19: the app only through the Cloudflare Tunnel (API hostname + deploy SSH behind Access); the VPS has a public IP, so its host firewall denies every inbound connection except SSH for the administrators (key only); `compose.prod.yaml` publishes no port; PostGIS, Valhalla and OTP only on the internal Docker network |
 | Scheduler | weekly `make refresh` (S3.1) and daily `make listings` (time from config, F4.9), one shared `flock` against overlaps, failure webhook; Alma once per semester inside the refresh |
 | Listings job budget | small: a few hundred listings, only new or moved ones routed; runtime and peak memory measured on the server **[VERIFY]**; must finish well inside the gap between two refreshes |
 | Backups | nightly `pg_dump` to a volume; results are reproducible from the pipeline (S3.2) |
@@ -333,9 +333,9 @@ skipped with a warning. The data refresh is separate: a scheduled job on the ser
 | O15 | Trip windows with weekday + reference date; GTFS times > 24:00; night window on Fri/Sat | A3 |
 | O16 | Refresh runs heavy steps sequentially (assumption for T1 and the memory budget) | A4 |
 | O17 | **Transit engine = OpenTripPlanner 2.10** (official image `opentripplanner/opentripplanner`, pinned by digest, LGPL-3.0, run unmodified) for `transit` and `bike_transit`; Valhalla stays for `walk` and `bike`. Pipeline: graph build after `tiles`, then one query per pair and window with bounded concurrency; API: live transit route from the same service, internal network only. Valhalla multimodal is out (no multimodal `sources_to_targets`, no arrive-by); r5py is out (no trips after midnight, no arrive-by, no server for the live route). Fallback if OTP fails on the server: departures at nearby stops from GTFS, labelled approximate | T1 spike, PR #79 (report on the branch `exp/juju-transit-engine`, not merged by design), decided 23 Nov 2026 |
-| O18 | **Server = Konstantin's 16 GB home server** (x86_64 Linux, otherwise mostly idle), no cost; replaces the 8 GB plan; set up by Socke from the runbook before 7 Dec 2026. Risks: home power and internet outages (no SLA), one person holds physical access | D1, decided 23 Nov 2026 (research: notes N15) |
-| O19 | **Access = Cloudflare Tunnel** (`cloudflared` service in `compose.prod.yaml`): API at `api.<domain>`; deploys from GitHub Actions by SSH through the tunnel with a Cloudflare Access service token; no inbound ports | D2, decided 23 Nov 2026; a home network has no fixed public IP |
-| O20 | **Own domain on Cloudflare** (bought by a team member, ≈ 10 € / year, within budget now that the server is free): frontend at `<domain>` (Workers custom domain), API at `api.<domain>`; `reach.<subdomain>.workers.dev` stays as fallback | D3, decided 23 Nov 2026 |
+| O18 | **Server = netcup VPS Lite 3 G12.5s** (8 vCores, 16 GB RAM, 320 GB SSD, snapshots, remote console; 16.66 € / month incl. VAT, minimum term and billing period 2 months), rented by the team in Dec 2026; replaces Konstantin's home server (same 16 GB, so the memory budget stays); set up by Socke from the runbook. Risks: a public IP (host firewall, key-only SSH, updates), traffic throttled to 100 Mbit/s if the 24-hour average exceeds it (far above our needs), the data-centre location is picked by netcup (EU) | D1, decided 23 Nov 2026 (research: notes N15); server changed 7 Dec 2026 (notes N45) |
+| O19 | **Access = Cloudflare Tunnel** (`cloudflared` service in `compose.prod.yaml`): API at `api.<domain>`; deploys from GitHub Actions by SSH through the tunnel with a Cloudflare Access service token; no inbound port for the app or the deploy (the VPS firewall opens only admin SSH, O18) | D2, decided 23 Nov 2026; a home network has no fixed public IP |
+| O20 | **Own domain on Cloudflare** (bought by a team member, ≈ 10 € / year): frontend at `<domain>` (Workers custom domain), API at `api.<domain>`; `reach.<subdomain>.workers.dev` stays as fallback | D3, decided 23 Nov 2026 |
 | O21 | **Wiring:** API base URL at build time (`VITE_API_BASE`); production build → `https://api.<domain>`; previews read the production API (read-only by design, nothing personal stored); CORS = production origin(s) + regex for this account's preview hosts + `http://localhost:5173`; CI keeps API fixtures | D4, decided 23 Nov 2026 |
 
 ### Settled (26 Nov 2026, extensions after the interim presentation)
@@ -378,6 +378,7 @@ reach/
 
 | Version | Date | Change | Why |
 |---|---|---|---|
+| v1.7-draft | 2026-12-07 | O18: the server is a rented netcup VPS Lite 3 G12.5s instead of the home server; §12 server, memory and public-access rows; O19 and O20 wording | The team rented the VPS (Rico, 7 Dec 2026, notes N45); same 16 GB, the tunnel design stays |
 | v1.6-draft | 2026-11-30 | §7 listings job: `listings_acquire` reads every search page, checks the site's count, waits out a block a few times, then writes a partial snapshot, fails and notifies; never bypasses bot protection; daily run at night | Juju 30 Nov 2026: 60 of ~370 ads, a block lost the whole crawl (notes N39); confirmed "wait, retry, partial snapshot" instead of stopping at once |
 | v1.5-draft | 2026-11-30 | O18–O21 (D1–D4: home server with 16 GB, Cloudflare Tunnel, own domain, previews on the production API), settled 23 Nov 2026 on the Juju docs stack (#84) and now brought into `dev`; §3, §9, §12 updated, D1–D4 removed from the open decisions | The docs stack #82–#86 had been merged only into itself, never into `dev` |
 | v1.4-draft | 2026-11-26 | O22: supermarket groups next to brands, clustering of same-label features | F2.1 (Juju's decision to cluster unbranded supermarkets in the pipeline) |

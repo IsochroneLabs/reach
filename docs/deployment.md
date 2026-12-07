@@ -1,9 +1,10 @@
 # Deployment — reach
 
-> **Status:** v1.2 draft (30 Nov 2026). How code reaches users: environments, workflows, secrets,
+> **Status:** v1.3 draft (7 Dec 2026). How code reaches users: environments, workflows, secrets,
 > required checks and the server runbook. Architecture: [`architecture.md`](architecture.md) §11.
 > Cloudflare product checked in S0.5 (Workers static assets); server and access settled on
-> 23 Nov 2026 (architecture O18–O21): team home server, Cloudflare Tunnel, own domain.
+> 23 Nov 2026 (architecture O18–O21): Cloudflare Tunnel, own domain; the server is a netcup VPS
+> since 7 Dec 2026 (O18, notes N45).
 
 ## Principles
 
@@ -22,7 +23,7 @@
 | Local | `cd web && npm run dev` (proxies `/api` to the local API) | `make up` | test clip or Tübingen |
 | CI | build + Playwright with API fixtures | disposable PostGIS for contract tests; Docker builds without push | fixtures in the repo |
 | Preview | Cloudflare Workers Preview `pr-<number>` per same-repository PR, `dev` for the dev branch, `deploy-test` for a dispatch test | production API, read-only (O21) | production |
-| Production | Cloudflare Worker `reach` at `reach-tuebingen.de` (fallback `reach.<subdomain>.workers.dev`) | Debian ProDesk at `api.reach-tuebingen.de` through the Cloudflare Tunnel (O18–O19) | weekly refresh on the server (S3.1) |
+| Production | Cloudflare Worker `reach` at `reach-tuebingen.de` (fallback `reach.<subdomain>.workers.dev`) | Debian on the netcup VPS at `api.reach-tuebingen.de` through the Cloudflare Tunnel (O18–O19) | weekly refresh on the server (S3.1) |
 
 ## Cloudflare product and billing (checked 22 Nov 2026)
 
@@ -108,7 +109,7 @@ repository or in logs.
    that the apex is available for the `reach` Worker's **Custom Domain**.
    The production workflow attaches the hostname from `WEB_URL` using Wrangler.
 5. In Zero Trust → Networks → Tunnels, create a remotely managed Cloudflared tunnel named
-   `reach`. Record its connector token in the ProDesk's `CLOUDFLARE_TUNNEL_TOKEN`.
+   `reach`. Record its connector token in the server's `CLOUDFLARE_TUNNEL_TOKEN`.
 6. Under the tunnel's published application routes, add
    `api.reach-tuebingen.de` → `http://api:8000` and
    `ssh.reach-tuebingen.de` → `ssh://host.docker.internal:22`. Use the tunnel's Docker
@@ -116,7 +117,7 @@ repository or in logs.
 7. In Access → Service credentials, create the `github-deploy` service token. In
    Access → Applications, create a self-hosted application for `ssh.reach-tuebingen.de`.
    Add a **Service Auth** policy whose Include rule is the `github-deploy` token. Put the
-   client ID and secret in the GitHub `production` environment. Socke uses LAN SSH for
+   client ID and secret in the GitHub `production` environment. Socke uses admin SSH (below) for
    administration. The runner client receives the token through `TUNNEL_SERVICE_TOKEN_ID`
    and `TUNNEL_SERVICE_TOKEN_SECRET`.
 
@@ -134,7 +135,7 @@ repository or in logs.
 | `DEPLOY_HOST` | variable | `ssh.reach-tuebingen.de` | S1.5 |
 | `DEPLOY_USER` | variable | deploy user on the server (`reach-deploy`) | S1.5 |
 | `DEPLOY_SSH_KEY` | secret | private key of the deploy user (ed25519, used only by `deploy.yml`) | S1.5 |
-| `DEPLOY_KNOWN_HOSTS` | secret | `ssh.reach-tuebingen.de ssh-ed25519 <public-key>`, obtained on the Debian host over LAN | S1.5 |
+| `DEPLOY_KNOWN_HOSTS` | secret | `ssh.reach-tuebingen.de ssh-ed25519 <public-key>`, obtained on the Debian host over admin SSH | S1.5 |
 | `CF_ACCESS_CLIENT_ID`, `CF_ACCESS_CLIENT_SECRET` | secrets | Client ID and secret of the `github-deploy` Access service token | S1.5 |
 
 **`preview`** — Deployment branches: *No restriction* (PR branches and `dev` deploy previews).
@@ -160,7 +161,7 @@ preview instead.
 **Repository settings:** Actions → General → Workflow permissions: *Read repository contents*
 (jobs ask for more themselves). GHCR: the first `images` run creates the packages `reach-api` and
 `reach-pipeline` in the organisation; the organisation must allow members/Actions to create
-packages. Public packages are pullable anonymously. For private packages, the ProDesk deploy
+packages. Public packages are pullable anonymously. For private packages, the server's deploy
 account needs a classic token with `read:packages` and read access to both packages.
 
 ### Server `.env` (never in GitHub)
@@ -193,17 +194,36 @@ Set after the S0.5 PR has run once (Settings → Branches → `dev` → Require 
 3. `deploy.yml` deploys; the run summary is linked in the release notes. Tags and GitHub Releases
    only on explicit instruction.
 
-## ProDesk runbook
+## Server runbook (netcup VPS)
+
+The server is a netcup VPS Lite 3 G12.5s (architecture O18) with a public IPv4 and IPv6. *Admin
+SSH* below means SSH to that public address as an administrator with a key; `SERVER_ADDR` is the
+address or a DNS name for it. The netcup remote console (Server Control Panel) is the break-glass
+access when SSH is locked out.
 
 ### One-time preparation by Socke
 
+0. **Base system.** Install the Debian image from the Server Control Panel, create an
+   administrator account with an SSH key, then in `/etc/ssh/sshd_config` set
+   `PasswordAuthentication no` and `PermitRootLogin no`. Enable the host firewall so only SSH
+   comes in, and automatic security updates:
+
+   ```sh
+   sudo apt-get install -y ufw unattended-upgrades
+   sudo ufw default deny incoming && sudo ufw default allow outgoing
+   sudo ufw allow OpenSSH && sudo ufw enable
+   ```
+
+   Docker bypasses `ufw` for published ports; `compose.prod.yaml` publishes none, and none may be
+   added (AGENTS.md rule 10). Add swap (the budget in architecture §12 assumes it), install
+   Docker Engine and the Compose plugin from Docker's Debian repository, `git`, and create the
+   `reach-deploy` user in the `docker` group. Take a netcup snapshot when this step is done.
 1. Confirm Docker and Compose start on boot and `reach-deploy` can run
-   `docker info` over LAN SSH. Keep SSH key authentication enabled and router port
-   forwarding off. `reach-deploy` is in the `docker` group, which is as good as root, so its
+   `docker info` over admin SSH. Keep SSH key authentication only. `reach-deploy` is in the `docker` group, which is as good as root, so its
    deploy key may only run the deploy gate (step 2a). Confirm Debian's SSH service accepts
-   connections from Docker's host-gateway address on port 22. Use the existing LAN access for
-   setup and break-glass administration.
-2. On Debian, run the commands below as the LAN administrator. Record the Ed25519 host
+   connections from Docker's host-gateway address on port 22 (the `ufw` rule above allows
+   it). Use admin SSH for setup and the remote console for break-glass administration.
+2. On Debian, run the commands below as the administrator. Record the Ed25519 host
    key fingerprint and use the exact second line as the GitHub secret `DEPLOY_KNOWN_HOSTS`.
 
    ```sh
@@ -219,7 +239,7 @@ Set after the S0.5 PR has run once (Settings → Branches → `dev` → Require 
    `stage` fetches `compose.prod.yaml` and `config/` of the SHA from `REACH_REPO_URL` itself,
    refusing SHAs that are not on `main`. A leaked key can therefore neither open a shell nor
    upload its own Compose file. The server needs `git` and outbound HTTPS to GitHub. Install
-   both scripts root-owned from the merged commit `MAIN_SHA` (LAN, as the administrator, from a
+   both scripts root-owned from the merged commit `MAIN_SHA` (admin SSH, as the administrator, from a
    checkout of the repository), then restrict the key in
    `~reach-deploy/.ssh/authorized_keys`:
 
@@ -237,11 +257,11 @@ Set after the S0.5 PR has run once (Settings → Branches → `dev` → Require 
    at that check: reinstall both from the merged commit as above and re-run the workflow.
 
 3. After the S1.5 PR merges, use its full merge SHA as `S15_SHA` to copy the tunnel's
-   Compose spec over LAN. Use LAN DNS or the ProDesk address as `PRODESK_LAN`.
+   Compose spec over admin SSH, with the server's address as `SERVER_ADDR`.
 
    ```sh
    git show "$S15_SHA:compose.prod.yaml" |
-     ssh "reach-deploy@$PRODESK_LAN" 'umask 077; cat > /opt/reach/tunnel/compose.prod.yaml'
+     ssh "reach-deploy@$SERVER_ADDR" 'umask 077; cat > /opt/reach/tunnel/compose.prod.yaml'
    ```
 
 4. As `reach-deploy` on Debian, create `/opt/reach/.env` from the configuration names above
@@ -259,7 +279,7 @@ Set after the S0.5 PR has run once (Settings → Branches → `dev` → Require 
    The SHA supplies Compose interpolation. Only the tunnel starts in this command. Check
    its connector is healthy in Zero Trust. The API route starts serving after the first
    release. The tunnel project stays running when the release workflow changes app services.
-   Update its Compose spec and rotate its token from LAN.
+   Update its Compose spec and rotate its token over admin SSH.
 
    For private packages, set `GHCR_USER` to the GitHub account with package read access and
    run this in the deploy user's shell. Enter the classic `read:packages` token at the
@@ -303,7 +323,7 @@ Set after the S0.5 PR has run once (Settings → Branches → `dev` → Require 
    when `/opt/reach/data/valhalla/valhalla_tiles.tar` and `/opt/reach/data/otp/graph.obj`,
    respectively, are present. The first data refresh and reference checks follow in S1.11.
 3. On failure, review the run summary for the verified rollback SHA. If recovery is
-   incomplete, use LAN SSH to check the tunnel and app projects and the
+   incomplete, use admin SSH to check the tunnel and app projects and the
    `/opt/reach/verified-release` marker. The app project's Compose spec is under
    `/opt/reach/releases/<sha>/compose.prod.yaml`. Keep that directory for the last verified
    SHA and keep the `reach_pgdata` volume and `/opt/reach/data`. Use Compose
@@ -334,5 +354,5 @@ and refuse to run with `REACH_ENVIRONMENT=production` (security review M9). The 
 builds have no production service yet, so the scheduled refresh (S3.1) needs a `refresh` on
 `compose.prod.yaml` before it can run here (notes N44).
 
-A power or internet outage takes the ProDesk offline. The Worker remains available and
+An outage of the VPS (netcup maintenance or failure) takes the API offline. The Worker remains available and
 the application shows that the API is unreachable.
