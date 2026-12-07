@@ -55,10 +55,10 @@ SHA being deployed). Jobs (names become the required checks):
 | Job | Does |
 |---|---|
 | `python` | installs `osmium-tool`, `uv sync --frozen`, `ruff check`, `ruff format --check`, `pytest` |
-| `db-contract` | `pytest -m db` against a disposable `imresamu/postgis:18-3.6` service container |
+| `db-contract` | `pytest -m db` against a disposable `postgis/postgis:18-3.7` service container (the production image, pinned by digest) |
 | `web` | `npm ci`, `npm run lint`, `npm run build`, Playwright (Chromium desktop + mobile) with API fixtures; report uploaded on failure |
 | `docker-build (api)`, `docker-build (pipeline)` | build the images without push (GitHub Actions cache) |
-| `preview` | builds the web app and runs `wrangler preview --name pr-<number>` (PR) or `--name dev` (push to `dev`); checks that the URL serves this SHA; URL in the run summary and as deployment URL. Skipped for fork PRs and inside `deploy.yml`; **passes with a warning while `CLOUDFLARE_API_TOKEN` is missing** in the environment `preview` |
+| `preview-build`, `preview` | `preview-build` builds the web app without any secret and uploads `dist/`; `preview` gets only `web/wrangler.jsonc` and that artifact and runs `wrangler preview --name pr-<number>` (PR) or `--name dev` (push to `dev`), so the project's npm packages never run next to the Cloudflare token (security review M6); checks that the URL serves this SHA; URL in the run summary and as deployment URL. Skipped for fork PRs and inside `deploy.yml`; **passes with a warning while `CLOUDFLARE_API_TOKEN` is missing** in the environment `preview` |
 
 ### `deploy.yml`
 
@@ -68,13 +68,16 @@ deploys with `concurrency: deploy` and every job declares its permissions.
 
 | Target | Flow |
 |---|---|
-| `production` | Runs from `main` with a SHA reachable from `main`. CI checks the SHA and publishes both GHCR images with its full SHA. The production job builds the frontend, checks SSH and stages the Compose spec, config and images. It deploys the Worker, runs migrations through the release pipeline image, then starts the release API. Playwright checks the canonical frontend and build SHA. The public API must return the same `build_sha` and allow the canonical frontend origin. |
-| `preview` (default) | Runs CI, deploys the Cloudflare Preview `deploy-test` with `PREVIEW_API_BASE`, runs Playwright and reports the result. |
+| `production` | Runs from `main` with a SHA reachable from `main`. CI checks the SHA and publishes both GHCR images with its full SHA. `web-build` builds the frontend without any secret. The production job runs no project npm code (security review M5): it installs Wrangler from `infra/deploy/wrangler/package-lock.json` with `--ignore-scripts`, checks that the server's deploy gate matches this workflow (`checksums`), and lets the server stage the Compose spec and config of the SHA, which the server fetches from the repository itself, and the images. It deploys the Worker, runs migrations through the release pipeline image, then starts the release API. The canonical frontend must serve the build SHA, the public API must return the same `build_sha` and allow the canonical frontend origin. `smoke-production` then runs the Playwright smoke test against the live site, again without secrets. |
+| `preview` (default) | Runs CI; `frontend-build` builds without secrets, `frontend` deploys the Cloudflare Preview `deploy-test` with `PREVIEW_API_BASE`; Playwright checks it and the result is reported. |
 | `drill` | Runs CI and uses a disposable Compose project and a loopback web server on the runner. It deploys a healthy release, deliberately fails the next release's frontend SHA check, then verifies both components were restored and a PostGIS row survived. The drill uses no Cloudflare, GHCR or ProDesk credentials. |
 
 The server records the last verified SHA and its Cloudflare Worker version in
-`/opt/reach/verified-release` after both components pass. On deployment or smoke failure, the
-workflow attempts both recoveries and checks the restored pair. It activates the saved Compose
+`/opt/reach/verified-release` after both components pass. On a deployment or verification
+failure (served SHA, API health, CORS), the workflow attempts both recoveries and checks the
+restored pair. A failure of the later browser test (`smoke-production`) does not roll back on its
+own: the report notifies the team, and a dispatch of the previous verified SHA restores it
+(Release and recovery, step 4). It activates the saved Compose
 bundle and rolls the Worker back by explicit version ID. It preserves the PostGIS volume,
 routing data and applied migrations. Keep release migrations compatible with the preceding API
 so it can run against the migrated database.
@@ -143,10 +146,16 @@ repository or in logs.
 | `PREVIEW_API_BASE` | variable | Set to `https://api.reach-tuebingen.de/api` after the first production deploy (O21) | S1.5 |
 | `TEAM_WEBHOOK_URL` | secret | failure message of preview dispatches | optional |
 
-Risk: a secret in `preview` is usable by workflows on any branch of this repository, and the
-Cloudflare token can also deploy production. Anyone with write access could misuse it; fork PRs
-cannot. Accepted for a three-person team (notes N12); required reviewers on `preview` would stop
-every PR preview.
+Risk: a secret in `preview` is usable by workflows on any branch of this repository; fork PRs
+cannot use it. The workflows build without the token (`preview-build`, `frontend-build`), so a
+compromised npm package cannot read it, but a teammate's branch could still change the workflow
+itself. **Before the first production deploy** (security review M6, replaces the acceptance in
+notes N12): the `preview` token must not be able to touch the production Worker. Cloudflare API
+tokens with *Workers Scripts → Edit* cover a whole account, so previews get their **own
+Cloudflare account** (free plan): its token and account ID go into `preview`, the production
+account's token only into `production`. `CORS_ORIGIN_REGEX` on the server then names the
+preview account's `workers.dev` subdomain. Required reviewers on `preview` would stop every PR
+preview instead.
 
 **Repository settings:** Actions → General → Workflow permissions: *Read repository contents*
 (jobs ask for more themselves). GHCR: the first `images` run creates the packages `reach-api` and
@@ -164,6 +173,9 @@ account needs a classic token with `read:packages` and read access to both packa
 | `DATABASE_URL_API`, `DATABASE_URL_PIPELINE`, `DATABASE_URL_ADMIN` | Connections as `app_read`, `pipeline_write`, and the Postgres superuser. Use Docker hostname `db`, port 5432, and the same database for all three. URL-encode password characters in each DSN. |
 | `CORS_ORIGIN_REGEX` | Copy the anchored pattern from `.env.example` and substitute the account's `workers.dev` subdomain for `example-account`. |
 | `CLOUDFLARE_TUNNEL_TOKEN` | Token of the tunnel `reach` for the `cloudflared` service (O19) |
+| `REACH_ENVIRONMENT` | `production`: the Docker targets of the Makefile refuse to run on the server (they drive `compose.yaml`) |
+| `REACH_REPO_URL` | `https://github.com/IsochroneLabs/reach`: the deploy gate fetches release files from its `main` only |
+| `REACH_MEM_*`, `REACH_LOG_MAX_SIZE`, `REACH_LOG_MAX_FILES` | optional: memory limit per container and log rotation of `compose.prod.yaml` (defaults in `.env.example`) |
 
 All variables with comments: [`.env.example`](../.env.example).
 
@@ -187,9 +199,10 @@ Set after the S0.5 PR has run once (Settings → Branches → `dev` → Require 
 
 1. Confirm Docker and Compose start on boot and `reach-deploy` can run
    `docker info` over LAN SSH. Keep SSH key authentication enabled and router port
-   forwarding off. The deploy account's SSH key grants Docker access on the ProDesk.
-   Confirm Debian's SSH service accepts connections from Docker's host-gateway address on
-   port 22. Use the existing LAN access for setup and break-glass administration.
+   forwarding off. `reach-deploy` is in the `docker` group, which is as good as root, so its
+   deploy key may only run the deploy gate (step 2a). Confirm Debian's SSH service accepts
+   connections from Docker's host-gateway address on port 22. Use the existing LAN access for
+   setup and break-glass administration.
 2. On Debian, run the commands below as the LAN administrator. Record the Ed25519 host
    key fingerprint and use the exact second line as the GitHub secret `DEPLOY_KNOWN_HOSTS`.
 
@@ -198,6 +211,30 @@ Set after the S0.5 PR has run once (Settings → Branches → `dev` → Require 
    sudo awk '{print "ssh.reach-tuebingen.de", $1, $2}' /etc/ssh/ssh_host_ed25519_key.pub
    sudo install -d -m 0750 -o reach-deploy -g "$(id -gn reach-deploy)" /opt/reach /opt/reach/tunnel
    ```
+
+2a. **Deploy key** (security review H2). The key in `DEPLOY_SSH_KEY` runs only
+   [`infra/deploy/ssh-gate.sh`](../infra/deploy/ssh-gate.sh): it accepts the backend
+   operations of the workflow (`previous`, `checksums`, `stage`, `pull`, `activate`,
+   `restore`, `stop-api`, `record`, `clear`) with validated arguments and nothing else, and
+   `stage` fetches `compose.prod.yaml` and `config/` of the SHA from `REACH_REPO_URL` itself,
+   refusing SHAs that are not on `main`. A leaked key can therefore neither open a shell nor
+   upload its own Compose file. The server needs `git` and outbound HTTPS to GitHub. Install
+   both scripts root-owned from the merged commit `MAIN_SHA` (LAN, as the administrator, from a
+   checkout of the repository), then restrict the key in
+   `~reach-deploy/.ssh/authorized_keys`:
+
+   ```sh
+   sudo install -d -m 0755 -o root -g root /opt/reach/bin
+   git show "$MAIN_SHA:infra/deploy/ssh-gate.sh" | sudo tee /opt/reach/bin/ssh-gate.sh >/dev/null
+   git show "$MAIN_SHA:infra/deploy/backend.sh" | sudo tee /opt/reach/bin/backend.sh >/dev/null
+   sudo chown root:root /opt/reach/bin/*.sh && sudo chmod 0755 /opt/reach/bin/*.sh
+   # one line in authorized_keys, the public key of DEPLOY_SSH_KEY:
+   # restrict,command="/opt/reach/bin/ssh-gate.sh" ssh-ed25519 AAAA… github-deploy
+   ```
+
+   The production job compares the server's copies with its own (`checksums`) before it
+   changes anything. When a release changes `ssh-gate.sh` or `backend.sh`, its first run stops
+   at that check: reinstall both from the merged commit as above and re-run the workflow.
 
 3. After the S1.5 PR merges, use its full merge SHA as `S15_SHA` to copy the tunnel's
    Compose spec over LAN. Use LAN DNS or the ProDesk address as `PRODESK_LAN`.
@@ -247,10 +284,11 @@ Set after the S0.5 PR has run once (Settings → Branches → `dev` → Require 
    ssh -o 'ProxyCommand=cloudflared access ssh --hostname %h' \
      -o BatchMode=yes -o StrictHostKeyChecking=yes -o HostKeyAlgorithms=ssh-ed25519 \
      -o IdentitiesOnly=yes -o "UserKnownHostsFile=$PINNED_KNOWN_HOSTS" \
-     -i "$DEPLOY_KEY_FILE" reach-deploy@ssh.reach-tuebingen.de true
+     -i "$DEPLOY_KEY_FILE" reach-deploy@ssh.reach-tuebingen.de previous
    ```
 
-   The check should exit successfully with no prompt. A client timeout or an Access login
+   The check should exit successfully with no prompt (the gate allows `previous`; a command
+   such as `true` or `id` must fail with `ssh-gate: operation not allowed`). A client timeout or an Access login
    prompt must be resolved before the release. Test this even when a browser login works.
    [Cloudflared service-token issue](https://github.com/cloudflare/cloudflared/issues/1674)
 
@@ -279,6 +317,22 @@ Set after the S0.5 PR has run once (Settings → Branches → `dev` → Require 
    Europe/Berlin, few other visitors on the site) under the same `flock`; a non-zero exit
    (3 = blocked, partial snapshot published) reaches the team through `FAILURE_WEBHOOK_URL`
    (notes N39).
+
+### Pipeline on the server
+
+The server has no repository checkout; stages run in the pipeline image of the active release,
+which gets only `DATABASE_URL_PIPELINE` (never the superuser connection):
+
+```sh
+sha=$(cut -d' ' -f1 /opt/reach/verified-release)
+REACH_RELEASE_SHA=$sha docker compose --project-name reach --env-file /opt/reach/.env \
+  -f "/opt/reach/releases/$sha/compose.prod.yaml" --profile pipeline run --rm pipeline <stage>
+```
+
+The Makefile's Docker targets (`up`, `refresh`, the tile and graph builds) drive `compose.yaml`
+and refuse to run with `REACH_ENVIRONMENT=production` (security review M9). The tile and graph
+builds have no production service yet, so the scheduled refresh (S3.1) needs a `refresh` on
+`compose.prod.yaml` before it can run here (notes N43).
 
 A power or internet outage takes the ProDesk offline. The Worker remains available and
 the application shows that the API is unreachable.

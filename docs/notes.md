@@ -124,7 +124,9 @@ with ~4 GB for this stage. **To do:** measure the city run on the server
 
 ## N12. The preview environment's Cloudflare token is usable from every branch
 
-**Status:** accepted (22 Nov 2026) · **Related:** docs/deployment.md, `ci.yml` `preview`
+**Status:** accepted (22 Nov 2026), replaced by N43 (7 Dec 2026: previews get their own
+Cloudflare account before the first production deploy) · **Related:** docs/deployment.md,
+`ci.yml` `preview`
 
 PR previews need `CLOUDFLARE_API_TOKEN` in the GitHub environment `preview`, which has no branch
 restriction. A workflow edited on any branch of this repository can read it, and the token can
@@ -973,3 +975,62 @@ sport categories as names without a card).
   `design.md` §6.2 (Rico) does not describe the place pins yet. The canvas pins are not reachable
   by keyboard; the trip markers of the open WG are.
 
+
+## N43. Security review before the first production deploy
+
+**Status:** open · **Related:** docs/deployment.md, `compose.prod.yaml`, `infra/deploy/`,
+architecture §9, §12, O19, O24
+
+*7 Dec 2026, Juju.* A read-only review of the repository (API, pipeline, frontend, Compose,
+workflows, git history, dependencies) found no critical issue: no SQL, command or path injection,
+no XSS, no secret in the working tree or the history, no known vulnerability in the Python
+packages or the shipped JavaScript. Juju asked to fix the high and medium findings without
+touching the frontend (branch `fix/juju-security-hardening`):
+
+- **H1** unbounded request content blocked the event loop (20,000 duplicate labels: 1.8 s per
+  request; 20,000 duplicate modes: about 620 MB). Duplicates are dropped, `labels` takes only
+  `grocery`, `campus_days` 0–7, no NaN or Infinity, the fit runs in the threadpool.
+- **H2** the deploy key could run any shell as a `docker` group member. It now runs only
+  `infra/deploy/ssh-gate.sh`, and the server fetches the release files of `main` itself.
+- **M1** `/api/place` could route hundreds of targets: profile checked first, at most
+  `api.place.max_targets`, deadline `api.place.timeout_s`, `api.place.rate_cost` tokens.
+- **M2** no body limit, the whole profile was the cache key: 413 above `api.max_body_bytes`,
+  SHA-256 key.
+- **M3/M4** behind the tunnel every client could share one rate-limit bucket; IPv6 clients could
+  rotate addresses. `client_ip_header: cf-connecting-ip`, start refused without trusted proxies
+  in production, one bucket per IPv6 /64.
+- **M5/M6** the project's npm packages ran in the jobs holding the deploy secrets or the
+  Cloudflare token: builds moved to jobs without secrets, Wrangler from a lockfile without
+  install scripts.
+- **M7** no memory limits, log rotation or privilege limits in `compose.prod.yaml`; **M8** the
+  PostGIS image still shipped PostgreSQL 18.1. Now `postgis/postgis:18-3.7` (PostgreSQL 18.7)
+  and all third-party images pinned by digest; `migrate` updates the extension.
+- **M9** the Makefile gave the superuser connection to every stage and its Docker targets would
+  run `compose.yaml` on the server: only `migrate`/`publish`/`run` get it, the Docker targets
+  stop with `REACH_ENVIRONMENT=production`.
+
+**Open before the first production deploy (people, not code):**
+
+- Install `ssh-gate.sh` and `backend.sh` root-owned and restrict the deploy key
+  (deployment.md, step 2a); set `REACH_ENVIRONMENT` and `REACH_REPO_URL` in the server `.env`.
+- A separate Cloudflare account for previews (M6, replaces N12).
+- Check once after the first deploy that the API sees client addresses through the tunnel
+  (CF-Connecting-IP); until then that is an assumption.
+
+**Not fixed (frontend, by decision):** M10, no security headers (`web/public/_headers` with CSP,
+`frame-ancestors`, `nosniff`, `Referrer-Policy`).
+
+**Low findings, open:** FastAPI docs (`/docs`, `/openapi.json`) public; `/api/health` shows
+version and build SHA and uvicorn sends `server: uvicorn`; `/api/place` and `/api/route` return
+engine error texts (internal OTP URL); the failure webhook URL can reach the log on HTTP errors
+(`notify.py`), and pipeline errors go to the webhook unfiltered; the cell id is in the uvicorn
+access log; `make tiles-build` sources a flag file from `data/`; downloads have no size limit;
+`/api/place` with `university_sports` answers 500 (`nearest_k: null`); `source_url` of listings
+is not checked for `https:`; `app_read` has no `statement_timeout`; a blocking DNS lookup in the
+rate limiter; GET endpoints have no rate limit or cache; unused repository secret
+`PROJECTS_TOKEN`; `main` lets admins bypass its protection; `http://localhost:5173` in the
+production CORS list; build cache in the image job; single-stage images without signature; no
+backup (S3.2); no Dependabot or audit in CI; WG-Gesucht images load from the source.
+
+**S3.1:** the tile and graph builds have no production service, so the scheduled `make refresh`
+of architecture §12 cannot run on the server as is; it needs a `refresh` on `compose.prod.yaml`.
