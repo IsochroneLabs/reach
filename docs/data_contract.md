@@ -1,6 +1,6 @@
 # Data contract — reach
 
-> **Status:** v1.7.0 draft (30 Nov 2026). Binding for the tables, files and API responses exchanged
+> **Status:** v1.8.1 draft (7 Dec 2026). Binding for the tables, files and API responses exchanged
 > between pipeline and API once a step implements them; every change needs confirmation
 > (AGENTS.md) and a data-contract test. Parts carried over from the archive are marked *(ported,
 > S0.4)*; result tables and API responses are fixed in S1.4 (pre-approved by Juju on 27 Nov 2026, review
@@ -76,7 +76,7 @@ of them in one transaction. Raw values only: the fit, rankings and reasons are d
 | `destination_types` | `destination_type` PK `text`, `label_en`, `label_de` `text`, `source` `text` (`osm`/`campus`/`labels`), `trip_window` `text`, `fine_time_min` `real`, `nearest_k` `smallint` (null = all) |
 | `destinations` | `destination_id` PK `text` (`<type>:<osm_id>`, campus `<type>:<key>`), `destination_type` `text`, `name` `text` (`''` if unnamed), `osm_id` `text`, `geom` `Point` (first routing point; parks are routed from all their access points and keep the shortest time) |
 | `destination_details` | `destination_id` PK `text` (of `destinations` or `destination_labels`), `opening_hours`, `website`, `wheelchair` `text` NULL (OSM tags as tagged), `open_in_window` `boolean` NULL (open at the type's trip window time; NULL = unknown) — notes N29 |
-| `place_media` | `destination_id` PK `text`, `provider` `text` (`google_maps`), `name`, `address`, `place_url`, `opening_hours` (OSM syntax), `website` `text` NULL, `rating` `real` NULL (0–5), `review_count` `integer` NULL, `match_distance_m` `real` NULL, `categories` `text` NULL ("; "-separated, as the source writes them), `business_status` `text` NULL (e.g. "Dauerhaft geschlossen"), `open_in_window` `boolean` NULL, `fetched_at` `timestamptz` — place details of the local Google Maps crawl (notes N38, N40); empty without a crawl snapshot on the computer that publishes |
+| `place_media` | `destination_id` PK `text`, `provider` `text` (`google_maps`), `name`, `address`, `place_url`, `opening_hours` (OSM syntax), `website` `text` NULL, `rating` `real` NULL (0–5), `review_count` `integer` NULL, `match_distance_m` `real` NULL, `categories` `text` NULL ("; "-separated, as the source writes them), `business_status` `text` NULL (e.g. "Dauerhaft geschlossen"), `open_in_window` `boolean` NULL, `fetched_at` `timestamptz` — place details of the local Google Maps crawl (notes N38, N40); empty unless `place_media.enabled` is on and the computer that publishes has a crawl snapshot (N43) |
 | `place_photos` | (`destination_id` → `place_media` ON DELETE CASCADE, `photo_index` `smallint`) PK, `content_type` `text`, `bytes` `bytea` — photos of the crawl in our own size; no review texts, no author names |
 | `destination_labels` | as `validate/destination_labels.parquet` below; `destination_id` PK, `osm_ids` `text`, `n_features` `integer`, `offered` `boolean`, `geom` `Point` |
 | `campus_sites` | teaching buildings (N31): `site_id` PK `text` (id in `config/campus_buildings.csv`), `name`, `address` `text`, `area` `text` (campus area of `config/campus.yaml`), `default_share` `real` (area share of `default_mix` split over the area's buildings by hours; 0 outside the mix), `geom` `Point` (the point the run routed to; `publish` fails if a programme names a building the run did not route); destination id `campus_site:<site_id>` |
@@ -168,11 +168,11 @@ source_name?}`:
 the campus trips are only the student's sites (programme, campus days or default mix); the OSM
 fields come from `destination_details` when the run has it (N29). `rating`, `review_count`,
 `address`, `place_url`, `photos`, `category` (the first of `categories`) and `business_status` (paths `/photos/{destination_id}/{index}` below the API base)
-come from `place_media` when the run has a row for the destination; its `website` and
+come from `place_media` when `place_media.enabled` is on and the run has a row for the destination (N43); its `website` and
 `opening_hours` only fill gaps in the OSM fields, then with `opening_hours_source: "google_maps"`
 (N40). `source_name` is the source's name of a place whose `name` is null (an unnamed OSM
 place, N42). `GET /api/photos/{destination_id}/{index}` answers the image bytes (`Cache-Control: public,
-max-age=86400`) or 404. **Place**: `{destination_id, destination_type, name, labels: [label], point}` with the same
+max-age=86400`) or 404 (always 404 while `place_media.enabled` is off, N43). **Place**: `{destination_id, destination_type, name, labels: [label], point}` with the same
 optional OSM and `place_media` fields as a Trip (`opening_hours`, `website`, `wheelchair`,
 `open_in_window`, `rating`, `review_count`, `photos`, `address`, `place_url`, `category`,
 `business_status`, `opening_hours_source`, `source_name`); `destination_id` is the row with crawled details, so
@@ -373,6 +373,7 @@ geocoding, the point (`POST /api/place`). Nothing of it is stored on the server.
 
 | Version | Date | Change | Why |
 |---|---|---|---|
+| v1.8.1 draft | 2026-12-07 | No schema change: `place_media`/`place_photos` are filled and the crawled Trip/Place fields and `GET /api/photos` served only with `place_media.enabled` | Rico, 7 Dec 2026: no Google data in the public app (notes N43) |
 | v1.8.0 draft | 2026-12-07 | API limits: 413 above `api.max_body_bytes`; FitRequest without duplicates, `labels` only `grocery`, `campus_days` 0–7, no NaN/Infinity; `/api/place` at most `api.place.max_targets` places, 504 after `api.place.timeout_s`, `api.place.rate_cost` tokens; 422 without the input | Security review before the first production deploy (notes N44, findings H1, M1, M2) |
 | v1.7.0 draft | 2026-11-30 | `GET /api/places` with Place; the app reads it instead of `GET /api/label-destinations` | Juju, 30 Nov 2026: every POI of the chosen categories clickable on the map with its Google details and a symbol per type (notes N42); Trip and Place `source_name` for unnamed OSM places |
 | v1.6.0 draft | 2026-11-30 | `place_media` (with `categories`, `business_status`) and `place_photos` in the run schema; Trip `rating`, `review_count`, `photos`, `address`, `place_url`, `opening_hours_source`; `GET /api/photos/{destination_id}/{index}` | Juju, 30 Nov 2026: show photo, rating, reviews, opening hours and address of every POI from the local Google Maps crawl (notes N40) |

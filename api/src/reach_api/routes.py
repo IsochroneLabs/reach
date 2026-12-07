@@ -214,7 +214,7 @@ async def all_places(d: D) -> list[dict[str, Any]]:
     The same list for everyone: the app picks the places of the student's types in the browser,
     so the profile never reaches the server.
     """
-    return await places(d.db)
+    return await places(d.db, with_media=d.config.place_media.enabled)
 
 
 @router.get("/campus-sites")
@@ -372,7 +372,7 @@ async def cell(cell_id: str, body: FitRequest, d: D) -> dict[str, Any]:
             MODES.index(t["mode"]),
         )
     )
-    await decorate(d.db, m, body.profile(), trips)
+    await decorate(d.db, m, body.profile(), trips, with_media=d.config.place_media.enabled)
     ci = m.cell_index[cell_id]
     district = m.district[ci]
     return {
@@ -418,7 +418,10 @@ WHERE destination_id = %(id)s AND photo_index = %(index)s
 
 @router.get("/photos/{destination_id}/{photo_index}")
 async def photo(destination_id: str, photo_index: int, d: D) -> Response:
-    """One photo of a place (notes N40), from the run: the browser never asks the source."""
+    """One photo of a place (notes N40), from the run: the browser never asks the source.
+    Off unless `place_media.enabled` (notes N43)."""
+    if not d.config.place_media.enabled:
+        raise HTTPException(404, "place photos are switched off (place_media.enabled)")
     exists = await d.db.fetch(Q_MEDIA_EXIST)
     if not (exists and exists[0]["ok"]):
         raise HTTPException(404, "this run has no place photos")
