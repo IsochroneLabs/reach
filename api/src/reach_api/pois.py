@@ -2,7 +2,8 @@
 details (opening hours, website, wheelchair) and the place details crawled from Google Maps
 (photos, rating, number of reviews, address, opening hours) so the app can show and label the
 places it routes to (notes N29, N40). Details come from `current.destination_details` and
-`current.place_media`; runs without those tables give points only. `places()` lists every place
+`current.place_media`; runs without those tables give points only. The crawled details are
+added only when `place_media.enabled` is on (notes N43). `places()` lists every place
 of every type (not the campus) with the same details, for the map's place pins (notes N42).
 """
 
@@ -53,9 +54,14 @@ def campus_shares(model: Model, profile: dict[str, Any]) -> dict[str, float]:
 
 
 async def decorate(
-    db: Database, model: Model, profile: dict[str, Any], trips: list[dict[str, Any]]
+    db: Database,
+    model: Model,
+    profile: dict[str, Any],
+    trips: list[dict[str, Any]],
+    with_media: bool = False,
 ) -> list[dict[str, Any]]:
-    """Add `point`, campus `share` and OSM details to each trip (in place, also returned)."""
+    """Add `point`, campus `share` and OSM details to each trip (in place, also returned); the
+    crawled place details only `with_media` (`place_media.enabled`, notes N43)."""
     ids = sorted({t["destination_id"] for t in trips})
     if not ids:
         return trips
@@ -63,7 +69,7 @@ async def decorate(
     with_details = bool(exists and exists[0]["ok"])
     rows = await db.fetch(Q_POINTS_DETAILS if with_details else Q_POINTS, {"ids": ids})
     info = {r["destination_id"]: r for r in rows}
-    media = await _media(db, ids)
+    media = await _media(db, ids) if with_media else {}
     shares = campus_shares(model, profile)
     for t in trips:
         r = info.get(t["destination_id"])
@@ -209,9 +215,10 @@ def merge_places(rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
     return sorted(out, key=lambda p: p["destination_id"])
 
 
-async def places(db: Database) -> list[dict[str, Any]]:
-    """Every place of the run except the campus, with details (GET /api/places, notes N42)."""
+async def places(db: Database, with_media: bool = False) -> list[dict[str, Any]]:
+    """Every place of the run except the campus, with details (GET /api/places, notes N42); the
+    crawled place details only `with_media` (`place_media.enabled`, notes N43)."""
     details = await db.fetch(Q_DETAILS_EXIST)
-    media = await db.fetch(Q_MEDIA_EXIST)
+    media = await db.fetch(Q_MEDIA_EXIST) if with_media else []
     sql = places_query(bool(details and details[0]["ok"]), bool(media and media[0]["ok"]))
     return merge_places(await db.fetch(sql, {"campus": CAMPUS}))

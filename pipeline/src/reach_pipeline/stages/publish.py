@@ -96,6 +96,12 @@ def report_frame(*reports: dict[str, Any]) -> pd.DataFrame:
     return pd.DataFrame(rows, columns=["check", "stage", "status", "value", "message"])
 
 
+def media_enabled(cfg: Config) -> bool:
+    """Whether `publish` loads the crawled place details: only with `place_media.enabled`, which
+    stays off in the repository and on the server (notes N43)."""
+    return cfg.place_media is not None and cfg.place_media.enabled
+
+
 def with_names(dest: gpd.GeoDataFrame, types: pd.DataFrame) -> gpd.GeoDataFrame:
     """The contract has `destinations.name` NOT NULL; unnamed OSM places get their type label."""
     out = dest.copy()
@@ -251,15 +257,18 @@ def tables(ctx: RunContext) -> dict[str, pd.DataFrame]:
     out["destination_details"] = osm_details.for_destinations(
         dest, lab, details, osm_details.window_times(ctx.config)
     )
-    # photos, rating, hours and address crawled from Google Maps, if this computer has a
-    # snapshot (notes N38, N40); otherwise both tables stay empty
-    ids_types = pd.concat(
-        [dest[["destination_id", "destination_type"]]]
-        + ([lab[["destination_id", "destination_type"]]] if lab is not None else [])
-    )
-    out["place_media"], out["place_photos"] = place_media.read(
-        ctx.config.data_dir / "places", ids_types, osm_details.window_times(ctx.config)
-    )
+    # photos, rating, hours and address crawled from Google Maps, only with `place_media.enabled`
+    # and a snapshot on this computer (notes N38, N40, N43); otherwise both tables stay empty
+    if media_enabled(ctx.config):
+        ids_types = pd.concat(
+            [dest[["destination_id", "destination_type"]]]
+            + ([lab[["destination_id", "destination_type"]]] if lab is not None else [])
+        )
+        out["place_media"], out["place_photos"] = place_media.read(
+            ctx.config.data_dir / "places", ids_types, osm_details.window_times(ctx.config)
+        )
+    else:
+        out["place_media"], out["place_photos"] = place_media.empty()
     return out
 
 
@@ -375,7 +384,11 @@ def run(ctx: RunContext) -> Manifest:
         config_input(ctx.config, CONFIG_SECTIONS),
         *file_inputs([*(p for p in paths.values() if p.exists()), *sql_files]),
         # crawled place details (N40): a new or resumed crawl alone is a reason to publish
-        *file_inputs(place_media.snapshot_files(cfg.data_dir / "places")),
+        *(
+            file_inputs(place_media.snapshot_files(cfg.data_dir / "places"))
+            if media_enabled(cfg)
+            else []
+        ),
     ]
     previous = read_manifest(stage_dir)
     if is_up_to_date(previous, inputs):

@@ -486,9 +486,12 @@ listings:
 # Place details (photos, rating, opening hours) of Google Maps for a local preview (notes N38).
 # Off here: run it with a local copy of this file that sets `enabled: true`, e.g.
 # `uv run python -m reach_pipeline.places.crawl --config <copy>`, then `… places.preview`.
-# Not part of `make refresh`, nothing goes into PostGIS or the app. Google's terms forbid the
-# scraping and the photos are not ours (N33, N38): the results stay on the computer that ran
-# it; the team decides on a licensed source (Places API or OSM + Wikimedia) for production.
+# The crawl is not part of `make refresh`. The same switch gates `publish` (snapshots under
+# data/places/ are loaded only when on) and the API (crawled details on trips and places,
+# GET /api/photos): off here and on the server, so nothing of Google reaches the public app
+# (N43). Google's terms forbid the scraping and the photos are not ours (N33, N38): the results
+# stay on the computer that ran it; the team decides on a licensed source (Places API or
+# OSM + Wikimedia) for production.
 place_media:
   enabled: false
   provider: google_maps
