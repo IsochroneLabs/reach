@@ -1,6 +1,6 @@
 [project]
 name = "reach-api"
-version = "0.0.0"
+version = "0.1.0"
 description = "reach API: health, reference data, fit and cell detail from the current schema; live routes"
 requires-python = ">=3.12"
 dependencies = [
