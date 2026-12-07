@@ -7,8 +7,20 @@ ssh_config="$RUNNER_TEMP/reach-ssh/config"
 wrangler="$RUNNER_TEMP/reach-wrangler/node_modules/.bin/wrangler"
 
 backend() {
-  # Operation names, SHAs and version IDs are validated before invoking the remote shell.
-  ssh -F "$ssh_config" reach-production bash -s -- "$@" < "$scripts/backend.sh"
+  # The deploy key's forced command (ssh-gate.sh on the server) reads the operation from the SSH
+  # command line, validates it again and runs the server's own backend.sh (review H2).
+  ssh -F "$ssh_config" reach-production "$*"
+}
+
+check_gate() {
+  # The server's gate and backend scripts are installed by hand: refuse to deploy with others.
+  local expected
+  expected=$(cd "$scripts" && sha256sum ssh-gate.sh backend.sh)
+  if [[ $(backend checksums) != "$expected" ]]; then
+    echo "::error::ssh-gate.sh or backend.sh on the server differ from this workflow's copy." \
+      "Reinstall them (docs/deployment.md, Deploy key)." >&2
+    return 1
+  fi
 }
 
 worker() {
@@ -101,9 +113,8 @@ EOF
   prepare)
     sha=$2
     previous=$3
-    bundle="$RUNNER_TEMP/reach-release.tar"
-    git -C "$RELEASE_TREE" archive --output="$bundle" "$sha" compose.prod.yaml config
-    scp -F "$ssh_config" "$bundle" "reach-production:/opt/reach/incoming-$sha.tar"
+    check_gate
+    # The server fetches compose.prod.yaml and config/ of $sha itself and refuses SHAs not on main.
     backend stage "$sha"
     backend pull "$sha"
     if [[ $previous != - && $previous != "$sha" ]]; then
@@ -117,11 +128,9 @@ EOF
     backend activate "$2"
     ;;
   verify)
+    # Served build SHA, API health and CORS. The browser smoke test runs in the next job, which
+    # has no secrets, because it executes the project's npm packages (review M5).
     verify "$2" "$3"
-    if [[ $2 == "$RELEASE_SHA" && $3 == "$RELEASE_SHA" ]]; then
-      (cd "$RELEASE_TREE/web" &&
-        BASE_URL="$WEB_URL" EXPECTED_SHA="$2" npm run test:e2e -- tests/smoke.spec.ts)
-    fi
     ;;
   record)
     version=${3:-}

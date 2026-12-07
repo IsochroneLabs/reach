@@ -1,0 +1,8 @@
+{
+  "name": "reach-deploy-clients",
+  "private": true,
+  "description": "Pinned Wrangler for the production job of deploy.yml (npm ci --ignore-scripts).",
+  "dependencies": {
+    "wrangler": "4.166.0"
+  }
+}
