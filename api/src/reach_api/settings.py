@@ -106,6 +106,15 @@ class Api(_Model):
     model_refresh_s: float = Field(ge=0)
 
 
+class PlaceMediaSwitch(BaseModel):
+    """`place_media.enabled` of the config: off, the API serves no crawled place details or
+    photos, even if a run has them (notes N38, N40, N43)."""
+
+    model_config = ConfigDict(extra="ignore", frozen=True)
+
+    enabled: bool = False
+
+
 class Config(BaseModel):
     """The API view of a config file: `api`, the engines and the few pipeline values the live
     route needs (F4.5). Other sections are ignored here."""
@@ -116,6 +125,7 @@ class Config(BaseModel):
     otp: LiveOtp | None = None
     routing_profiles: dict[str, RoutingProfile] = Field(default_factory=dict)
     destination_labels: DestinationLabels | None = None
+    place_media: PlaceMediaSwitch = Field(default_factory=PlaceMediaSwitch)
     timezone: str = "Europe/Berlin"
 
 

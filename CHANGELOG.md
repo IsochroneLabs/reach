@@ -4,6 +4,7 @@ All notable changes to this project are documented in this file.
 
 ## [Unreleased]
 
+- Google place details stay off in the hosted app (N43): `place_media.enabled` (off in the repository) now also decides whether `publish` loads crawled snapshots and whether the API adds them to trips and places and serves `GET /api/photos`
 - POI cards (N42): never cut off at the map edge (open where there is room, scroll inside), photo flush at the top with the photo count on it, a clearly visible round close button
 - Place pins (N42): every place of the student's destination types and sport/hobby categories is a round pin with its type's symbol from district zoom on, with the same card as a trip (photo, rating, address, opening hours; the source's name where OSM has none); the trip markers of an open WG show the symbol too; `GET /api/places` (data contract v1.7.0)
 - University buildings (N41): every building of a programme is outlined, also those merged into one destination; buildings mapped as OSM relations (Hörsaalzentrum Morgenstelle, university library, clinics) are on the map; neighbour houses in the old town no longer count as university buildings

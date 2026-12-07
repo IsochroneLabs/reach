@@ -112,3 +112,38 @@ def test_an_unnamed_place_gets_the_source_name_a_named_one_keeps_its_own() -> No
     assert by_id["sport:athletics:n1"]["name"] is None
     assert by_id["sport:athletics:n1"]["source_name"] == "TSV Test"
     assert "source_name" not in by_id["grocery:n2"]
+
+
+def test_place_media_is_off_in_the_repo_config_and_the_photo_route_says_404() -> None:
+    """Notes N43: with `place_media.enabled` off no crawled detail or photo leaves the API, even
+    if a run has the tables. The fake database has no `fetch`: the route must not query it."""
+    from fastapi.testclient import TestClient
+
+    from reach_api.main import create_app
+
+    from .conftest import FakeDatabase, make_deps
+
+    deps = make_deps(FakeDatabase())
+    assert deps.config.place_media.enabled is False
+    with TestClient(create_app(deps)) as client:
+        assert client.get("/api/photos/grocery%3An1/0").status_code == 404
+
+
+def test_without_the_switch_trips_and_places_never_read_the_crawled_tables() -> None:
+    import asyncio
+
+    from reach_api import pois
+
+    asked: list[str] = []
+
+    class Db:
+        async def fetch(self, query: str, params: object = None) -> list[dict]:
+            asked.append(query)
+            return [{"ok": True}] if query in (pois.Q_DETAILS_EXIST, pois.Q_MEDIA_EXIST) else []
+
+    asyncio.run(pois.places(Db()))  # type: ignore[arg-type]
+    assert pois.Q_MEDIA_EXIST not in asked
+    assert all("place_media" not in q for q in asked)
+    asked.clear()
+    asyncio.run(pois.places(Db(), with_media=True))  # type: ignore[arg-type]
+    assert pois.Q_MEDIA_EXIST in asked

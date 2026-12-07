@@ -899,7 +899,8 @@ computer that publishes has a crawl snapshot (`data/places/`, notes N38).
   (AGPL): proxies, the changed user agent, review texts, e-mails and phone numbers.
 - **Open:** Google's terms do not allow storing and showing their data in a public app; before the
   hosted app shows any of it the team needs the official Places API (with its attribution rules) or
-  another source. Until then this stays a local preview.
+  another source. Until then this stays a local preview. Since 7 Dec 2026 `place_media.enabled` also gates `publish` and the API
+  (N43).
 - **Resumed crawls (30 Nov, evening):** a newer `failed` search (no readable answer) no longer
   hides an older answer of the same place, and the snapshot files are inputs of `publish`, so a
   new or resumed crawl alone republishes. Before, 20 places lost their details after the first
@@ -973,3 +974,21 @@ sport categories as names without a card).
   `design.md` §6.2 (Rico) does not describe the place pins yet. The canvas pins are not reachable
   by keyboard; the trip markers of the open WG are.
 
+## N43. Google place details stay off in the hosted app
+
+*7 Dec 2026, Rico's decision when bringing #122 and #125 into `dev` (option b: merge the code,
+no Google data in production).* Before, `place_media.enabled: false` stopped only the crawl:
+`publish` loaded every snapshot under `data/places/` and the API served the details and
+`GET /api/photos/…` whenever a run had them. The repository is public and the app runs under the
+university's name, while Google's terms forbid scraping and the photos belong to third parties
+(N33, N38, N40).
+
+- The one switch now gates all three: the crawl, `publish` (no snapshot is read and none is an
+  input of the stage; `place_media` and `place_photos` stay empty) and the API (no crawled
+  fields on trips or places, `GET /api/photos/…` answers 404 without asking the database).
+- `config/config.yaml` keeps it off, so the server never shows Google data; the local preview of
+  N38/N40 works as before with a local copy of the config that sets `enabled: true`, for the
+  pipeline and for the API (`REACH_CONFIG`).
+- No schema change: the two tables exist in every run, as before without a snapshot.
+- **Open:** a licensed source for photos, ratings and hours (N38, "Decision open for
+  production"); the crawler code itself stays in the public repository.
