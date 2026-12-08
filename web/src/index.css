@@ -432,7 +432,8 @@ dialog.about::backdrop { background: rgb(17 17 17 / 40%); }
 .map-slope-ramp i { display: inline-block; width: 14px; height: 4px; vertical-align: middle; }
 .slope-3 { background: #e3b85c; } .slope-6 { background: #d9843e; } .slope-10 { background: #b8432f; }
 .map-slope-note { color: var(--muted); font-size: 0.7rem; }
-.bp-S .map-sun { top: auto; bottom: calc(32vh + 0.6rem); width: min(260px, calc(100vw - 32px)); }
+.bp-S .map-sun { width: min(260px, calc(100vw - 32px)); }
+.bp-S .map-sun-note { display: none; }
 .bp-S .map-slope-legend { display: none; }
 /* elevation profile of a live route in the WG's trips (N47) */
 .trip-profile td { padding-top: 0; }
