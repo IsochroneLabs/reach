@@ -13,11 +13,20 @@ and are served by the Vite dev server when `LGL3D_DIR` is set (never committed, 
                           the 1 km origin, Float32, Z absolute DHHN2016), see write_tile()
 - `manifest.json`         sources with SHA-256, data dates, licence, tiles, counts, run stats
 
-`check` compares the output with the DGM1 (building bases, terrain tiles) and prints the
-numbers for the PR. Run from the repository root:
+More layers, each its own command and manifest section (N46, N47):
 
-    uv run --package reach-pipeline python web/scripts/make-lgl3d.py build
-    uv run --package reach-pipeline python web/scripts/make-lgl3d.py check
+- `dom`    DOM1 surface → `dom/` Terrarium tiles for the relief of the drawn map
+- `dop`    DOP20 aerial image → `dop/` (`dop-zip` one ZIP at a time, `dop-pyramid` the zooms)
+- `trees`  single trees from nDOM = DOM1 - DGM1 → `t/{E}_{N}.bin`, see write_trees()
+- `slope`  gradient of the basemap's streets from the DGM1 → `slope.geojson`
+- `topo`   DTK10 topographic map → `topo/` (lossless WebP, z12-17)
+
+`check` compares the output with the DGM1 (building bases, terrain tiles) and prints the
+numbers for the PR. Run from the repository root (Pillow is needed for every command that reads
+or writes images: `--with pillow`, N46):
+
+    uv run --with pillow --package reach-pipeline python web/scripts/make-lgl3d.py build
+    uv run --with pillow --package reach-pipeline python web/scripts/make-lgl3d.py check
 """
 
 from __future__ import annotations
@@ -990,13 +999,15 @@ class DopSource:
         return out, ok
 
 
-def save_rgba(rgb: np.ndarray, alpha: np.ndarray, path: Path, quality: int) -> int:
+def save_rgba(
+    rgb: np.ndarray, alpha: np.ndarray, path: Path, quality: int, lossless: bool = False
+) -> int:
     from PIL import Image
 
     path.parent.mkdir(parents=True, exist_ok=True)
     a = np.dstack([np.clip(rgb + 0.5, 0, 255).astype(np.uint8), alpha.astype(np.uint8)])
     img = Image.fromarray(a, "RGBA") if alpha.min() < 255 else Image.fromarray(a[..., :3], "RGB")
-    img.save(path, "WEBP", quality=quality, method=4)
+    img.save(path, "WEBP", quality=quality, method=4, lossless=lossless)
     return path.stat().st_size
 
 
@@ -1173,6 +1184,498 @@ def dom(args: argparse.Namespace) -> None:
     )
 
 
+# ---- shared helpers for the extra layers --------------------------------------------------------
+
+BASE_GEOJSON = ROOT / "web/public/basemap/illustrated/base.geojson"
+
+
+def update_manifest(out: Path, key: str, value: dict) -> None:
+    """Set one section of data/lgl3d/manifest.json, read right before the write (other commands
+    may run at the same time and own other sections)."""
+    path = out / "manifest.json"
+    manifest = json.loads(path.read_text())
+    manifest[key] = value
+    path.write_text(json.dumps(manifest, indent=1, ensure_ascii=False))
+
+
+def to_utm(g: shapely.Geometry) -> shapely.Geometry:
+    return shapely.transform(g, lambda c: np.column_stack(TO_M.transform(c[:, 0], c[:, 1])))
+
+
+def base_polygons(kinds: set[str]) -> list[shapely.Polygon]:
+    """Polygons of the illustrated basemap with these `kind`s, in EPSG:25832."""
+    out = []
+    for f in json.loads(BASE_GEOJSON.read_text())["features"]:
+        if f["properties"].get("kind") in kinds and "Polygon" in f["geometry"]["type"]:
+            g = to_utm(shapely.geometry.shape(f["geometry"]))
+            out.extend(getattr(g, "geoms", [g]))
+    return out
+
+
+def raster_mask(polys: list[shapely.Polygon], e0: float, n1: float, w: int, h: int) -> np.ndarray:
+    """1 m mask (row j = N n1 - j - 0.5, column i = E e0 + i + 0.5) of the polygons, holes open."""
+    from PIL import Image, ImageDraw
+
+    img = Image.new("1", (w, h), 0)
+    draw = ImageDraw.Draw(img)
+    box = shapely.box(e0, n1 - h, e0 + w, n1)
+
+    def px(ring: shapely.LinearRing) -> list[tuple[float, float]]:
+        c = np.asarray(ring.coords)
+        return list(zip((c[:, 0] - e0 - 0.5).tolist(), (n1 - c[:, 1] - 0.5).tolist(), strict=True))
+
+    for p in polys:
+        if not p.intersects(box):
+            continue
+        draw.polygon(px(p.exterior), fill=1)
+        for hole in p.interiors:
+            draw.polygon(px(hole), fill=0)
+    return np.asarray(img, dtype=bool)
+
+
+def building_mask(out: Path, e0: float, n1: float, w: int, h: int) -> np.ndarray:
+    """1 m mask of the LoD2 ground polygons of our building tiles (b/), one metre wider."""
+    from PIL import Image, ImageDraw
+
+    img = Image.new("1", (w, h), 0)
+    draw = ImageDraw.Draw(img)
+    for ke in range(int(e0 // 1000), int((e0 + w) // 1000)):
+        for kn in range(int((n1 - h) // 1000), int(n1 // 1000)):
+            p = out / "b" / f"{ke}_{kn}.bin"
+            if not p.exists():
+                continue
+            _, d = read_tile(p)
+            pos = d["pos"].astype(np.float64)
+            cols = pos[:, 0] + ke * 1000 - e0 - 0.5
+            rows = n1 - (pos[:, 1] + kn * 1000) - 0.5
+            for a, b, c in d["tri"][d["tri_c"] == GROUND]:
+                draw.polygon([(cols[a], rows[a]), (cols[b], rows[b]), (cols[c], rows[c])], fill=1)
+    m = np.asarray(img, dtype=bool)
+    grown = m.copy()
+    grown[1:] |= m[:-1]
+    grown[:-1] |= m[1:]
+    grown[:, 1:] |= m[:, :-1]
+    grown[:, :-1] |= m[:, 1:]
+    return grown
+
+
+def tile_bbox_ll(ke: int, kn: int) -> list[float]:
+    lon, lat = TO_LL.transform(
+        [ke * 1000, ke * 1000 + 1000, ke * 1000, ke * 1000 + 1000],
+        [kn * 1000, kn * 1000, kn * 1000 + 1000, kn * 1000 + 1000],
+    )
+    return [round(min(lon), 6), round(min(lat), 6), round(max(lon), 6), round(max(lat), 6)]
+
+
+# ---- trees from the normalised surface model ----------------------------------------------------
+
+TREE_MAGIC = b"RLTR"
+TREE_MIN_H = 3.0  # nDOM above this (outside buildings) counts as a crown
+TREE_TOP_MIN_H = 4.0  # lowest crown top that becomes a tree
+TREE_WINDOW = 7  # a top is the highest point within 7 x 7 m: crowns stand >= 3 m apart
+TREE_MAX_R = 8  # metres, longest crown radius searched
+TREE_EDGE = 0.55  # the crown ends where the nDOM falls below this share of the top height
+DIRS = [(1, 0), (1, 1), (0, 1), (-1, 1), (-1, 0), (-1, -1), (0, -1), (1, -1)]
+
+
+def find_trees(
+    ndom: np.ndarray, blocked: np.ndarray
+) -> tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray]:
+    """Crown tops in a normalised surface model (DOM1 - DGM1, 1 m): rows, columns, heights and
+    crown radii. A top is the highest crown pixel within TREE_WINDOW; the radius is the mean
+    distance in 8 directions to where the nDOM drops below TREE_EDGE of the top (or a building)."""
+    veg = (ndom >= TREE_MIN_H) & ~blocked
+    h, w = ndom.shape
+    jj, ii = np.mgrid[0:h, 0:w]
+    # deterministic tie-breaker for flat tops, far below the 1 cm resolution of the DOM1
+    score = np.where(veg, ndom + ((ii * 7 + jj * 13) % 97) * 1e-6, -1.0)
+    k = TREE_WINDOW // 2
+    pad = np.pad(score, k, constant_values=-1.0)
+    mx = np.lib.stride_tricks.sliding_window_view(pad, (TREE_WINDOW, TREE_WINDOW)).max(axis=(2, 3))
+    top = veg & (score == mx) & (ndom >= TREE_TOP_MIN_H)
+    j, i = np.nonzero(top)
+    ht = ndom[j, i]
+    reach = np.zeros((len(j), len(DIRS)))
+    for d, (dx, dy) in enumerate(DIRS):
+        step = math.hypot(dx, dy)
+        alive = np.ones(len(j), dtype=bool)
+        for s in range(1, TREE_MAX_R + 1):
+            jy = np.clip(j + dy * s, 0, h - 1)
+            ix = np.clip(i + dx * s, 0, w - 1)
+            end = (ndom[jy, ix] < TREE_EDGE * ht) | blocked[jy, ix]
+            reach[alive & end, d] = (s - 0.5) * step
+            alive &= ~end
+        reach[alive, d] = TREE_MAX_R
+    r = np.clip(reach.mean(axis=1), 1.0, np.minimum(TREE_MAX_R, 0.45 * ht + 1.0))
+    return j, i, ht, r
+
+
+def write_trees(path: Path, header: dict, rows: np.ndarray) -> int:
+    """ "RLTR", uint32 version, uint32 header length, header JSON (space padded to 4 bytes),
+    Float32 [count * 5]: x, y (metres from the 1 km origin, EPSG:25832), ground z (DGM1,
+    DHHN2016), height above ground and crown radius (m)."""
+    hj = json.dumps(header, separators=(",", ":")).encode()
+    hj += b" " * (-len(hj) % 4)
+    blob = TREE_MAGIC + struct.pack("<II", VERSION, len(hj)) + hj + rows.astype("<f4").tobytes()
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_bytes(blob)
+    return len(blob)
+
+
+def trees(args: argparse.Namespace) -> None:
+    """Single trees from nDOM = DOM1 - DGM1 (both 1 m, DHHN2016) outside LoD2 buildings and
+    outside the basemap's forests (drawn as relief there), one t/{E}_{N}.bin per 1 km; `trees`
+    in the manifest. Each 2 km ZIP pair is done alone, so the memory stays small."""
+    t0 = time.time()
+    raw, out = Path(args.lgl), Path(args.out)
+    forests = base_polygons({"forest"})
+    tiles, total, size, dates = [], 0, 0, set()
+    for dgm_zip in sorted(raw.glob("dgm1/*.zip")):
+        dom_zip = raw / "dom1" / dgm_zip.name.replace("dgm1_", "dom1_")
+        if not dom_zip.exists():
+            log.warning("trees: no DOM1 for %s", dgm_zip.name)
+            continue
+        ground = read_dgm([dgm_zip])
+        surface = read_grid_tif([dom_zip], DOM_NAME, "DOM1")
+        if (ground.e0, ground.n1, ground.z.shape) != (surface.e0, surface.n1, surface.z.shape):
+            raise SystemExit(f"{dgm_zip.name}: DGM1 and DOM1 grids differ")
+        dates |= {m.get("Aktualitaet") for m in surface.meta if m.get("Aktualitaet")}
+        h, w = ground.z.shape
+        ndom = np.nan_to_num(surface.z - ground.z, nan=0.0)
+        blocked = building_mask(out, ground.e0, ground.n1, w, h) | raster_mask(
+            forests, ground.e0, ground.n1, w, h
+        )
+        j, i, ht, r = find_trees(ndom, blocked)
+        e = ground.e0 + i + 0.5
+        n = ground.n1 - j - 0.5
+        z = ground.z[j, i]
+        ok = np.isfinite(z)
+        for ke in range(int(ground.e0 // 1000), int((ground.e0 + w) // 1000)):
+            for kn in range(int((ground.n1 - h) // 1000), int(ground.n1 // 1000)):
+                sel = ok & (e // 1000 == ke) & (n // 1000 == kn)
+                rows = np.column_stack(
+                    [e[sel] - ke * 1000, n[sel] - kn * 1000, z[sel], ht[sel], r[sel]]
+                ).round(2)
+                lon, lat, _ = lnglat_poly(ke * 1000.0, kn * 1000.0)
+                header = {
+                    "origin": [ke * 1000.0, kn * 1000.0],
+                    "lnglat": {"lon": lon, "lat": lat},
+                    "count": int(sel.sum()),
+                }
+                name = f"t/{ke}_{kn}.bin"
+                nbytes = write_trees(out / name, header, rows)
+                tiles.append(
+                    {
+                        "file": name,
+                        "origin": header["origin"],
+                        "bbox": tile_bbox_ll(ke, kn),
+                        "count": header["count"],
+                        "bytes": nbytes,
+                    }
+                )
+                total += header["count"]
+                size += nbytes
+        log.info("trees %s: %d, peak %.0f MB", dgm_zip.name, len(j), peak_rss_mb())
+    update_manifest(
+        out,
+        "trees",
+        {
+            "tiles": tiles,
+            "count": total,
+            "bytes": size,
+            "date": sorted(dates),
+            "params": {
+                "min_height_m": TREE_MIN_H,
+                "top_min_height_m": TREE_TOP_MIN_H,
+                "window_m": TREE_WINDOW,
+                "crown_edge_share": TREE_EDGE,
+                "max_radius_m": TREE_MAX_R,
+                "excluded": "LoD2 ground polygons (+1 m) and forest polygons of base.geojson",
+            },
+            "run": {"seconds": round(time.time() - t0, 1), "peak_rss_mb": round(peak_rss_mb())},
+        },
+    )
+    log.info("trees done in %.0f s: %d trees, %.1f MB", time.time() - t0, total, size / 1e6)
+
+
+# ---- slope of the streets -----------------------------------------------------------------------
+
+SLOPE_PIECE_M = 20.0  # streets are cut into pieces of at most this length
+SLOPE_MIN = 3.0  # flatter pieces are not written (percent)
+SLOPE_GAP_M = 12.0  # pieces this close to water or rail are left out: bridges read as dips
+SLOPE_MAX = {"major": 15.0, "minor": 30.0, "path": 30.0}  # steeper = an overpass in the DGM1
+
+
+def slope(args: argparse.Namespace) -> None:
+    """Gradient of every street of the basemap from the DGM1: pieces of <= 20 m, heights at both
+    ends (bilinear, 1 m), written to slope.geojson when >= 3 %; `slope` in the manifest. The DGM1
+    is the bare ground, so pieces near rivers and rail (bridges, underpasses) are skipped."""
+    t0 = time.time()
+    raw, out = Path(args.lgl), Path(args.out)
+    lines, classes, gaps = [], [], []
+    for f in json.loads(BASE_GEOJSON.read_text())["features"]:
+        kind, cls, geom = f["properties"].get("kind"), f["properties"].get("class"), f["geometry"]
+        if kind in ("water", "rail") or (kind == "waterway" and cls != "stream"):
+            gaps.append(to_utm(shapely.geometry.shape(geom)))
+        if kind == "road" and geom["type"] == "LineString" and len(geom["coordinates"]) > 1:
+            lines.append(to_utm(shapely.geometry.shape(geom)))
+            classes.append(cls or "minor")
+    starts, ends, piece_class = [], [], []
+    for line, cls in zip(lines, classes, strict=True):
+        c = np.asarray(line.coords)[:, :2]
+        along = np.concatenate([[0.0], np.cumsum(np.hypot(*np.diff(c, axis=0).T))])
+        k = max(1, math.ceil(along[-1] / SLOPE_PIECE_M))
+        d = np.linspace(0, along[-1], k + 1)
+        pts = np.column_stack([np.interp(d, along, c[:, 0]), np.interp(d, along, c[:, 1])])
+        starts.append(pts[:-1])
+        ends.append(pts[1:])
+        piece_class += [cls] * k
+    a, b = np.concatenate(starts), np.concatenate(ends)
+    pieces = shapely.linestrings(np.stack([a, b], axis=1))
+    near = np.zeros(len(pieces), dtype=bool)
+    index = shapely.STRtree(shapely.buffer(np.array(gaps, dtype=object), SLOPE_GAP_M))
+    near[np.unique(index.query(pieces, predicate="intersects")[0])] = True
+    za = np.full(len(a), np.nan)
+    zb = np.full(len(b), np.nan)
+    for zp in sorted(raw.glob("dgm1/*.zip")):
+        dgm = read_dgm([zp])
+        for pts, z in ((a, za), (b, zb)):
+            s = dgm.sample(pts[:, 0], pts[:, 1])
+            z[np.isfinite(s)] = s[np.isfinite(s)]
+    length = np.hypot(*(b - a).T)
+    grade = np.abs(zb - za) / np.maximum(length, 0.1) * 100
+    cap = np.array([SLOPE_MAX.get(c, 30.0) for c in piece_class])
+    measured = np.isfinite(grade) & ~near & (length >= 5)
+    keep = measured & (grade >= SLOPE_MIN) & (grade <= cap)
+    lon_a, lat_a = TO_LL.transform(a[keep, 0], a[keep, 1])
+    lon_b, lat_b = TO_LL.transform(b[keep, 0], b[keep, 1])
+    features = [
+        {
+            "type": "Feature",
+            "properties": {"g": round(float(g), 1)},
+            "geometry": {
+                "type": "LineString",
+                "coordinates": [[round(x0, 6), round(y0, 6)], [round(x1, 6), round(y1, 6)]],
+            },
+        }
+        for g, x0, y0, x1, y1 in zip(grade[keep], lon_a, lat_a, lon_b, lat_b, strict=True)
+    ]
+    path = out / "slope.geojson"
+    fc = {"type": "FeatureCollection", "features": features}
+    path.write_text(json.dumps(fc, separators=(",", ":")))
+    update_manifest(
+        out,
+        "slope",
+        {
+            "file": "slope.geojson",
+            "pieces": len(pieces),
+            "measured": int(measured.sum()),
+            "written": len(features),
+            "skipped_near_water_or_rail": int(near.sum()),
+            "skipped_too_steep": int((measured & (grade > cap)).sum()),
+            "bytes": path.stat().st_size,
+            "params": {
+                "piece_m": SLOPE_PIECE_M,
+                "min_percent": SLOPE_MIN,
+                "gap_m": SLOPE_GAP_M,
+                "max_percent": SLOPE_MAX,
+            },
+            "run": {"seconds": round(time.time() - t0, 1), "peak_rss_mb": round(peak_rss_mb())},
+        },
+    )
+    log.info(
+        "slope done in %.0f s: %d of %d pieces >= %.0f %%, %.1f MB",
+        time.time() - t0,
+        len(features),
+        len(pieces),
+        SLOPE_MIN,
+        path.stat().st_size / 1e6,
+    )
+
+
+# ---- topographic map (DTK10) --------------------------------------------------------------------
+
+TOPO_NAME = re.compile(r"dtk10_32(\d{3})_(\d{4})_5_bw_col\.tif$")
+TOPO_PX = 0.5  # metres per pixel of the DTK10 sheets
+TOPO_ZMAX = 17  # 0.40 m per pixel at Tübingen
+
+
+class TopoSource:
+    """The 5 km DTK10 colour sheets (10000 x 10000 palette images, EPSG:25832), read on demand;
+    kept as palette indices (100 MB per sheet instead of 300 MB RGB)."""
+
+    def __init__(self, zips: list[Path], cache: int = 4):
+        self.index: dict[tuple[int, int], tuple[Path, str, float, float]] = {}
+        self.meta: list[dict] = []
+        for zp in zips:
+            with zipfile.ZipFile(zp) as zf:
+                for name in zf.namelist():
+                    m = TOPO_NAME.search(name)
+                    if not m:
+                        continue
+                    tfw = [float(v) for v in zf.read(name[:-4] + ".tfw").decode().split()]
+                    ke, kn = int(m[1]), int(m[2])
+                    centre = (ke * 1000 + TOPO_PX / 2, (kn + 5) * 1000 - TOPO_PX / 2)
+                    if tfw[:4] != [TOPO_PX, 0.0, 0.0, -TOPO_PX] or not np.allclose(
+                        tfw[4:], centre, atol=1e-3
+                    ):
+                        raise SystemExit(f"{name}: unexpected world file {tfw}")
+                    csv_name = name.replace("_col.tif", ".csv")
+                    head, row = zf.read(csv_name).decode().strip().splitlines()[:2]
+                    keys = [k.strip() for k in head.split(";")]
+                    meta = dict(zip(keys, [v.strip() for v in row.split(";")], strict=True))
+                    if meta.get("Georeferenzierung") != "25832":
+                        raise SystemExit(f"{name}: unexpected CRS {meta}")
+                    self.meta.append(meta)
+                    self.index[(ke, kn)] = (zp, name, *centre)
+        if not self.index:
+            raise SystemExit("no DTK10 _col.tif sheets found")
+        self.cache: dict[tuple[int, int], tuple[np.ndarray, np.ndarray]] = {}
+        self.order: list[tuple[int, int]] = []
+        self.size = cache
+
+    def sheet(self, key: tuple[int, int]) -> tuple[np.ndarray, np.ndarray] | None:
+        if key not in self.index:
+            return None
+        if key not in self.cache:
+            from PIL import Image
+
+            zp, name, _, _ = self.index[key]
+            with zipfile.ZipFile(zp) as zf:
+                Image.MAX_IMAGE_PIXELS = 2 * 10000 * 10000  # official sheets, not a bomb
+                img = Image.open(io.BytesIO(zf.read(name)))
+                img.load()
+            if img.mode != "P":
+                img = img.convert("RGB").quantize(256)
+            pal = np.asarray(img.getpalette()[: 3 * 256], dtype=np.float32)
+            pal = np.pad(pal, (0, 768 - len(pal))).reshape(256, 3)
+            self.cache[key] = (np.asarray(img), pal)
+            self.order.append(key)
+            if len(self.order) > self.size:
+                self.cache.pop(self.order.pop(0), None)
+        return self.cache[key]
+
+    def sample(self, e: np.ndarray, n: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+        """Bilinear RGB (between the palette colours) and whether the point is on a sheet."""
+        out = np.zeros(e.shape + (3,), dtype=np.float32)
+        ok = np.zeros(e.shape, dtype=bool)
+        ke = (np.floor(e / 5000) * 5).astype(np.int64)
+        kn = (np.floor(n / 5000) * 5).astype(np.int64)
+        for key in set(zip(ke.ravel().tolist(), kn.ravel().tolist(), strict=True)):
+            s = self.sheet(key)
+            if s is None:
+                continue
+            idx, pal = s
+            sel = (ke == key[0]) & (kn == key[1])
+            _, _, x0, y0 = self.index[key]
+            fx = np.clip((e[sel] - x0) / TOPO_PX, 0, idx.shape[1] - 1.001)
+            fy = np.clip((y0 - n[sel]) / TOPO_PX, 0, idx.shape[0] - 1.001)
+            i, j = fx.astype(np.int64), fy.astype(np.int64)
+            tx, ty = (fx - i)[:, None], (fy - j)[:, None]
+            a = pal[idx[j, i]] * (1 - tx) + pal[idx[j, i + 1]] * tx
+            b = pal[idx[j + 1, i]] * (1 - tx) + pal[idx[j + 1, i + 1]] * tx
+            out[sel] = a * (1 - ty) + b * ty
+            ok[sel] = True
+        return out, ok
+
+
+def downsample(root: Path, zmax: int, minzoom: int, save) -> dict[int, int]:
+    """Zooms zmax-1..minzoom from the tiles on disk (2 x 2 children, box filter)."""
+    from PIL import Image
+
+    present = {(int(p.parent.name), int(p.stem)) for p in (root / str(zmax)).glob("*/*.webp")}
+    zooms = {zmax: len(present)}
+    for z in range(zmax - 1, minzoom - 1, -1):
+        child, present = present, set()
+        for px, py in sorted({(x // 2, y // 2) for x, y in child}):
+            canvas = Image.new("RGBA", (2 * TILE_PX, 2 * TILE_PX), (0, 0, 0, 0))
+            for dx in (0, 1):
+                for dy in (0, 1):
+                    cx, cy = 2 * px + dx, 2 * py + dy
+                    if (cx, cy) in child:
+                        im = Image.open(root / str(z + 1) / str(cx) / f"{cy}.webp").convert("RGBA")
+                        canvas.paste(im, (dx * TILE_PX, dy * TILE_PX))
+            small = np.asarray(canvas.resize((TILE_PX, TILE_PX), Image.Resampling.BOX))
+            save(
+                small[..., :3].astype(np.float32),
+                small[..., 3],
+                root / str(z) / str(px) / f"{py}.webp",
+            )
+            present.add((px, py))
+        zooms[z] = len(present)
+        log.info("%s z%d: %d tiles", root.name, z, len(present))
+    return zooms
+
+
+def topo(args: argparse.Namespace) -> None:
+    """DTK10 colour sheets → Web Mercator tiles (512 px, lossless WebP: lines and lettering stay
+    sharp) z{topo-minzoom}-17 in topo/; `topo` in the manifest."""
+    t0 = time.time()
+    raw, out = Path(args.lgl), Path(args.out)
+    zips = sorted(raw.glob("dtk10/*.zip"))
+    sources = [known_source(raw, zp) for zp in zips]
+    src = TopoSource(zips)
+    root = out / "topo"
+    done: set[tuple[int, int]] = set()
+    for ke, kn in sorted(src.index):  # sheet by sheet, so the sheet cache holds
+        lon, lat = TO_LL.transform(
+            [ke * 1000, (ke + 5) * 1000, ke * 1000, (ke + 5) * 1000],
+            [kn * 1000, kn * 1000, (kn + 5) * 1000, (kn + 5) * 1000],
+        )
+        x0, x1, y0, y1 = tile_range((min(lon), min(lat), max(lon), max(lat)), TOPO_ZMAX)
+        for y in range(y0, y1 + 1):
+            for x in range(x0, x1 + 1):
+                if (x, y) in done:
+                    continue
+                lo, la = pixel_lnglat(TOPO_ZMAX, x, y)
+                e, n = TO_M.transform(lo, la)
+                rgb, ok = src.sample(e, n)
+                if not ok.any():
+                    continue
+                save_rgba(rgb, ok * 255.0, root / str(TOPO_ZMAX) / str(x) / f"{y}.webp", 100, True)
+                done.add((x, y))
+        log.info(
+            "topo sheet %d_%d: %d tiles so far, peak %.0f MB", ke, kn, len(done), peak_rss_mb()
+        )
+    zooms = downsample(
+        root, TOPO_ZMAX, args.topo_minzoom, lambda rgb, a, p: save_rgba(rgb, a, p, 100, True)
+    )
+    e0 = min(k[0] for k in src.index) * 1000
+    n0 = min(k[1] for k in src.index) * 1000
+    e1 = (max(k[0] for k in src.index) + 5) * 1000
+    n1 = (max(k[1] for k in src.index) + 5) * 1000
+    lon, lat = TO_LL.transform([e0, e1, e0, e1], [n0, n0, n1, n1])
+    size = sum(p.stat().st_size for p in root.glob("*/*/*.webp"))
+    update_manifest(
+        out,
+        "topo",
+        {
+            "tileSize": TILE_PX,
+            "format": "webp",
+            "lossless": True,
+            "minzoom": args.topo_minzoom,
+            "maxzoom": TOPO_ZMAX,
+            "bbox": [
+                round(min(lon), 6),
+                round(min(lat), 6),
+                round(max(lon), 6),
+                round(max(lat), 6),
+            ],
+            "date": sorted(
+                {m["Spitzenaktualitaet"] for m in src.meta if m.get("Spitzenaktualitaet")}
+            ),
+            "tiles_per_zoom": {str(k): v for k, v in sorted(zooms.items())},
+            "tiles": sum(zooms.values()),
+            "bytes": size,
+            "sources": sources,
+            "run": {"seconds": round(time.time() - t0, 1), "peak_rss_mb": round(peak_rss_mb())},
+        },
+    )
+    log.info(
+        "topo done in %.0f s: %d tiles, %.0f MB", time.time() - t0, sum(zooms.values()), size / 1e6
+    )
+
+
 # ---- check --------------------------------------------------------------------------------------
 
 
@@ -1311,7 +1814,20 @@ def check(args: argparse.Namespace) -> None:
 
 def main() -> None:
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawTextHelpFormatter)
-    p.add_argument("command", choices=["build", "dop", "dop-zip", "dop-pyramid", "dom", "check"])
+    p.add_argument(
+        "command",
+        choices=[
+            "build",
+            "dop",
+            "dop-zip",
+            "dop-pyramid",
+            "dom",
+            "trees",
+            "slope",
+            "topo",
+            "check",
+        ],
+    )
     p.add_argument("--lgl", default=str(ROOT / "data/raw/lgl"), help="downloaded LGL ZIPs")
     p.add_argument("--out", default=str(ROOT / "data/lgl3d"), help="output folder")
     p.add_argument(
@@ -1327,10 +1843,18 @@ def main() -> None:
     p.add_argument("--dom-minzoom", type=int, default=12, help="dom: lowest zoom")
     p.add_argument("--zip", help="dop-zip: the DOP20 ZIP to tile")
     p.add_argument("--quality", type=int, default=82, help="dop: WebP quality")
+    p.add_argument("--topo-minzoom", type=int, default=12, help="topo: lowest zoom")
     p.add_argument("--points", type=int, default=1000, help="check: random terrain points")
     args = p.parse_args()
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
-    commands = {"build": build, "dom": dom, "check": check}
+    commands = {
+        "build": build,
+        "dom": dom,
+        "trees": trees,
+        "slope": slope,
+        "topo": topo,
+        "check": check,
+    }
     commands.get(args.command, dop)(args)
 
 

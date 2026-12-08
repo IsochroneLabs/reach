@@ -207,6 +207,57 @@ def test_triangles_keep_the_polygon_orientation():
         assert (np.sign(n) == expected).all()
 
 
+def cone(shape: tuple[int, int], j: int, i: int, h: float, r: float) -> np.ndarray:
+    jj, ii = np.mgrid[0 : shape[0], 0 : shape[1]]
+    return np.clip(h * (1 - np.hypot(jj - j, ii - i) / r), 0, None)
+
+
+def test_trees_are_the_crown_tops_outside_buildings():
+    """Two crowns of 12 m and 8 m, and a 10 m building that is not a tree (N47)."""
+    mod = load_script()
+    shape = (80, 80)
+    ndom = np.maximum(cone(shape, 20, 20, 12.0, 6.0), cone(shape, 50, 45, 8.0, 4.0))
+    blocked = np.zeros(shape, dtype=bool)
+    ndom[60:70, 60:72] = 10.0
+    blocked[60:70, 60:72] = True
+    j, i, h, r = mod.find_trees(ndom, blocked)
+    found = sorted(zip(j.tolist(), i.tolist(), h.round(2).tolist(), strict=True))
+    assert found == [
+        (20, 20, 12.0),
+        (50, 45, 8.0),
+    ]
+    # the crown ends where the height falls below 55 % of the top: a radius of 2.7 m for the
+    # 6 m cone, 1.8 m for the 4 m one (in whole metres along 8 directions, so roughly)
+    big, small = r[np.argsort(-h)]
+    assert 2.0 <= big <= 3.6
+    assert 1.0 <= small <= 2.6
+
+
+def test_low_vegetation_and_close_tops_are_not_trees():
+    mod = load_script()
+    shape = (40, 40)
+    # a 3.5 m hedge is vegetation but no tree; two tops 2 m apart are one crown
+    ndom = np.full(shape, 3.5)
+    ndom = np.maximum(ndom, cone(shape, 20, 20, 9.0, 5.0))
+    ndom = np.maximum(ndom, cone(shape, 20, 22, 8.5, 5.0))
+    j, _, h, _ = mod.find_trees(ndom, np.zeros(shape, dtype=bool))
+    assert len(j) == 1 and h[0] == pytest.approx(9.0)
+
+
+def test_tree_tiles_round_trip(tmp_path):
+    mod = load_script()
+    rows = np.array([[10.5, 20.5, 330.12, 12.3, 3.5], [999.5, 0.5, 401.0, 4.2, 1.0]])
+    header = {"origin": [504000.0, 5372000.0], "lnglat": {"lon": [9], "lat": [48]}, "count": 2}
+    n = mod.write_trees(tmp_path / "t.bin", header, rows)
+    buf = (tmp_path / "t.bin").read_bytes()
+    assert len(buf) == n and buf[:4] == b"RLTR"
+    hl = int.from_bytes(buf[8:12], "little")
+    assert json.loads(buf[12 : 12 + hl]) == header
+    assert (12 + hl) % 4 == 0
+    back = np.frombuffer(buf, dtype="<f4", offset=12 + hl).reshape(-1, 5)
+    assert np.allclose(back, rows, atol=1e-4)
+
+
 if __name__ == "__main__":  # regenerate web/tests/fixtures/lgl3d (see pack)
     import tempfile
 
