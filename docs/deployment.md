@@ -355,7 +355,9 @@ runs the sequence below over admin SSH as `reach-deploy` (`sudo -iu reach-deploy
 Keep the deployment idle for the duration of the refresh. The builders use the same pinned
 images as the running release and write into staging directories. Only the routing services
 are recreated. The pipeline uses the existing `pipeline_write` role and `publish` switches
-`current` after result validation succeeds.
+`current` after result validation succeeds. The citywide input validation in the first
+production run reached 5,862 MB peak RSS, so the sequence gives that stage a 7 GB container
+limit using the existing Compose override.
 
 Run this in Bash. Keep the UTC run ID printed at the start. To resume, set `REACH_RUN_ID` to
 that ID before rerunning. The pipeline reuses completed stages when their inputs match.
@@ -385,7 +387,7 @@ stage() {
     --user "$(id -u):$(id -g)" pipeline "$@" --run-id "$run_id"
 }
 stage acquire
-stage validate
+REACH_MEM_PIPELINE=7g stage validate
 stage tiles check
 valhalla_dir="$REACH_DATA_DIR/valhalla"
 flag="$run_dir/tiles/rebuild_needed"
