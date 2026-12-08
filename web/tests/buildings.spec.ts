@@ -29,11 +29,17 @@ test('a click on a university building shows which building it is', async ({ pag
   // the open WG hides the grid; zoom in on the old town and the valley campus
   await expect(page.getByTestId('listing-detail')).toBeVisible()
   await page.getByRole('button', { name: 'Zoom in' }).click()
-  await page.waitForTimeout(800)
-  const point = await findBuilding(page)
-  await page.mouse.click(point.x, point.y)
+  // the zoom must have ended, or the building found moves away before the click (under load)
+  await page.waitForFunction(() => {
+    const m = (globalThis as unknown as { __reachMap?: { isMoving(): boolean } }).__reachMap
+    return !!m && !m.isMoving()
+  })
   const card = page.getByTestId('building-card')
-  await expect(card).toBeVisible()
+  await expect(async () => {
+    const point = await findBuilding(page)
+    await page.mouse.click(point.x, point.y)
+    await expect(card).toBeVisible({ timeout: 2000 })
+  }).toPass({ timeout: 20_000 })
   await expect(card.locator('.poi-card-title')).not.toBeEmpty()
   // the WG detail stays open: the click was the building's, not a cell's
   await expect(page.getByTestId('listing-detail')).toBeVisible()

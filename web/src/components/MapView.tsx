@@ -472,6 +472,8 @@ export function MapView({
     for (const id of ['fitwash', 'cells-fill', 'cells-nodata', 'cells-outline']) {
       if (map.current.getLayer(id)) map.current.setLayoutProperty(id, 'visibility', visibility)
     }
+    // a hidden layer gets no mouseleave: the hand of a cell under the pointer would stay
+    if (!showCells) map.current.getCanvas().style.cursor = ''
   }, [ready, showCells])
 
   // 3D or flat (map toggle)
