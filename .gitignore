@@ -1,1 +1,30 @@
 .DS_Store
+
+# Python / uv
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+.ruff_cache/
+
+# secrets
+.env
+
+# local data and pipeline outputs (never committed)
+data/
+
+# frontend / build output
+node_modules/
+dist/
+build/
+
+# LaTeX build files of the slide decks (sources and the final PDF are committed)
+slides/**/*.aux
+slides/**/*.fdb_latexmk
+slides/**/*.fls
+slides/**/*.log
+slides/**/*.nav
+slides/**/*.out
+slides/**/*.snm
+slides/**/*.synctex.gz
+slides/**/*.toc

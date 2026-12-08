@@ -1,0 +1,260 @@
+programme,degree,subject,basis,courses,hours,buildings,shares
+bachelor-aegyptologie,Bachelor,Ägyptologie,compulsory,5,10.0,burgsteige-11-schloss-hohentuebingen,1.000
+bachelor-allgemeine-rhetorik,Bachelor,Allgemeine Rhetorik,compulsory,17,34.0,brechtbau-neuphilologikum-wilhelmstrasse-50,1.000
+bachelor-allgemeine-sprachwissenschaft,Bachelor,Allgemeine Sprachwissenschaft,all,21,82.0,wilhelmstrasse-19|hoelderlinstrasse-12-eckgebaeude-mit-sigwartstrasse-10|ruemelinstrasse-19-23|geschwister-scholl-platz|lothar-meyer-bau-wilhelmstrasse-56|nauklerstrasse-35|hoelderlinstrasse-5-kupferbau|schleichstrasse-4,0.189|0.162|0.162|0.108|0.108|0.108|0.081|0.081
+bachelor-altorientalische-philologie,Bachelor,Altorientalische Philologie,compulsory,10,21.0,burgsteige-11-schloss-hohentuebingen,1.000
+bachelor-anglistik-amerikanistik,Bachelor,Anglistik / Amerikanistik,all,63,138.7,brechtbau-neuphilologikum-wilhelmstrasse-50,1.000
+bachelor-biochemie,Bachelor,Biochemie,all,26,64.0,auf-der-morgenstelle-16|auf-der-morgenstelle-32-34,0.568|0.432
+bachelor-bioinformatik,Bachelor,Bioinformatik,compulsory,18,195.2,auf-der-morgenstelle-16|auf-der-morgenstelle-10|auf-der-morgenstelle-28|auf-der-morgenstelle-3,0.498|0.246|0.150|0.107
+bachelor-biologie,Bachelor,Biologie,compulsory,18,52.5,auf-der-morgenstelle-16|auf-der-morgenstelle-3|auf-der-morgenstelle-28,0.509|0.299|0.192
+bachelor-chemie,Bachelor,Chemie,compulsory,20,43.0,auf-der-morgenstelle-16|auf-der-morgenstelle-10|auf-der-morgenstelle-28,0.822|0.120|0.058
+bachelor-computerlinguistik-computational-linguistics,Bachelor,Computerlinguistik / Computational Linguistics,all,28,116.0,wilhelmstrasse-19|hoelderlinstrasse-12-eckgebaeude-mit-sigwartstrasse-10|ruemelinstrasse-19-23|geschwister-scholl-platz|lothar-meyer-bau-wilhelmstrasse-56|nauklerstrasse-35|hoelderlinstrasse-5-kupferbau|schleichstrasse-4,0.321|0.189|0.132|0.094|0.075|0.075|0.057|0.057
+bachelor-deutsch-als-zweitsprache-sprachdiagnostik-und-sprachfoerderung,Bachelor,Deutsch als Zweitsprache: Sprachdiagnostik und Sprachförderung,compulsory,14,28.0,brechtbau-neuphilologikum-wilhelmstrasse-50|hoelderlinstrasse-5-kupferbau,0.857|0.143
+bachelor-economics-and-business-administration,Bachelor,Economics and Business Administration,compulsory,44,135.2,mohlstrasse-36|hoelderlinstrasse-5-kupferbau|nauklerstrasse-47,0.473|0.294|0.234
+bachelor-empirische-bildungsforschung-und-paedagogische-psychologie,Bachelor,Empirische Bildungsforschung und Pädagogische Psychologie,compulsory,17,32.0,hoelderlinstrasse-5-kupferbau|europastrasse-6|hoelderlinstrasse-12-eckgebaeude-mit-sigwartstrasse-10|bursagasse-1|geschwister-scholl-platz,0.438|0.312|0.125|0.062|0.062
+bachelor-empirische-kulturwissenschaft,Bachelor,Empirische Kulturwissenschaft,compulsory,10,20.5,burgsteige-11-schloss-hohentuebingen|geschwister-scholl-platz,0.805|0.195
+bachelor-english-and-american-studies,Bachelor,English and American Studies,compulsory,47,108.7,brechtbau-neuphilologikum-wilhelmstrasse-50,1.000
+bachelor-erziehungswissenschaft,Bachelor,Erziehungswissenschaft,all,19,41.7,bursagasse-1|hoelderlinstrasse-5-kupferbau|geschwister-scholl-platz,0.520|0.384|0.096
+bachelor-erziehungswissenschaft-und-soziale-arbeit-erwachsenenbildung,Bachelor,Erziehungswissenschaft und Soziale Arbeit/Erwachsenenbildung,all,53,113.4,bursagasse-1|hoelderlinstrasse-5-kupferbau|geschwister-scholl-platz|burgsteige-11-schloss-hohentuebingen|liebermeisterstrasse-12-bis-16,0.432|0.264|0.187|0.061|0.056
+bachelor-ethnologie-social-and-cultural-anthropology,Bachelor,Ethnologie / Social and Cultural Anthropology,compulsory,14,21.0,burgsteige-11-schloss-hohentuebingen|geschwister-scholl-platz,0.714|0.286
+bachelor-franzoesisch,Bachelor,Französisch,compulsory,24,47.8,brechtbau-neuphilologikum-wilhelmstrasse-50,1.000
+bachelor-geographie,Bachelor,Geographie,compulsory,25,63.6,ruemelinstrasse-19-23|auf-der-morgenstelle-16|hoelderlinstrasse-12-eckgebaeude-mit-sigwartstrasse-10,0.472|0.318|0.211
+bachelor-geooekologie,Bachelor,Geoökologie,compulsory,23,67.0,schnarrenbergstrasse-94-96|auf-der-morgenstelle-16|hoelderlinstrasse-12-eckgebaeude-mit-sigwartstrasse-10,0.501|0.408|0.091
+bachelor-geowissenschaften,Bachelor,Geowissenschaften,compulsory,22,61.0,schnarrenbergstrasse-94-96|auf-der-morgenstelle-16|hoelderlinstrasse-12-eckgebaeude-mit-sigwartstrasse-10,0.618|0.232|0.150
+bachelor-germanistik,Bachelor,Germanistik,compulsory,58,116.0,brechtbau-neuphilologikum-wilhelmstrasse-50,1.000
+bachelor-geschichtswissenschaft,Bachelor,Geschichtswissenschaft,compulsory,85,195.0,hegelbau-wilhelmstrasse-36|keplerstrasse-2,0.862|0.138
+bachelor-gesundheitsfoerderung,Bachelor,Gesundheitsförderung,compulsory,30,58.8,wilhelmstrasse-124|lothar-meyer-bau-wilhelmstrasse-56,0.762|0.238
+bachelor-griechisch,Bachelor,Griechisch,compulsory,21,50.5,hegelbau-wilhelmstrasse-36|keplerstrasse-2,0.845|0.155
+bachelor-indologie-south-asian-studies,Bachelor,Indologie/South Asian Studies,compulsory,13,22.5,nauklerstrasse-35|keplerstrasse-2,0.822|0.178
+bachelor-informatik,Bachelor,Informatik,compulsory,30,282.5,auf-der-morgenstelle-16|auf-der-morgenstelle-10|auf-der-morgenstelle-28|maria-von-linden-strasse-1|sand-1|auf-der-morgenstelle-3,0.407|0.200|0.131|0.102|0.084|0.077
+bachelor-interdisciplinary-american-studies,Bachelor,Interdisciplinary American Studies,compulsory,17,41.2,brechtbau-neuphilologikum-wilhelmstrasse-50,1.000
+bachelor-interdisciplinary-american-studies-with-an-integrated-year-abroad,Bachelor,Interdisciplinary American Studies with an integrated year abroad,compulsory,17,41.2,brechtbau-neuphilologikum-wilhelmstrasse-50,1.000
+bachelor-interdisziplinaere-amerikastudien,Bachelor,Interdisziplinäre Amerikastudien,all,22,52.2,brechtbau-neuphilologikum-wilhelmstrasse-50|hoelderlinstrasse-5-kupferbau,0.565|0.435
+bachelor-interdisziplinaere-amerikastudien-mit-integriertem-auslandsjahr,Bachelor,Interdisziplinäre Amerikastudien mit integriertem Auslandsjahr,all,22,52.2,brechtbau-neuphilologikum-wilhelmstrasse-50|hoelderlinstrasse-5-kupferbau,0.565|0.435
+bachelor-international-business-administration,Bachelor,International Business Administration,compulsory,48,150.0,mohlstrasse-36|hoelderlinstrasse-5-kupferbau|nauklerstrasse-47,0.494|0.262|0.244
+bachelor-international-economics,Bachelor,International Economics,compulsory,126,375.8,brechtbau-neuphilologikum-wilhelmstrasse-50|mohlstrasse-36|hoelderlinstrasse-5-kupferbau|nauklerstrasse-47|liebermeisterstrasse-18,0.637|0.111|0.094|0.091|0.067
+bachelor-internationale-literaturen,Bachelor,Internationale Literaturen,compulsory,87,174.0,brechtbau-neuphilologikum-wilhelmstrasse-50|hegelbau-wilhelmstrasse-36,0.867|0.133
+bachelor-islamische-theologie,Bachelor,Islamische Theologie,compulsory,19,50.0,liebermeisterstrasse-18|liebermeisterstrasse-12-bis-16,0.920|0.080
+bachelor-italienisch,Bachelor,Italienisch,compulsory,20,41.0,brechtbau-neuphilologikum-wilhelmstrasse-50,1.000
+bachelor-japanologie-japanese-studies,Bachelor,Japanologie/Japanese Studies,compulsory,15,33.2,wilhelmstrasse-90|hoelderlinstrasse-12-eckgebaeude-mit-sigwartstrasse-10|nauklerstrasse-35|lothar-meyer-bau-wilhelmstrasse-56,0.669|0.180|0.090|0.060
+bachelor-judaistik,Bachelor,Judaistik,compulsory,76,203.8,liebermeisterstrasse-12-bis-16|brechtbau-neuphilologikum-wilhelmstrasse-50|liebermeisterstrasse-18|wilhelmstrasse-113,0.449|0.242|0.202|0.107
+bachelor-katholische-theologie,Bachelor,Katholische Theologie,compulsory,28,58.0,liebermeisterstrasse-12-bis-16|liebermeisterstrasse-18,0.897|0.103
+bachelor-klassische-archaeologie,Bachelor,Klassische Archäologie,compulsory,13,32.0,burgsteige-11-schloss-hohentuebingen|hegelbau-wilhelmstrasse-36|keplerstrasse-2,0.406|0.375|0.219
+bachelor-kognitionswissenschaft,Bachelor,Kognitionswissenschaft,compulsory,40,258.0,auf-der-morgenstelle-16|auf-der-morgenstelle-10|auf-der-morgenstelle-28|schleichstrasse-4|auf-der-morgenstelle-3,0.423|0.226|0.147|0.125|0.079
+bachelor-koreanistik,Bachelor,Koreanistik,all,1,2.0,wilhelmstrasse-133|ruemelinstrasse-19-23,0.667|0.333
+bachelor-koreanistik-korean-studies,Bachelor,Koreanistik/Korean Studies,compulsory,10,32.0,wilhelmstrasse-133|hoelderlinstrasse-12-eckgebaeude-mit-sigwartstrasse-10|ruemelinstrasse-19-23|geschwister-scholl-platz,0.749|0.098|0.087|0.066
+bachelor-kunstgeschichte,Bachelor,Kunstgeschichte,compulsory,19,39.5,bursagasse-1|geschwister-scholl-platz|liebermeisterstrasse-12-bis-16,0.899|0.051|0.051
+bachelor-latein,Bachelor,Latein,compulsory,21,55.0,hegelbau-wilhelmstrasse-36|keplerstrasse-2,0.824|0.176
+bachelor-lateinamerikastudien,Bachelor,Lateinamerikastudien,compulsory,27,55.2,brechtbau-neuphilologikum-wilhelmstrasse-50,1.000
+bachelor-mathematik,Bachelor,Mathematik,compulsory,47,153.9,auf-der-morgenstelle-10|auf-der-morgenstelle-16,0.741|0.259
+bachelor-medieninformatik,Bachelor,Medieninformatik,all,74,438.5,auf-der-morgenstelle-16|maria-von-linden-strasse-1|sand-1|auf-der-morgenstelle-10|auf-der-morgenstelle-28|auf-der-morgenstelle-3|sand-6-7,0.306|0.189|0.156|0.140|0.091|0.059|0.059
+bachelor-medienwissenschaft,Bachelor,Medienwissenschaft,all,34,71.0,brechtbau-neuphilologikum-wilhelmstrasse-50|geschwister-scholl-platz,0.942|0.058
+bachelor-medizininformatik,Bachelor,Medizininformatik,compulsory,14,128.0,auf-der-morgenstelle-16|auf-der-morgenstelle-10|auf-der-morgenstelle-28|auf-der-morgenstelle-3,0.508|0.271|0.136|0.085
+bachelor-medizintechnik,Bachelor,Medizintechnik,compulsory,11,29.5,auf-der-morgenstelle-16|auf-der-morgenstelle-10|maria-von-linden-strasse-6|maria-von-linden-strasse-1|sand-1,0.593|0.136|0.136|0.068|0.068
+bachelor-molekulare-medizin,Bachelor,Molekulare Medizin,compulsory,5,13.2,auf-der-morgenstelle-16|hoelderlinstrasse-5-kupferbau|auf-der-morgenstelle-3,0.472|0.340|0.189
+bachelor-musikwissenschaft,Bachelor,Musikwissenschaft,compulsory,12,24.0,schulberg-2,1.000
+bachelor-nano-science,Bachelor,Nano-Science,compulsory,20,67.0,auf-der-morgenstelle-16|auf-der-morgenstelle-10|auf-der-morgenstelle-3,0.529|0.315|0.156
+bachelor-of-education-biologie,Bachelor of Education,Biologie,compulsory,18,49.1,auf-der-morgenstelle-16|auf-der-morgenstelle-28|auf-der-morgenstelle-3,0.448|0.389|0.163
+bachelor-of-education-chemie,Bachelor of Education,Chemie,compulsory,14,30.5,auf-der-morgenstelle-16|auf-der-morgenstelle-28|auf-der-morgenstelle-10,0.574|0.262|0.164
+bachelor-of-education-chinesisch,Bachelor of Education,Chinesisch,compulsory,11,40.0,wilhelmstrasse-133|keplerstrasse-2|ruemelinstrasse-19-23|alte-physik-gmelinstrasse-6|brechtbau-neuphilologikum-wilhelmstrasse-50|hoelderlinstrasse-5-kupferbau|nauklerstrasse-35,0.550|0.150|0.100|0.050|0.050|0.050|0.050
+bachelor-of-education-deutsch,Bachelor of Education,Deutsch,compulsory,95,191.8,brechtbau-neuphilologikum-wilhelmstrasse-50,1.000
+bachelor-of-education-englisch,Bachelor of Education,Englisch,compulsory,90,198.2,brechtbau-neuphilologikum-wilhelmstrasse-50,1.000
+bachelor-of-education-evangelische-theologie,Bachelor of Education,Evangelische Theologie,compulsory,55,121.5,liebermeisterstrasse-12-bis-16|liebermeisterstrasse-18,0.915|0.085
+bachelor-of-education-franzoesisch,Bachelor of Education,Französisch,all,40,97.2,brechtbau-neuphilologikum-wilhelmstrasse-50,1.000
+bachelor-of-education-geographie,Bachelor of Education,Geographie,compulsory,16,32.0,ruemelinstrasse-19-23|hoelderlinstrasse-12-eckgebaeude-mit-sigwartstrasse-10,0.672|0.328
+bachelor-of-education-geschichte,Bachelor of Education,Geschichte,all,111,251.0,hegelbau-wilhelmstrasse-36|keplerstrasse-2,0.882|0.118
+bachelor-of-education-griechisch,Bachelor of Education,Griechisch,all,17,35.0,hegelbau-wilhelmstrasse-36|alte-physik-gmelinstrasse-6|keplerstrasse-2,0.886|0.057|0.057
+bachelor-of-education-informatik,Bachelor of Education,Informatik,compulsory,9,171.0,auf-der-morgenstelle-16|auf-der-morgenstelle-10|auf-der-morgenstelle-28|auf-der-morgenstelle-3,0.479|0.255|0.170|0.097
+bachelor-of-education-islamische-religionslehre,Bachelor of Education,Islamische Religionslehre,all,25,62.0,liebermeisterstrasse-18|liebermeisterstrasse-12-bis-16,0.839|0.161
+bachelor-of-education-italienisch,Bachelor of Education,Italienisch,all,33,83.0,brechtbau-neuphilologikum-wilhelmstrasse-50,1.000
+bachelor-of-education-katholische-theologie,Bachelor of Education,Katholische Theologie,compulsory,39,81.0,liebermeisterstrasse-12-bis-16|liebermeisterstrasse-18,0.852|0.148
+bachelor-of-education-latein,Bachelor of Education,Latein,compulsory,21,42.0,hegelbau-wilhelmstrasse-36,1.000
+bachelor-of-education-mathematik,Bachelor of Education,Mathematik,compulsory,21,54.2,auf-der-morgenstelle-10|auf-der-morgenstelle-16,0.542|0.458
+bachelor-of-education-naturwissenschaft-und-technik,Bachelor of Education,Naturwissenschaft und Technik,all,14,37.5,auf-der-morgenstelle-16|auf-der-morgenstelle-10|auf-der-morgenstelle-28|hoelderlinstrasse-12-eckgebaeude-mit-sigwartstrasse-10|ruemelinstrasse-19-23,0.543|0.297|0.053|0.053|0.053
+bachelor-of-education-philosophie-ethik,Bachelor of Education,Philosophie/Ethik,all,41,88.5,bursagasse-1|liebermeisterstrasse-12-bis-16|hoelderlinstrasse-5-kupferbau,0.820|0.097|0.083
+bachelor-of-education-physik,Bachelor of Education,Physik,compulsory,9,57.0,auf-der-morgenstelle-16|auf-der-morgenstelle-10,0.525|0.475
+bachelor-of-education-politikwissenschaft,Bachelor of Education,Politikwissenschaft,compulsory,50,104.0,melanchthonstrasse-36|keplerstrasse-2|geschwister-scholl-platz|alte-physik-gmelinstrasse-6|hoelderlinstrasse-12-eckgebaeude-mit-sigwartstrasse-10|nauklerstrasse-47|mohlstrasse-36,0.312|0.158|0.156|0.116|0.093|0.093|0.073
+bachelor-of-education-russisch,Bachelor of Education,Russisch,all,18,42.5,brechtbau-neuphilologikum-wilhelmstrasse-50,1.000
+bachelor-of-education-spanisch,Bachelor of Education,Spanisch,compulsory,28,59.5,brechtbau-neuphilologikum-wilhelmstrasse-50,1.000
+bachelor-of-education-sportwissenschaft,Bachelor of Education,Sportwissenschaft,compulsory,32,56.8,wilhelmstrasse-124|lothar-meyer-bau-wilhelmstrasse-56|sand-6-7,0.657|0.206|0.137
+bachelor-of-education-wirtschaftswissenschaft,Bachelor of Education,Wirtschaftswissenschaft,compulsory,16,40.0,hoelderlinstrasse-5-kupferbau|mohlstrasse-36|lothar-meyer-bau-wilhelmstrasse-56|geschwister-scholl-platz|hoelderlinstrasse-12-eckgebaeude-mit-sigwartstrasse-10,0.492|0.254|0.097|0.090|0.067
+bachelor-philosophie,Bachelor,Philosophie,compulsory,34,72.0,bursagasse-1|liebermeisterstrasse-12-bis-16|hoelderlinstrasse-5-kupferbau|geschwister-scholl-platz,0.748|0.104|0.089|0.059
+bachelor-physik,Bachelor,Physik,compulsory,20,109.5,auf-der-morgenstelle-10|auf-der-morgenstelle-16,0.518|0.482
+bachelor-politikwissenschaft,Bachelor,Politikwissenschaft,compulsory,22,48.0,melanchthonstrasse-36|geschwister-scholl-platz|keplerstrasse-2|mohlstrasse-36|hoelderlinstrasse-5-kupferbau|lothar-meyer-bau-wilhelmstrasse-56|hoelderlinstrasse-12-eckgebaeude-mit-sigwartstrasse-10,0.333|0.185|0.136|0.105|0.093|0.093|0.056
+bachelor-psychologie,Bachelor,Psychologie,compulsory,20,45.0,hoelderlinstrasse-5-kupferbau|schleichstrasse-4,0.667|0.333
+bachelor-psychologie-polyvalent,Bachelor,Psychologie - polyvalent,compulsory,16,38.0,hoelderlinstrasse-5-kupferbau|schleichstrasse-4|geschwister-scholl-platz|liebermeisterstrasse-12-bis-16,0.684|0.211|0.053|0.053
+bachelor-religionswissenschaft,Bachelor,Religionswissenschaft,compulsory,18,35.5,keplerstrasse-2|nauklerstrasse-35|liebermeisterstrasse-12-bis-16|hoelderlinstrasse-12-eckgebaeude-mit-sigwartstrasse-10,0.529|0.294|0.118|0.059
+bachelor-sinologie-chinese-studies,Bachelor,Sinologie/Chinese Studies,compulsory,12,42.0,wilhelmstrasse-133|keplerstrasse-2|ruemelinstrasse-19-23,0.722|0.167|0.111
+bachelor-sinologie-chinese-studies-mit-berufspraktischem-schwerpunkt,Bachelor,Sinologie/Chinese Studies mit berufspraktischem Schwerpunkt,compulsory,12,42.0,wilhelmstrasse-133|keplerstrasse-2|ruemelinstrasse-19-23,0.722|0.167|0.111
+bachelor-slavistik,Bachelor,Slavistik,compulsory,15,54.8,brechtbau-neuphilologikum-wilhelmstrasse-50,1.000
+bachelor-soziale-arbeit-und-weiterbildung,Bachelor,Soziale Arbeit und Weiterbildung,compulsory,17,34.0,hoelderlinstrasse-5-kupferbau|bursagasse-1,0.668|0.332
+bachelor-soziologie,Bachelor,Soziologie,compulsory,20,42.0,hegelbau-wilhelmstrasse-36|hoelderlinstrasse-5-kupferbau|geschwister-scholl-platz,0.737|0.158|0.105
+bachelor-spanisch,Bachelor,Spanisch,compulsory,26,53.2,brechtbau-neuphilologikum-wilhelmstrasse-50,1.000
+bachelor-sportmanagement,Bachelor,Sportmanagement,compulsory,35,72.8,wilhelmstrasse-124|lothar-meyer-bau-wilhelmstrasse-56|hoelderlinstrasse-5-kupferbau,0.658|0.179|0.163
+bachelor-sportpublizistik,Bachelor,Sportpublizistik,all,25,47.8,wilhelmstrasse-124|lothar-meyer-bau-wilhelmstrasse-56,0.815|0.185
+bachelor-sportwissenschaft-mit-dem-profil-coaching-im-sport,Bachelor,Sportwissenschaft mit dem Profil Coaching im Sport,compulsory,29,56.8,wilhelmstrasse-124|lothar-meyer-bau-wilhelmstrasse-56,0.791|0.209
+bachelor-sportwissenschaft-mit-dem-profil-medien-und-kommunikation,Bachelor,Sportwissenschaft mit dem Profil Medien und Kommunikation,compulsory,39,76.8,wilhelmstrasse-124|brechtbau-neuphilologikum-wilhelmstrasse-50|lothar-meyer-bau-wilhelmstrasse-56,0.636|0.204|0.160
+bachelor-sprachen-geschichte-und-kulturen-des-nahen-ostens,Bachelor,"Sprachen, Geschichte und Kulturen des Nahen Ostens",compulsory,22,62.0,liebermeisterstrasse-18|wilhelmstrasse-113|liebermeisterstrasse-12-bis-16,0.448|0.310|0.241
+bachelor-umweltnaturwissenschaften,Bachelor,Umweltnaturwissenschaften,compulsory,24,62.0,schnarrenbergstrasse-94-96|auf-der-morgenstelle-16,0.674|0.326
+bachelor-ur-und-fruehgeschichtliche-archaeologie-und-archaeologie-des-mittelalters,Bachelor,Ur- und Frühgeschichtliche Archäologie und Archäologie des Mittelalters,compulsory,14,30.0,burgsteige-11-schloss-hohentuebingen|ruemelinstrasse-19-23,0.867|0.133
+bachelor-vorderasiatische-archaeologie-und-palaestina-archaeologie,Bachelor,Vorderasiatische Archäologie und Palästina-Archäologie,compulsory,4,7.0,burgsteige-11-schloss-hohentuebingen,1.000
+magister-magistra-theologiae-katholische-theologie,Magister / Magistra Theologiae,Katholische Theologie,all,56,108.0,liebermeisterstrasse-12-bis-16|liebermeisterstrasse-18,0.885|0.115
+master-accounting-and-finance,Master,Accounting and Finance,all,51,285.2,mohlstrasse-36|auf-der-morgenstelle-16|auf-der-morgenstelle-10|geschwister-scholl-platz|auf-der-morgenstelle-3,0.308|0.281|0.212|0.116|0.084
+master-advanced-biochemistry,Master,Advanced Biochemistry,compulsory,3,5.5,auf-der-morgenstelle-32-34,1.000
+master-advanced-quantum-physics,Master,Advanced Quantum Physics,compulsory,6,14.0,auf-der-morgenstelle-10,1.000
+master-aegyptologie,Master,Ägyptologie,all,21,49.0,burgsteige-11-schloss-hohentuebingen|brechtbau-neuphilologikum-wilhelmstrasse-50|schulberg-2|hintere-grabenstr-26,0.419|0.392|0.108|0.081
+master-allgemeine-rhetorik,Master,Allgemeine Rhetorik,compulsory,9,18.0,brechtbau-neuphilologikum-wilhelmstrasse-50,1.000
+master-allgemeine-sprachwissenschaft,Master,Allgemeine Sprachwissenschaft,all,20,63.0,hoelderlinstrasse-12-eckgebaeude-mit-sigwartstrasse-10|geschwister-scholl-platz|lothar-meyer-bau-wilhelmstrasse-56|nauklerstrasse-35|hoelderlinstrasse-5-kupferbau|schleichstrasse-4|wilhelmstrasse-19|wilhelmstrasse-26,0.259|0.148|0.148|0.148|0.074|0.074|0.074|0.074
+master-altorientalische-philologie,Master,Altorientalische Philologie,all,20,50.5,brechtbau-neuphilologikum-wilhelmstrasse-50|hegelbau-wilhelmstrasse-36|keplerstrasse-2|burgsteige-11-schloss-hohentuebingen|hintere-grabenstr-26,0.312|0.301|0.194|0.129|0.065
+master-american-studies,Master,American Studies,compulsory,12,26.0,brechtbau-neuphilologikum-wilhelmstrasse-50|liebermeisterstrasse-12-bis-16,0.923|0.077
+master-applied-environmental-geoscience-aeg,Master,Applied & Environmental Geoscience (AEG),compulsory,10,36.0,schnarrenbergstrasse-94-96,1.000
+master-archaeological-sciences-and-human-evolution,Master,Archaeological Sciences and Human Evolution,compulsory,34,68.0,hoelderlinstrasse-12-eckgebaeude-mit-sigwartstrasse-10|ruemelinstrasse-19-23|burgsteige-11-schloss-hohentuebingen,0.412|0.338|0.250
+master-archaeologie-des-mittelalters,Master,Archäologie des Mittelalters,all,3,7.0,hegelbau-wilhelmstrasse-36|burgsteige-11-schloss-hohentuebingen|keplerstrasse-2,0.429|0.286|0.286
+master-archaeologie-des-mittelalters-und-der-neuzeit,Master,Archäologie des Mittelalters und der Neuzeit,all,26,63.0,burgsteige-11-schloss-hohentuebingen|brechtbau-neuphilologikum-wilhelmstrasse-50|hegelbau-wilhelmstrasse-36|keplerstrasse-2|schulberg-2,0.394|0.279|0.173|0.077|0.077
+master-archaeology,Master,Archaeology,compulsory,2,4.0,burgsteige-11-schloss-hohentuebingen,1.000
+master-astro-and-particle-physics,Master,Astro and Particle Physics,compulsory,18,44.0,auf-der-morgenstelle-10|auf-der-morgenstelle-16|sand-1,0.704|0.202|0.093
+master-bildung-und-erziehung-kultur-politik-gesellschaft,Master,Bildung und Erziehung: Kultur - Politik- Gesellschaft,compulsory,6,12.0,bursagasse-1,1.000
+master-biochemistry,Master,Biochemistry,all,6,12.5,auf-der-morgenstelle-32-34|hintere-grabenstr-26|auf-der-morgenstelle-16|maria-von-linden-strasse-1,0.440|0.240|0.160|0.160
+master-biodiversity-ecology-and-evolution,Master,"Biodiversity, Ecology and Evolution",all,29,145.2,auf-der-morgenstelle-3|auf-der-morgenstelle-28|auf-der-morgenstelle-16|auf-der-morgenstelle-32-34,0.473|0.268|0.192|0.067
+master-bioinformatik-bioinformatics,Master,Bioinformatik/Bioinformatics,compulsory,5,19.0,maria-von-linden-strasse-1|sand-13-und-14|auf-der-morgenstelle-3|sand-1|sand-6-7|auf-der-morgenstelle-10,0.316|0.316|0.105|0.105|0.105|0.053
+master-biomedical-technologies,Master,Biomedical Technologies,compulsory,1,4.0,maria-von-linden-strasse-6|sand-1,0.500|0.500
+master-cellular-and-immunological-biosciences-from-single-cells-to-plants-animals-and-humans,Master,"Cellular and Immunological Biosciences - From Single Cells to Plants, Animals, and Humans",all,25,124.2,auf-der-morgenstelle-3|auf-der-morgenstelle-28|auf-der-morgenstelle-16|auf-der-morgenstelle-32-34,0.551|0.217|0.154|0.078
+master-cellular-and-molecular-neuroscience,Master,Cellular and Molecular Neuroscience,compulsory,2,10.0,maria-von-linden-strasse-1|maria-von-linden-strasse-6,0.800|0.200
+master-chemie,Master,Chemie,compulsory,26,57.5,auf-der-morgenstelle-28|auf-der-morgenstelle-16|auf-der-morgenstelle-32-34,0.542|0.393|0.065
+master-comparative-middle-east-politics-and-society-cmeps,Master,Comparative & Middle East Politics and Society (CMEPS),all,103,239.5,wilhelmstrasse-113|liebermeisterstrasse-18|keplerstrasse-2|melanchthonstrasse-36|geschwister-scholl-platz|wilhelmstrasse-133|liebermeisterstrasse-12-bis-16|brechtbau-neuphilologikum-wilhelmstrasse-50|alte-physik-gmelinstrasse-6|hegelbau-wilhelmstrasse-36|hoelderlinstrasse-12-eckgebaeude-mit-sigwartstrasse-10,0.157|0.137|0.112|0.102|0.083|0.083|0.078|0.071|0.059|0.059|0.059
+master-comparative-middle-east-politics-and-society-cmeps-joint-master-s-degree,Master,Comparative & Middle East Politics and Society (CMEPS Joint Master's Degree),compulsory,13,30.8,keplerstrasse-2|nauklerstrasse-47|alte-physik-gmelinstrasse-6|liebermeisterstrasse-18|wilhelmstrasse-22|geschwister-scholl-platz|hoelderlinstrasse-12-eckgebaeude-mit-sigwartstrasse-10|liebermeisterstrasse-12-bis-16|melanchthonstrasse-36,0.195|0.171|0.130|0.130|0.114|0.065|0.065|0.065|0.065
+master-computational-neuroscience,Master,Computational Neuroscience,compulsory,4,14.0,maria-von-linden-strasse-1|auf-der-morgenstelle-16|schleichstrasse-4,0.571|0.286|0.143
+master-computerlinguistik-computational-linguistics,Master,Computerlinguistik / Computational Linguistics,all,26,85.0,wilhelmstrasse-19|hoelderlinstrasse-12-eckgebaeude-mit-sigwartstrasse-10|lothar-meyer-bau-wilhelmstrasse-56|geschwister-scholl-platz|ruemelinstrasse-19-23,0.364|0.333|0.121|0.091|0.091
+master-cultures-of-the-global-south-culturas-del-sur-global-cultures-du-sud-global,Master,Cultures of the Global South / Culturas del Sur Global / Cultures du Sud global,compulsory,23,43.8,brechtbau-neuphilologikum-wilhelmstrasse-50|burgsteige-11-schloss-hohentuebingen|geschwister-scholl-platz,0.630|0.260|0.110
+master-data-science-in-business-and-economics,Master,Data Science in Business and Economics,all,73,338.7,mohlstrasse-36|auf-der-morgenstelle-16|auf-der-morgenstelle-10|geschwister-scholl-platz|auf-der-morgenstelle-3,0.360|0.268|0.192|0.105|0.076
+master-demokratie-und-regieren-in-europa,Master,Demokratie und Regieren in Europa,compulsory,33,67.0,melanchthonstrasse-36|keplerstrasse-2|alte-physik-gmelinstrasse-6|nauklerstrasse-47|geschwister-scholl-platz|hoelderlinstrasse-12-eckgebaeude-mit-sigwartstrasse-10|mohlstrasse-36,0.287|0.185|0.123|0.123|0.108|0.092|0.082
+master-deutsche-literatur,Master,Deutsche Literatur,compulsory,35,72.0,brechtbau-neuphilologikum-wilhelmstrasse-50,1.000
+master-economics,Master,Economics,all,73,337.7,mohlstrasse-36|auf-der-morgenstelle-16|auf-der-morgenstelle-10|geschwister-scholl-platz|auf-der-morgenstelle-3,0.366|0.257|0.194|0.106|0.077
+master-economics-and-finance,Master,Economics and Finance,all,72,334.7,mohlstrasse-36|auf-der-morgenstelle-16|auf-der-morgenstelle-10|geschwister-scholl-platz|auf-der-morgenstelle-3,0.366|0.257|0.194|0.106|0.077
+master-empirische-bildungsforschung-und-paedagogische-psychologie,Master,Empirische Bildungsforschung und Pädagogische Psychologie,compulsory,8,16.0,europastrasse-6|geschwister-scholl-platz|hoelderlinstrasse-12-eckgebaeude-mit-sigwartstrasse-10,0.750|0.125|0.125
+master-empirische-kulturwissenschaft,Master,Empirische Kulturwissenschaft,compulsory,16,37.5,burgsteige-11-schloss-hohentuebingen|geschwister-scholl-platz|hegelbau-wilhelmstrasse-36|liebermeisterstrasse-18|nauklerstrasse-35,0.733|0.107|0.053|0.053|0.053
+master-english-linguistics,Master,English Linguistics,compulsory,26,54.0,brechtbau-neuphilologikum-wilhelmstrasse-50,1.000
+master-english-literatures-and-cultures,Master,English Literatures and Cultures,compulsory,21,43.0,brechtbau-neuphilologikum-wilhelmstrasse-50,1.000
+master-erwachsenenbildung-weiterbildung,Master,Erwachsenenbildung / Weiterbildung,compulsory,6,12.0,bursagasse-1,1.000
+master-ethnologie-social-and-cultural-anthropology,Master,Ethnologie / Social and Cultural Anthropology,compulsory,13,22.5,burgsteige-11-schloss-hohentuebingen|alte-physik-gmelinstrasse-6|geschwister-scholl-platz,0.800|0.133|0.067
+master-european-economics,Master,European Economics,all,72,334.7,mohlstrasse-36|auf-der-morgenstelle-16|auf-der-morgenstelle-10|geschwister-scholl-platz|auf-der-morgenstelle-3,0.366|0.257|0.194|0.106|0.077
+master-european-management,Master,European Management,all,72,334.7,mohlstrasse-36|auf-der-morgenstelle-16|auf-der-morgenstelle-10|geschwister-scholl-platz|auf-der-morgenstelle-3,0.366|0.257|0.194|0.106|0.077
+master-evangelische-theologie-fuer-berufsqualifizierte-kirchlicher-abschluss,Master,Evangelische Theologie für Berufsqualifizierte: Kirchlicher Abschluss,compulsory,19,40.5,liebermeisterstrasse-12-bis-16|liebermeisterstrasse-18,0.846|0.154
+master-evolution-und-oekologie,Master,Evolution und Ökologie,all,9,21.5,hoelderlinstrasse-12-eckgebaeude-mit-sigwartstrasse-10|auf-der-morgenstelle-28|auf-der-morgenstelle-16|hintere-grabenstr-26|auf-der-morgenstelle-10|burgsteige-11-schloss-hohentuebingen,0.279|0.233|0.163|0.140|0.093|0.093
+master-forschung-und-entwicklung-in-der-sozialpaedagogik-sozialen-arbeit,Master,Forschung und Entwicklung in der Sozialpädagogik / Sozialen Arbeit,all,29,66.2,bursagasse-1|geschwister-scholl-platz|liebermeisterstrasse-18|nauklerstrasse-35|nauklerstrasse-47,0.696|0.101|0.068|0.068|0.068
+master-forschung-und-entwicklung-in-der-sozialpaedagogik-sozialen-arbeit-teilzeit,Master,Forschung und Entwicklung in der Sozialpädagogik / Sozialen Arbeit Teilzeit,compulsory,12,28.0,bursagasse-1|geschwister-scholl-platz,0.786|0.214
+master-friedensforschung-und-internationale-politik,Master,Friedensforschung und Internationale Politik,compulsory,34,70.0,melanchthonstrasse-36|keplerstrasse-2|alte-physik-gmelinstrasse-6|geschwister-scholl-platz|nauklerstrasse-47|mohlstrasse-36|hoelderlinstrasse-12-eckgebaeude-mit-sigwartstrasse-10|nauklerstrasse-35,0.210|0.171|0.143|0.114|0.114|0.105|0.086|0.057
+master-general-management,Master,General Management,all,72,334.7,mohlstrasse-36|auf-der-morgenstelle-16|auf-der-morgenstelle-10|geschwister-scholl-platz|auf-der-morgenstelle-3,0.366|0.257|0.194|0.106|0.077
+master-geooekologie,Master,Geoökologie,all,10,35.0,schnarrenbergstrasse-94-96|hoelderlinstrasse-12-eckgebaeude-mit-sigwartstrasse-10|hintere-grabenstr-26|geschwister-scholl-platz,0.743|0.114|0.086|0.057
+master-geooekologie-geoecology,Master,Geoökologie / Geoecology,compulsory,9,33.0,schnarrenbergstrasse-94-96|hoelderlinstrasse-12-eckgebaeude-mit-sigwartstrasse-10,0.818|0.182
+master-geowissenschaften,Master,Geowissenschaften,compulsory,6,27.0,schnarrenbergstrasse-94-96,1.000
+master-geowissenschaften-geosciences,Master,Geowissenschaften / Geosciences,all,22,83.0,schnarrenbergstrasse-94-96|hoelderlinstrasse-12-eckgebaeude-mit-sigwartstrasse-10,0.775|0.225
+master-germanistische-linguistik,Master,Germanistische Linguistik,compulsory,11,22.0,brechtbau-neuphilologikum-wilhelmstrasse-50,1.000
+master-germanistische-linguistik-theorie-und-empirie,Master,Germanistische Linguistik - Theorie und Empirie,compulsory,14,28.0,brechtbau-neuphilologikum-wilhelmstrasse-50,1.000
+master-geschichtswissenschaft,Master,Geschichtswissenschaft,compulsory,43,92.0,hegelbau-wilhelmstrasse-36|keplerstrasse-2|wilhelmstrasse-26,0.756|0.186|0.058
+master-griechisch,Master,Griechisch,compulsory,7,15.0,hegelbau-wilhelmstrasse-36,1.000
+master-hebammenwissenschaft-und-frauengesundheit,Master,Hebammenwissenschaft und Frauengesundheit,all,1,3.0,hintere-grabenstr-26,1.000
+master-humangeographie-global-studies,Master,Humangeographie / Global Studies,compulsory,7,15.0,ruemelinstrasse-19-23|hoelderlinstrasse-12-eckgebaeude-mit-sigwartstrasse-10,0.867|0.133
+master-informatik,Master,Informatik,all,54,220.5,maria-von-linden-strasse-1|sand-1|maria-von-linden-strasse-6|sand-6-7|auf-der-morgenstelle-16|sand-13-und-14,0.324|0.273|0.117|0.107|0.092|0.088
+master-informatik-computer-science,Master,Informatik / Computer Science,all,54,220.5,maria-von-linden-strasse-1|sand-1|maria-von-linden-strasse-6|sand-6-7|auf-der-morgenstelle-16|sand-13-und-14,0.324|0.273|0.117|0.107|0.092|0.088
+master-interkulturelle-deutsch-franzoesische-studien,Master,Interkulturelle Deutsch-Französische Studien,compulsory,3,6.0,brechtbau-neuphilologikum-wilhelmstrasse-50,1.000
+master-interkulturelle-deutsch-franzoesische-studien-etudes-interculturelles-franco-allemandes,Master,Interkulturelle deutsch-französische Studien / Études interculturelles franco-allemandes,compulsory,16,38.0,brechtbau-neuphilologikum-wilhelmstrasse-50|alte-physik-gmelinstrasse-6|geschwister-scholl-platz|keplerstrasse-2,0.842|0.053|0.053|0.053
+master-international-business,Master,International Business,all,93,385.9,mohlstrasse-36|auf-der-morgenstelle-16|auf-der-morgenstelle-10|geschwister-scholl-platz|auf-der-morgenstelle-3,0.363|0.255|0.193|0.113|0.076
+master-international-economics,Master,International Economics,compulsory,20,63.5,mohlstrasse-36|keplerstrasse-2|hoelderlinstrasse-12-eckgebaeude-mit-sigwartstrasse-10|hoelderlinstrasse-5-kupferbau,0.722|0.139|0.070|0.070
+master-internationale-literaturen,Master,Internationale Literaturen,compulsory,53,109.5,brechtbau-neuphilologikum-wilhelmstrasse-50|hegelbau-wilhelmstrasse-36,0.901|0.099
+master-islamische-praktische-theologie-fuer-seelsorge-und-soziale-arbeit,Master,Islamische Praktische Theologie für Seelsorge und Soziale Arbeit,all,7,15.0,liebermeisterstrasse-18|hintere-grabenstr-26|hoelderlinstrasse-5-kupferbau,0.667|0.200|0.133
+master-islamische-praktische-theologie-seelsorge,Master,Islamische Praktische Theologie „Seelsorge“,compulsory,5,10.0,liebermeisterstrasse-18|hoelderlinstrasse-5-kupferbau,0.800|0.200
+master-islamische-theologie-im-europaeischen-kontext,Master,Islamische Theologie im europäischen Kontext,compulsory,1,2.0,liebermeisterstrasse-18,1.000
+master-islamwissenschaft-islamic-and-middle-eastern-studies,Master,Islamwissenschaft/Islamic and Middle Eastern Studies,compulsory,6,18.0,wilhelmstrasse-113|liebermeisterstrasse-12-bis-16,0.889|0.111
+master-japanologie-japanese-studies,Master,Japanologie/Japanese Studies,compulsory,6,12.2,wilhelmstrasse-90|hoelderlinstrasse-12-eckgebaeude-mit-sigwartstrasse-10|nauklerstrasse-35,0.673|0.163|0.163
+master-judaistik,Master,Judaistik,compulsory,46,94.5,liebermeisterstrasse-12-bis-16|liebermeisterstrasse-18|keplerstrasse-2|hegelbau-wilhelmstrasse-36|wilhelmstrasse-113,0.543|0.148|0.123|0.111|0.074
+master-klassische-archaeologie,Master,Klassische Archäologie,all,34,79.0,burgsteige-11-schloss-hohentuebingen|brechtbau-neuphilologikum-wilhelmstrasse-50|hegelbau-wilhelmstrasse-36|keplerstrasse-2|geschwister-scholl-platz|schulberg-2,0.507|0.207|0.086|0.086|0.057|0.057
+master-kognitionswissenschaft,Master,Kognitionswissenschaft,compulsory,47,266.5,auf-der-morgenstelle-16|auf-der-morgenstelle-10|maria-von-linden-strasse-1|auf-der-morgenstelle-28|schleichstrasse-4|bursagasse-1|auf-der-morgenstelle-3,0.343|0.158|0.153|0.121|0.086|0.074|0.065
+master-koreanistik-korean-studies,Master,Koreanistik/Korean Studies,compulsory,5,11.0,wilhelmstrasse-133,1.000
+master-kunstgeschichte,Master,Kunstgeschichte,all,28,62.5,bursagasse-1|brechtbau-neuphilologikum-wilhelmstrasse-50|burgsteige-11-schloss-hohentuebingen|geschwister-scholl-platz|liebermeisterstrasse-12-bis-16|schulberg-2,0.290|0.271|0.215|0.075|0.075|0.075
+master-latein,Master,Latein,compulsory,3,6.0,hegelbau-wilhelmstrasse-36,1.000
+master-literatur-und-kulturtheorie,Master,Literatur- und Kulturtheorie,compulsory,76,158.0,brechtbau-neuphilologikum-wilhelmstrasse-50|geschwister-scholl-platz|bursagasse-1|hegelbau-wilhelmstrasse-36,0.714|0.132|0.081|0.073
+master-machine-learning,Master,Machine Learning,compulsory,33,139.0,maria-von-linden-strasse-1|sand-1|maria-von-linden-strasse-6|sand-13-und-14|auf-der-morgenstelle-16|sand-6-7,0.411|0.248|0.140|0.078|0.062|0.062
+master-management-and-economics,Master,Management and Economics,all,72,334.7,mohlstrasse-36|auf-der-morgenstelle-16|auf-der-morgenstelle-10|geschwister-scholl-platz|auf-der-morgenstelle-3,0.366|0.257|0.194|0.106|0.077
+master-master-of-public-policy-and-social-change,Master,Master of Public Policy and Social Change,compulsory,14,28.0,hegelbau-wilhelmstrasse-36|melanchthonstrasse-36|alte-physik-gmelinstrasse-6|geschwister-scholl-platz|hoelderlinstrasse-12-eckgebaeude-mit-sigwartstrasse-10|nauklerstrasse-35,0.500|0.214|0.071|0.071|0.071|0.071
+master-mathematical-physics,Master,Mathematical Physics,compulsory,20,69.0,auf-der-morgenstelle-10|auf-der-morgenstelle-16|sand-1,0.862|0.077|0.062
+master-mathematik,Master,Mathematik,all,26,85.0,auf-der-morgenstelle-10|auf-der-morgenstelle-16,0.874|0.126
+master-medieninformatik,Master,Medieninformatik,all,54,222.5,maria-von-linden-strasse-1|sand-1|maria-von-linden-strasse-6|sand-6-7|auf-der-morgenstelle-16|sand-13-und-14,0.340|0.270|0.116|0.106|0.092|0.077
+master-medieninformatik-media-informatics,Master,Medieninformatik / Media Informatics,all,53,218.5,maria-von-linden-strasse-1|sand-1|maria-von-linden-strasse-6|sand-6-7|auf-der-morgenstelle-16|sand-13-und-14,0.327|0.275|0.118|0.108|0.093|0.079
+master-medienwissenschaft,Master,Medienwissenschaft,compulsory,12,25.0,brechtbau-neuphilologikum-wilhelmstrasse-50,1.000
+master-medizininformatik-medical-informatics,Master,Medizininformatik/Medical Informatics,compulsory,56,226.5,maria-von-linden-strasse-1|sand-1|maria-von-linden-strasse-6|sand-6-7|auf-der-morgenstelle-16|sand-13-und-14,0.340|0.262|0.122|0.103|0.089|0.084
+master-medizinische-strahlenwissenschaft-medical-radiation-sciences,Master,Medizinische Strahlenwissenschaft/Medical Radiation Sciences,compulsory,7,28.5,maria-von-linden-strasse-1|auf-der-morgenstelle-16|maria-von-linden-strasse-6|auf-der-morgenstelle-10|sand-1,0.404|0.316|0.140|0.070|0.070
+master-microbiology-and-infection-biology,Master,Microbiology and Infection Biology,all,24,129.2,auf-der-morgenstelle-3|auf-der-morgenstelle-28|auf-der-morgenstelle-16|auf-der-morgenstelle-32-34,0.495|0.274|0.164|0.067
+master-mikrobiologie,Master,Mikrobiologie,all,8,19.5,hoelderlinstrasse-12-eckgebaeude-mit-sigwartstrasse-10|auf-der-morgenstelle-28|auf-der-morgenstelle-16|hintere-grabenstr-26|auf-der-morgenstelle-10,0.308|0.256|0.179|0.154|0.103
+master-molekulare-medizin,Master,Molekulare Medizin,all,2,4.8,hintere-grabenstr-26|auf-der-morgenstelle-16,0.632|0.368
+master-molekulare-zellbiologie-und-immunologie,Master,Molekulare Zellbiologie und Immunologie,all,8,19.5,hoelderlinstrasse-12-eckgebaeude-mit-sigwartstrasse-10|auf-der-morgenstelle-28|auf-der-morgenstelle-16|hintere-grabenstr-26|auf-der-morgenstelle-10,0.308|0.256|0.179|0.154|0.103
+master-musikwissenschaft,Master,Musikwissenschaft,all,23,52.5,brechtbau-neuphilologikum-wilhelmstrasse-50|burgsteige-11-schloss-hohentuebingen|schulberg-2|hintere-grabenstr-26,0.358|0.284|0.284|0.074
+master-nano-science,Master,Nano-Science,all,24,65.8,auf-der-morgenstelle-10|auf-der-morgenstelle-28|auf-der-morgenstelle-16|auf-der-morgenstelle-3,0.395|0.280|0.259|0.066
+master-naturwissenschaftliche-archaeologie,Master,Naturwissenschaftliche Archäologie,all,29,59.0,hoelderlinstrasse-12-eckgebaeude-mit-sigwartstrasse-10|ruemelinstrasse-19-23|burgsteige-11-schloss-hohentuebingen|hintere-grabenstr-26,0.441|0.288|0.220|0.051
+master-neural-and-behavioural-sciences,Master,Neural and Behavioural Sciences,compulsory,3,8.0,maria-von-linden-strasse-1|auf-der-morgenstelle-16|schleichstrasse-4,0.500|0.250|0.250
+master-neuro-und-verhaltenswissenschaften,Master,Neuro- und Verhaltenswissenschaften,all,2,5.0,hintere-grabenstr-26|schleichstrasse-4,0.600|0.400
+master-neurobiologie,Master,Neurobiologie,all,9,21.5,hoelderlinstrasse-12-eckgebaeude-mit-sigwartstrasse-10|auf-der-morgenstelle-28|auf-der-morgenstelle-16|hintere-grabenstr-26|auf-der-morgenstelle-10|burgsteige-11-schloss-hohentuebingen,0.279|0.233|0.163|0.140|0.093|0.093
+master-neurobiology,Master,Neurobiology,compulsory,7,21.0,auf-der-morgenstelle-28|auf-der-morgenstelle-10|auf-der-morgenstelle-16,0.810|0.095|0.095
+master-neuronale-informationsverarbeitung,Master,Neuronale Informationsverarbeitung,compulsory,1,4.0,maria-von-linden-strasse-1,1.000
+master-of-education-biologie,Master of Education,Biologie,compulsory,3,6.0,auf-der-morgenstelle-28|auf-der-morgenstelle-3,0.667|0.333
+master-of-education-chemie,Master of Education,Chemie,compulsory,4,8.0,auf-der-morgenstelle-16|auf-der-morgenstelle-10|auf-der-morgenstelle-28,0.500|0.250|0.250
+master-of-education-chinesisch,Master of Education,Chinesisch,compulsory,5,10.0,wilhelmstrasse-133|hoelderlinstrasse-12-eckgebaeude-mit-sigwartstrasse-10|keplerstrasse-2,0.600|0.200|0.200
+master-of-education-deutsch,Master of Education,Deutsch,compulsory,45,92.0,brechtbau-neuphilologikum-wilhelmstrasse-50,1.000
+master-of-education-englisch,Master of Education,Englisch,compulsory,64,138.0,brechtbau-neuphilologikum-wilhelmstrasse-50,1.000
+master-of-education-evangelische-theologie,Master of Education,Evangelische Theologie,compulsory,38,89.0,liebermeisterstrasse-12-bis-16|liebermeisterstrasse-18|schleichstrasse-4,0.848|0.090|0.062
+master-of-education-franzoesisch,Master of Education,Französisch,all,19,53.9,brechtbau-neuphilologikum-wilhelmstrasse-50,1.000
+master-of-education-geographie,Master of Education,Geographie,compulsory,3,6.0,ruemelinstrasse-19-23|hoelderlinstrasse-12-eckgebaeude-mit-sigwartstrasse-10,0.667|0.333
+master-of-education-geschichte,Master of Education,Geschichte,all,25,54.0,hegelbau-wilhelmstrasse-36|wilhelmstrasse-26,0.896|0.104
+master-of-education-griechisch,Master of Education,Griechisch,compulsory,7,15.0,hegelbau-wilhelmstrasse-36,1.000
+master-of-education-informatik,Master of Education,Informatik,all,1,3.0,auf-der-morgenstelle-16,1.000
+master-of-education-informatik-quereinstieg-zweites-fach,Master of Education,Informatik Quereinstieg Zweites Fach,compulsory,13,62.0,auf-der-morgenstelle-16|auf-der-morgenstelle-10|auf-der-morgenstelle-28|auf-der-morgenstelle-3|europastrasse-6|geschwister-scholl-platz|hoelderlinstrasse-5-kupferbau,0.379|0.138|0.103|0.103|0.103|0.103|0.069
+master-of-education-islamische-religionslehre,Master of Education,Islamische Religionslehre,all,5,10.0,liebermeisterstrasse-18,1.000
+master-of-education-italienisch,Master of Education,Italienisch,compulsory,6,11.2,brechtbau-neuphilologikum-wilhelmstrasse-50,1.000
+master-of-education-katholische-theologie,Master of Education,Katholische Theologie,compulsory,16,34.0,liebermeisterstrasse-12-bis-16|liebermeisterstrasse-18,0.824|0.176
+master-of-education-latein,Master of Education,Latein,compulsory,5,10.0,hegelbau-wilhelmstrasse-36,1.000
+master-of-education-mathematik,Master of Education,Mathematik,all,22,61.0,auf-der-morgenstelle-10|auf-der-morgenstelle-16,0.934|0.066
+master-of-education-mathematik-quereinstieg-zweites-fach,Master of Education,Mathematik Quereinstieg Zweites Fach,compulsory,28,80.2,auf-der-morgenstelle-10|auf-der-morgenstelle-16|europastrasse-6|geschwister-scholl-platz,0.462|0.372|0.083|0.083
+master-of-education-philosophie-ethik,Master of Education,Philosophie/Ethik,compulsory,14,33.0,bursagasse-1|liebermeisterstrasse-12-bis-16|doblerstrasse-33,0.727|0.152|0.121
+master-of-education-physik,Master of Education,Physik,compulsory,4,11.0,auf-der-morgenstelle-16|auf-der-morgenstelle-10,0.545|0.455
+master-of-education-physik-quereinstieg-zweites-fach,Master of Education,Physik Quereinstieg Zweites Fach,compulsory,14,48.0,auf-der-morgenstelle-10|auf-der-morgenstelle-16|europastrasse-6|geschwister-scholl-platz|hoelderlinstrasse-5-kupferbau,0.333|0.286|0.143|0.143|0.095
+master-of-education-politikwissenschaft,Master of Education,Politikwissenschaft,compulsory,36,72.0,melanchthonstrasse-36|keplerstrasse-2|alte-physik-gmelinstrasse-6|hoelderlinstrasse-12-eckgebaeude-mit-sigwartstrasse-10|nauklerstrasse-47|geschwister-scholl-platz|mohlstrasse-36|nauklerstrasse-35,0.287|0.167|0.111|0.111|0.111|0.083|0.074|0.056
+master-of-education-russisch,Master of Education,Russisch,compulsory,8,17.5,brechtbau-neuphilologikum-wilhelmstrasse-50,1.000
+master-of-education-spanisch,Master of Education,Spanisch,compulsory,8,15.8,brechtbau-neuphilologikum-wilhelmstrasse-50,1.000
+master-of-education-sportwissenschaft,Master of Education,Sportwissenschaft,compulsory,8,15.0,wilhelmstrasse-124|sand-6-7|sand-13-und-14|lothar-meyer-bau-wilhelmstrasse-56,0.467|0.333|0.133|0.067
+master-of-education-wirtschaftswissenschaft,Master of Education,Wirtschaftswissenschaft,all,24,65.2,mohlstrasse-36|hoelderlinstrasse-5-kupferbau|hoelderlinstrasse-12-eckgebaeude-mit-sigwartstrasse-10|lothar-meyer-bau-wilhelmstrasse-56,0.531|0.344|0.064|0.061
+master-palaeolithic-archaeology,Master,Palaeolithic Archaeology,compulsory,17,34.0,hoelderlinstrasse-12-eckgebaeude-mit-sigwartstrasse-10|burgsteige-11-schloss-hohentuebingen|ruemelinstrasse-19-23,0.412|0.324|0.265
+master-peace-research-and-international-relations,Master,Peace Research and International Relations,compulsory,34,70.0,melanchthonstrasse-36|keplerstrasse-2|alte-physik-gmelinstrasse-6|geschwister-scholl-platz|nauklerstrasse-47|mohlstrasse-36|hoelderlinstrasse-12-eckgebaeude-mit-sigwartstrasse-10|nauklerstrasse-35,0.210|0.171|0.143|0.114|0.114|0.105|0.086|0.057
+master-pharmaceutical-sciences-and-technologies,Master,Pharmaceutical Sciences and Technologies,compulsory,2,12.0,auf-der-morgenstelle-16,1.000
+master-philosophie,Master,Philosophie,compulsory,17,39.0,bursagasse-1|liebermeisterstrasse-12-bis-16|doblerstrasse-33,0.821|0.128|0.051
+master-physik,Master,Physik,all,13,23.8,auf-der-morgenstelle-10|sand-1|hintere-grabenstr-26|auf-der-morgenstelle-3,0.537|0.253|0.126|0.084
+master-physische-geographie,Master,Physische Geographie,compulsory,14,36.0,ruemelinstrasse-19-23|schnarrenbergstrasse-94-96,0.722|0.278
+master-physische-geographie-umweltgeographie,Master,Physische Geographie - Umweltgeographie,all,2,5.0,hintere-grabenstr-26|auf-der-morgenstelle-10,0.600|0.400
+master-politik-und-gesellschaft-ostasiens,Master,Politik und Gesellschaft Ostasiens,compulsory,16,33.0,wilhelmstrasse-133|geschwister-scholl-platz|keplerstrasse-2|melanchthonstrasse-36|hoelderlinstrasse-12-eckgebaeude-mit-sigwartstrasse-10|mohlstrasse-36|wilhelmstrasse-90,0.455|0.121|0.121|0.121|0.061|0.061|0.061
+master-population-based-medicine,Master,Population-Based Medicine,all,1,3.0,hintere-grabenstr-26,1.000
+master-praktische-islamische-theologie-fuer-seelsorge-und-soziale-arbeit,Master,Praktische Islamische Theologie für Seelsorge und soziale Arbeit,all,2,5.0,hintere-grabenstr-26|liebermeisterstrasse-18,0.600|0.400
+master-psychologie,Master,Psychologie,compulsory,2,4.0,hoelderlinstrasse-5-kupferbau|schleichstrasse-4,0.500|0.500
+master-psychologie-mit-schwerpunkt-klinische-psychologie-und-psychotherapie,Master,Psychologie mit Schwerpunkt Klinische Psychologie und Psychotherapie,compulsory,4,9.3,schleichstrasse-4,1.000
+master-quantitative-data-science-methods-psychometrics-econometrics-and-machine-learning,Master,"Quantitative Data Science Methods – Psychometrics, Econometrics and Machine Learning",compulsory,22,78.5,mohlstrasse-36|keplerstrasse-2|maria-von-linden-strasse-1|auf-der-morgenstelle-16|hoelderlinstrasse-12-eckgebaeude-mit-sigwartstrasse-10|schleichstrasse-4|nauklerstrasse-35|geschwister-scholl-platz|hoelderlinstrasse-5-kupferbau,0.219|0.157|0.131|0.105|0.105|0.092|0.088|0.052|0.052
+master-romanische-literaturwissenschaft,Master,Romanische Literaturwissenschaft,all,17,39.5,brechtbau-neuphilologikum-wilhelmstrasse-50|hintere-grabenstr-26|keplerstrasse-2|liebermeisterstrasse-12-bis-16|liebermeisterstrasse-18,0.772|0.076|0.051|0.051|0.051
+master-romanische-sprachwissenschaft,Master,Romanische Sprachwissenschaft,all,15,35.0,brechtbau-neuphilologikum-wilhelmstrasse-50|hintere-grabenstr-26|keplerstrasse-2|liebermeisterstrasse-12-bis-16|liebermeisterstrasse-18|lothar-meyer-bau-wilhelmstrasse-56,0.686|0.086|0.057|0.057|0.057|0.057
+master-schulforschung-und-schulentwicklung,Master,Schulforschung und Schulentwicklung,compulsory,18,40.0,bursagasse-1|europastrasse-6|hoelderlinstrasse-5-kupferbau|geschwister-scholl-platz|liebermeisterstrasse-12-bis-16|nauklerstrasse-35|nauklerstrasse-47|ruemelinstrasse-19-23,0.550|0.100|0.100|0.050|0.050|0.050|0.050|0.050
+master-schulforschung-und-schulentwicklung-teilzeit,Master,Schulforschung und Schulentwicklung Teilzeit,all,63,139.8,bursagasse-1|brechtbau-neuphilologikum-wilhelmstrasse-50|hoelderlinstrasse-5-kupferbau|nauklerstrasse-35,0.763|0.079|0.079|0.079
+master-schulmanagement-und-leadership,Master,Schulmanagement und Leadership,all,1,3.0,hintere-grabenstr-26,1.000
+master-schulpsychologie,Master,Schulpsychologie,compulsory,15,40.0,schleichstrasse-4|europastrasse-6|geschwister-scholl-platz|hoelderlinstrasse-12-eckgebaeude-mit-sigwartstrasse-10|alte-physik-gmelinstrasse-6|keplerstrasse-2|liebermeisterstrasse-12-bis-16|nauklerstrasse-35,0.300|0.200|0.150|0.150|0.050|0.050|0.050|0.050
+master-sinologie-chinese-studies,Master,Sinologie/Chinese Studies,compulsory,19,38.0,wilhelmstrasse-133|keplerstrasse-2|hoelderlinstrasse-12-eckgebaeude-mit-sigwartstrasse-10,0.632|0.263|0.105
+master-slavistik,Master,Slavistik,compulsory,23,70.2,brechtbau-neuphilologikum-wilhelmstrasse-50,1.000
+master-soziologie,Master,Soziologie,all,14,33.0,hegelbau-wilhelmstrasse-36|hintere-grabenstr-26|nauklerstrasse-35,0.848|0.091|0.061
+master-soziologie-diversitaet-und-gesellschaft,Master,Soziologie: Diversität und Gesellschaft,compulsory,13,33.0,hegelbau-wilhelmstrasse-36|schleichstrasse-4|burgsteige-11-schloss-hohentuebingen|geschwister-scholl-platz|nauklerstrasse-35,0.667|0.152|0.061|0.061|0.061
+master-soziologie-mit-schwerpunkt-empirische-sozialforschung,Master,Soziologie mit Schwerpunkt empirische Sozialforschung,all,21,50.0,hegelbau-wilhelmstrasse-36|schleichstrasse-4|hintere-grabenstr-26,0.833|0.104|0.062
+master-sportmanagement,Master,Sportmanagement,compulsory,39,83.3,wilhelmstrasse-124|mohlstrasse-36|lothar-meyer-bau-wilhelmstrasse-56|sand-13-und-14,0.686|0.177|0.068|0.068
+master-sportwissenschaft,Master,Sportwissenschaft,compulsory,14,27.5,wilhelmstrasse-124|sand-13-und-14|sand-6-7|lothar-meyer-bau-wilhelmstrasse-56,0.434|0.264|0.189|0.113
+master-sportwissenschaft-mit-dem-profil-gesundheitsfoerderung,Master,Sportwissenschaft mit dem Profil Gesundheitsförderung,compulsory,3,6.5,sand-13-und-14|wilhelmstrasse-124,0.769|0.231
+master-sportwissenschaft-mit-dem-profil-sportmanagement,Master,Sportwissenschaft mit dem Profil Sportmanagement,compulsory,4,8.5,sand-13-und-14|wilhelmstrasse-124,0.588|0.412
+master-theologien-interreligioes-interfaith-studies,Master,Theologien interreligiös - Interfaith Studies,compulsory,77,157.5,liebermeisterstrasse-12-bis-16|liebermeisterstrasse-18,0.846|0.154
+master-transdisciplinary-studies-of-climate-environment-and-energy-joint-degree,Master,"Transdisciplinary Studies of Climate, Environment and Energy (Joint-Degree)",all,1,3.0,hintere-grabenstr-26,1.000
+master-ur-und-fruehgeschichtliche-archaeologie,Master,Ur- und Frühgeschichtliche Archäologie,all,31,71.0,burgsteige-11-schloss-hohentuebingen|brechtbau-neuphilologikum-wilhelmstrasse-50|schulberg-2,0.670|0.259|0.071
+master-vorderasiatische-archaeologie,Master,Vorderasiatische Archäologie,all,4,9.0,burgsteige-11-schloss-hohentuebingen|hintere-grabenstr-26,0.667|0.333
+master-zellulaere-und-molekulare-biologie-der-pflanzen,Master,Zelluläre und Molekulare Biologie der Pflanzen,all,8,19.5,hoelderlinstrasse-12-eckgebaeude-mit-sigwartstrasse-10|auf-der-morgenstelle-28|auf-der-morgenstelle-16|hintere-grabenstr-26|auf-der-morgenstelle-10,0.308|0.256|0.179|0.154|0.103
+master-zellulaere-und-molekulare-neurowissenschaften,Master,Zelluläre und molekulare Neurowissenschaften,all,2,5.0,hintere-grabenstr-26|schleichstrasse-4,0.600|0.400
+staatsexamen-pharmazie,Staatsexamen,Pharmazie,all,24,120.0,auf-der-morgenstelle-16|auf-der-morgenstelle-10,0.604|0.396
+staatsexamen-rechtswissenschaft,Staatsexamen,Rechtswissenschaft,all,76,179.8,geschwister-scholl-platz|alte-physik-gmelinstrasse-6|hoelderlinstrasse-12-eckgebaeude-mit-sigwartstrasse-10,0.858|0.088|0.055
