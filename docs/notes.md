@@ -1214,3 +1214,16 @@ DOP20 after N46: all 72 ZIPs of the whole map tiled (one download failed three t
 8–9 August and 8 November 2025; ZIP by ZIP 14,413 s in total (most of it while other jobs ran;
 alone ≈ 60 s per ZIP), pyramid 534 s. The 63 ZIPs outside the core are deleted, their SHA-256
 stay in `data/raw/lgl/manifest.json`.
+
+**Controls and camera** (Rico, 8 Dec 2026: "2D 3D über Map Satellite … die anderen Einstellungen
+… über ein Zahnrad oben rechts … in 3D besser bewegen, in andere Himmelsrichtungen schauen, näher
+ranzoomen, den Winkel besser handeln"). Top left only what the map is: **2D | 3D** and, with LGL
+data, **Map | Satellite | Topo**. Every layer switch (Grid, Houses and, with LGL data, Trees,
+Hills, Sun with its time and day) is behind a **gear** at the top right. In 3D the map turns
+freely and tilts up to 85° (was 72°) with a sky at the horizon; below zoom and compass five
+buttons turn by 45°, tilt by 15° towards the horizon or the top view, and go back to the start
+view; the gear explains right-drag, Ctrl-drag, Shift + arrows and two fingers. 2D stays flat and
+north up (no turning or tilting). Closest zoom 18 (was 17), with LGL data 19.5, where the 20 cm
+aerial image and single houses still hold. The camera can end up inside a house when it is very
+close and low; one zoom step out or the reset button helps.
+

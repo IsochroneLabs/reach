@@ -38,6 +38,8 @@ import {
 } from '../map/lgl3d'
 import type { SunPosition } from '../map/sun'
 import { illustratedStyle, type IllustratedMeta } from '../map/style'
+import { applyCameraLimits, CameraControl, MAX_PITCH_3D, MAX_ZOOM, type CameraText } from '../map/camera'
+import { MAP_3D_BEARING, MAP_3D_PITCH } from '../settings'
 
 /** One cell to draw: fit (null = no data) and whether it is highlighted. */
 export interface DrawCell {
@@ -124,6 +126,7 @@ export function MapView({
   universityShares,
   buildingText,
   lglText,
+  cameraText,
   focus,
   label,
   popup,
@@ -194,6 +197,8 @@ export function MapView({
     wgHouse: string
     storeys: (n: number) => string
   }
+  /** words of the turn and tilt buttons (3D) */
+  cameraText: CameraText
   focus: LonLat | null
   label: string
   popup: { point: LonLat; content: ReactNode; onClose: () => void } | null
@@ -227,6 +232,7 @@ export function MapView({
     raycaster: InstanceType<typeof import('three')['Raycaster']> | null
   } | null>(null)
   const lglCardRef = useRef<(b: LglBuilding, point: LonLat, wg?: boolean) => void>(() => {})
+  const cameraCtl = useRef<CameraControl | null>(null)
   const clickRef = useRef(onMapClick)
   const buildingRef = useRef<(props: Record<string, unknown>, point: LonLat) => void>(() => {})
   const closeRef = useRef<(() => void) | null>(null)
@@ -260,10 +266,10 @@ export function MapView({
             padding: window.innerWidth < 768 ? { top: 56, left: 12, right: 12, bottom: Math.round(window.innerHeight * 0.34) } : 24,
           },
           attributionControl: false,
-          maxPitch: 72,
+          maxPitch: MAX_PITCH_3D,
           // the overview layer covers this much; beyond it the map would be bare
           maxBounds: illustrated?.overview_bbox,
-          maxZoom: 17,
+          maxZoom: MAX_ZOOM,
           minZoom: 11,
           canvasContextAttributes: { antialias: true },
         })
@@ -271,6 +277,10 @@ export function MapView({
         trackZoomClasses(m)
         // the compass turns the 3D view back to its bearing
         m.addControl(new lib.NavigationControl({ visualizePitch: true }), 'top-right')
+        // turn and tilt buttons for the 3D view
+        const camera = new CameraControl(cameraText, { pitch: MAP_3D_PITCH, bearing: MAP_3D_BEARING })
+        m.addControl(camera, 'top-right')
+        cameraCtl.current = camera
         m.getCanvas().setAttribute('aria-label', label)
         m.on('load', () => {
           // university buildings of the OSM extract, below the cells; the outlines go above
@@ -470,7 +480,14 @@ export function MapView({
     if (!ready || !map.current) return
     const m = map.current
     const still = window.matchMedia('(prefers-reduced-motion: reduce)').matches
+    cameraCtl.current?.show(view === '3d')
+    // 3D: open the limits before tilting; 2D: close them once the camera lies flat
+    if (view === '3d') applyCameraLimits(m, view)
     applyView(m, view, !still, lgl.current ? LGL_TERRAIN : undefined)
+    if (view !== '3d') {
+      if (m.isMoving()) m.once('moveend', () => viewRef.current === view && applyCameraLimits(m, view))
+      else applyCameraLimits(m, view)
+    }
     // houses and trees (≈ 9 MB, ≈ 0.7 s of map work) only for the 3D view: the flat view is the
     // light one for weak devices. Loaded once, on the first switch to 3D.
     if (view === '3d' && meta.current && !housesRequested.current) {

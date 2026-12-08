@@ -46,8 +46,8 @@ drawn map, the aerial image (DOP20, 20 cm) for the satellite view, the topograph
 single trees from the laser scan and the gradient of the streets (N47). Nothing of it is in
 `public/` or in a deployed build: the data stay in `data/` (git-ignored) and the Vite dev and
 preview servers serve them under `/lgl3d/` when `LGL3D_DIR` is set. The map then uses the true
-terrain and the LoD2 houses and offers **Map | Satellite | Topo** and **Trees · Hills · Sun**
-below **Grid · 3D · Houses**.
+terrain and the LoD2 houses and offers **Map | Satellite | Topo** below **2D | 3D**; Trees,
+Hills and Sun join Grid and Houses behind the gear at the top right (N47).
 
 ```sh
 # 1. downloads to data/raw/lgl/{lod2,dgm1,dom1,dop20}/, each ZIP checked with `unzip -tq` and

@@ -1,24 +1,57 @@
 import { expect, test } from '@playwright/test'
 
 // The illustrated map (design.md §6.1, notes N37): the 3D toggle switches between the oblique
-// view with relief and houses and the flat one, and the choice is kept.
+// view with relief and houses and the flat one, and the choice is kept; 3D turns and tilts.
 
-test('the 3D toggle switches the view and is kept after a reload', async ({ page }) => {
+test('2D | 3D switches the view, is kept after a reload, and 3D turns and tilts', async ({ page }) => {
+  // terrain and houses on software WebGL: the slow budget
+  test.slow()
   if (!process.env.BASE_URL) {
     await page.route('**/api/health', (route) =>
       route.fulfill({ json: { status: 'ok', version: '0.0.0', build_sha: 'fixture' } }),
     )
   }
+  // start flat, once: the reload below must keep the student's choice
+  await page.addInitScript(() => {
+    if (sessionStorage.getItem('started')) return
+    sessionStorage.setItem('started', '1')
+    localStorage.setItem('reach.v1.view', 'flat')
+  })
   await page.goto('/')
   await expect(page.locator('.maplibregl-canvas')).toBeVisible()
-  const toggle = page.getByRole('button', { name: '3D', exact: true })
-  await expect(toggle).toBeVisible()
-  const before = await toggle.getAttribute('aria-pressed')
-  await toggle.click()
-  const after = before === 'true' ? 'false' : 'true'
-  await expect(toggle).toHaveAttribute('aria-pressed', after)
+  const flat = page.getByRole('button', { name: '2D', exact: true })
+  const three = page.getByRole('button', { name: '3D', exact: true })
+  await expect(flat).toHaveAttribute('aria-pressed', 'true')
+  // 2D: flat and north up, no turn and tilt buttons
+  await expect(page.getByTestId('camera-control')).toBeHidden()
+  await three.click()
+  await expect(three).toHaveAttribute('aria-pressed', 'true')
+  await expect(flat).toHaveAttribute('aria-pressed', 'false')
+  // 3D: the turn button turns the map by 45°
+  const camera = page.getByTestId('camera-control')
+  await expect(camera).toBeVisible()
+  type M = { getBearing(): number; getPitch(): number; isMoving(): boolean; once(e: string, f: () => void): void }
+  // the camera once its animation has ended (tiles may still load)
+  const cam = () =>
+    page.evaluate(
+      () =>
+        new Promise<{ bearing: number; pitch: number }>((res) => {
+          const m = (globalThis as unknown as { __reachMap: M }).__reachMap
+          const read = () => res({ bearing: Math.round(m.getBearing()), pitch: Math.round(m.getPitch()) })
+          if (m.isMoving()) {
+            m.once('moveend', read)
+            setTimeout(read, 5000)
+          }
+          else read()
+        }),
+    )
+  const before = await cam()
+  await camera.getByRole('button', { name: 'Turn right' }).click()
+  await expect.poll(async () => (await cam()).bearing, { timeout: 10_000 }).toBe(((before.bearing + 45 + 540) % 360) - 180)
+  await camera.getByRole('button', { name: 'Tilt towards the horizon' }).click()
+  await expect.poll(async () => (await cam()).pitch, { timeout: 10_000 }).toBe(before.pitch + 15)
   await page.reload()
-  await expect(page.getByRole('button', { name: '3D', exact: true })).toHaveAttribute('aria-pressed', after)
+  await expect(page.getByRole('button', { name: '3D', exact: true })).toHaveAttribute('aria-pressed', 'true')
 })
 
 test('the illustrated basemap is served from our own origin', async ({ page }) => {

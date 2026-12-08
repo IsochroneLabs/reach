@@ -45,7 +45,8 @@ test('with LGL data the map has true terrain, Map | Satellite and a Houses toggl
   await satellite.click()
   await expect(satellite).toHaveAttribute('aria-pressed', 'true')
   await expect(map).toHaveAttribute('aria-pressed', 'false')
-  // houses off hides the LoD2 buildings
+  // houses off hides the LoD2 buildings (the switch is behind the gear)
+  await page.getByRole('button', { name: 'Map settings' }).click()
   const houses = page.getByRole('button', { name: 'Houses', exact: true })
   await expect(houses).toHaveAttribute('aria-pressed', 'true')
   await houses.click()
@@ -54,6 +55,7 @@ test('with LGL data the map has true terrain, Map | Satellite and a Houses toggl
   // both choices are kept
   await page.reload()
   await expect(page.getByRole('button', { name: 'Satellite', exact: true })).toHaveAttribute('aria-pressed', 'true')
+  await page.getByRole('button', { name: 'Map settings' }).click()
   await expect(page.getByRole('button', { name: 'Houses', exact: true })).toHaveAttribute('aria-pressed', 'false')
 })
 
@@ -64,7 +66,8 @@ test('with LGL data: Topo, and Trees, Hills and Sun with a time of day', async (
   const topo = page.getByRole('button', { name: 'Topo', exact: true })
   await topo.click()
   await expect(topo).toHaveAttribute('aria-pressed', 'true')
-  // street gradients with their legend
+  // street gradients with their legend; the layer switches are behind the gear
+  await page.getByRole('button', { name: 'Map settings' }).click()
   const hills = page.getByRole('button', { name: 'Hills', exact: true })
   await expect(hills).toHaveAttribute('aria-pressed', 'false')
   await hills.click()
@@ -85,6 +88,7 @@ test('with LGL data: Topo, and Trees, Hills and Sun with a time of day', async (
   await expect(page.getByRole('button', { name: 'Trees', exact: true })).toHaveAttribute('aria-pressed', 'true')
   await page.reload()
   await expect(page.getByRole('button', { name: 'Topo', exact: true })).toHaveAttribute('aria-pressed', 'true')
+  await page.getByRole('button', { name: 'Map settings' }).click()
   await expect(page.getByTestId('sun-panel')).toBeVisible()
   await expect(page.getByRole('button', { name: 'Hills', exact: true })).toHaveAttribute('aria-pressed', 'true')
 })

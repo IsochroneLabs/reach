@@ -92,11 +92,11 @@ export function MapArea() {
     const saved = storage.get(VIEW_KEY)
     return saved === '3d' || saved === 'flat' ? saved : defaultView()
   })
-  const toggleView = () => {
-    const next = view === '3d' ? 'flat' : '3d'
+  const chooseView = (next: MapViewMode) => {
     setView(next)
     storage.set(VIEW_KEY, next)
   }
+  const [settingsOpen, setSettingsOpen] = useState(false)
   // with LGL data (N46, local only): the drawn map or the aerial image; houses on or off
   const [base, setBase] = useState<LglBase>(() => {
     const saved = storage.get(BASE_KEY) as LglBase | null
@@ -237,6 +237,17 @@ export function MapArea() {
       source: t('map.lgl.source'),
       wgHouse: t('map.lgl.wgHouse'),
       storeys: (n: number) => t('map.lgl.storeys', { n }),
+    }),
+    [t],
+  )
+
+  const cameraText = useMemo(
+    () => ({
+      left: t('map.camera.left'),
+      right: t('map.camera.right'),
+      up: t('map.camera.up'),
+      down: t('map.camera.down'),
+      north: t('map.camera.north'),
     }),
     [t],
   )
@@ -382,6 +393,7 @@ export function MapArea() {
             sun={sun.position}
             highlight={selectedListing?.geocode_precision === 'house' ? (selectedListing.point ?? null) : null}
             lglText={lglText}
+            cameraText={cameraText}
             focus={selectedListing?.point ?? state.focus}
             label={t('map.label')}
             popup={popup}
@@ -402,34 +414,20 @@ export function MapArea() {
       {loaded && state.mode === 'check' && state.places.length < MAX_PLACES && (
         <p className="map-hint">{t('map.pinHint')}</p>
       )}
-      <div className="map-toggles" role="group" aria-label={t('map.toggles')}>
-        <button
-          type="button"
-          className="map-toggle"
-          aria-pressed={showCells}
-          title={t('map.toggle.cells.title')}
-          onClick={toggleCells}
-        >
-          {t('map.toggle.cells')}
-        </button>
-        <button
-          type="button"
-          className="map-toggle"
-          aria-pressed={view === '3d'}
-          title={t('map.toggle.view.title')}
-          onClick={toggleView}
-        >
-          {t('map.toggle.view')}
-        </button>
-        <button
-          type="button"
-          className="map-toggle"
-          aria-pressed={houses}
-          title={t('map.toggle.houses.title')}
-          onClick={toggleHouses}
-        >
-          {t('map.toggle.houses')}
-        </button>
+      {/* top left: what the map shows, and how: 2D | 3D, and with LGL data Map | Satellite | Topo */}
+      <div className="map-toggles" role="group" aria-label={t('map.view.label')}>
+        {(['flat', '3d'] as const).map((v) => (
+          <button
+            key={v}
+            type="button"
+            className="map-toggle"
+            aria-pressed={view === v}
+            title={t(v === '3d' ? 'map.toggle.view.title' : 'map.view.flat.title')}
+            onClick={() => chooseView(v)}
+          >
+            {t(v === '3d' ? 'map.toggle.view' : 'map.view.flat')}
+          </button>
+        ))}
       </div>
       {LGL3D && (
         <div className="map-toggles map-base" role="group" aria-label={t('map.base.label')}>
@@ -447,20 +445,41 @@ export function MapArea() {
           ))}
         </div>
       )}
-      {LGL3D && (
-        <div className="map-toggles map-extra" role="group" aria-label={t('map.toggles')}>
-          <button type="button" className="map-toggle" aria-pressed={trees} title={t('map.toggle.trees.title')} onClick={toggleTrees}>
-            {t('map.toggle.trees')}
-          </button>
-          <button type="button" className="map-toggle" aria-pressed={slope} title={t('map.toggle.slope.title')} onClick={toggleSlope}>
-            {t('map.toggle.slope')}
-          </button>
-          <button type="button" className="map-toggle" aria-pressed={sun.on} title={t('map.toggle.sun.title')} onClick={sun.toggle}>
-            {t('map.toggle.sun')}
-          </button>
-        </div>
-      )}
-      {LGL3D && sun.on && <SunPanel sun={sun} />}
+      {/* top right: every layer on or off, behind the gear */}
+      <div className="map-settings">
+        <button
+          type="button"
+          className="map-settings-button"
+          aria-expanded={settingsOpen}
+          aria-controls="map-settings-panel"
+          aria-label={t('map.settings')}
+          title={t('map.settings')}
+          onClick={() => setSettingsOpen(!settingsOpen)}
+        >
+          <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true">
+            <path
+              fill="currentColor"
+              d="M19.4 13a7.6 7.6 0 0 0 0-2l2.1-1.6-2-3.5-2.5 1a7.4 7.4 0 0 0-1.7-1L15 3.3h-4l-.4 2.6a7.4 7.4 0 0 0-1.7 1l-2.5-1-2 3.5L6.6 11a7.6 7.6 0 0 0 0 2l-2.1 1.6 2 3.5 2.5-1a7.4 7.4 0 0 0 1.7 1l.4 2.6h4l.4-2.6a7.4 7.4 0 0 0 1.7-1l2.5 1 2-3.5zM13 15.5a3.5 3.5 0 1 1 0-7 3.5 3.5 0 0 1 0 7z"
+              transform="translate(-1 0)"
+            />
+          </svg>
+        </button>
+        {settingsOpen && (
+          <div className="map-settings-panel" id="map-settings-panel" role="group" aria-label={t('map.settings')}>
+            <SettingRow label={t('map.toggle.cells')} title={t('map.toggle.cells.title')} on={showCells} onClick={toggleCells} />
+            <SettingRow label={t('map.toggle.houses')} title={t('map.toggle.houses.title')} on={houses} onClick={toggleHouses} />
+            {LGL3D && (
+              <>
+                <SettingRow label={t('map.toggle.trees')} title={t('map.toggle.trees.title')} on={trees} onClick={toggleTrees} />
+                <SettingRow label={t('map.toggle.slope')} title={t('map.toggle.slope.title')} on={slope} onClick={toggleSlope} />
+                <SettingRow label={t('map.toggle.sun')} title={t('map.toggle.sun.title')} on={sun.on} onClick={sun.toggle} />
+                {sun.on && <SunPanel sun={sun} />}
+              </>
+            )}
+            {view === '3d' && <p className="map-settings-hint">{t('map.camera.hint')}</p>}
+          </div>
+        )}
+      </div>
       {LGL3D && slope && (
         <div className="map-slope-legend" data-testid="slope-legend">
           <p className="map-slope-title">{t('map.slope.label')}</p>
@@ -478,6 +497,16 @@ export function MapArea() {
         {LGL3D && ` · ${t('map.attribution.lgl')}`}
       </p>
     </div>
+  )
+}
+
+/** One layer switch of the settings panel. */
+function SettingRow({ label, title, on, onClick }: { label: string; title: string; on: boolean; onClick: () => void }) {
+  return (
+    <button type="button" className="map-setting" aria-pressed={on} title={title} onClick={onClick}>
+      <span className="map-setting-box" aria-hidden="true" />
+      {label}
+    </button>
   )
 }
 
