@@ -42,10 +42,12 @@ uv run --package reach-pipeline python web/scripts/make-illustrated.py \
 **Local-only** LGL data for the whole map (UTM E 493–511 km × N 5366–5382 km, 288 km², 72 LGL
 tiles of 2 × 2 km): the official buildings (LoD2, with their roofs) on the official terrain (DGM1,
 1 m) at true height, the relief of the surface model (DOM1, 1 m, with buildings and trees) for the
-drawn map, and the aerial image (DOP20, 20 cm) for the satellite view. Nothing of it is in
+drawn map, the aerial image (DOP20, 20 cm) for the satellite view, the topographic map (DTK10),
+single trees from the laser scan and the gradient of the streets (N47). Nothing of it is in
 `public/` or in a deployed build: the data stay in `data/` (git-ignored) and the Vite dev and
 preview servers serve them under `/lgl3d/` when `LGL3D_DIR` is set. The map then uses the true
-terrain and the LoD2 houses and offers **Map | Satellite** below **Grid · 3D · Houses**.
+terrain and the LoD2 houses and offers **Map | Satellite | Topo** and **Trees · Hills · Sun**
+below **Grid · 3D · Houses**.
 
 ```sh
 # 1. downloads to data/raw/lgl/{lod2,dgm1,dom1,dop20}/, each ZIP checked with `unzip -tq` and
@@ -55,7 +57,10 @@ terrain and the LoD2 houses and offers **Map | Satellite** below **Grid · 3D ·
 #    https://opengeodata.lgl-bw.de/data/dom1/dom1_32_{E}_{N}_2_bw.zip
 #    https://opengeodata.lgl-bw.de/data/dop20/dop20rgb_32_{E}_{N}_2_bw.zip
 #    with E 493 495 … 509 and N 5366 5368 … 5380; LoD2 195 MB, DGM1 963 MB, DOM1 896 MB,
-#    DOP20 ≈ 17 GB (tiled ZIP by ZIP with `dop-zip`, then deleted: their SHA-256 stay listed)
+#    DOP20 ≈ 17 GB (tiled ZIP by ZIP with `dop-zip`, then deleted: their SHA-256 stay listed);
+#    the DTK10 in 5 km sheets, data/raw/lgl/dtk10/, 210 MB:
+#    https://opengeodata.lgl-bw.de/data/dtk10/dtk10_32{E}_{N}_5_bw.zip
+#    with E 490 495 … 510 and N 5365 5370 5375 5380
 # Pillow reads and writes the tiles and is not a declared dependency yet: --with pillow
 RUN="uv run --with pillow==13.0.0 --package reach-pipeline python web/scripts/make-lgl3d.py"
 # 2. terrain and buildings (whole map ≈ 17 min, peak ≈ 2 GB; --keep-dem: buildings only)
@@ -64,9 +69,14 @@ $RUN build
 $RUN dom
 # 4. aerial image: all ZIPs in dop20/ at once, or ZIP by ZIP and then the lower zooms
 $RUN dop            # or: $RUN dop-zip --zip <zip> … then $RUN dop-pyramid
-# 5. accuracy check (numbers in N46)
+# 5. trees from nDOM (≈ 1 min), street gradients (≈ 1–25 min, mostly reading the DGM1),
+#    DTK10 topographic map (N47)
+$RUN trees
+$RUN slope
+$RUN topo
+# 6. accuracy check (numbers in N46)
 $RUN check
-# 6. run the app on it
+# 7. run the app on it
 cd web && LGL3D_DIR=data/lgl3d npm run dev
 ```
 
@@ -75,7 +85,10 @@ cd web && LGL3D_DIR=data/lgl3d npm run dev
 | `dem/{z}/{x}/{y}.webp` | Terrarium, 512 px, **lossless** WebP, z13–16 (z16 pixel 0.79 m); sampled at the pixel centres, bilinear between the 1 m DGM1 nodes, no smoothing; outside the area the illustrated map's Mapterhorn tiles | 2,502 tiles, 402 MB |
 | `dom/{z}/{x}/{y}.webp` | the same from DOM1 (surface with buildings and trees), z12–16, for the drawn map's relief (hillshade) | 2,518 tiles, 661 MB |
 | `b/{E}_{N}.bin` | one file per 1 km LoD2 file: wall, roof and ground polygons triangulated with the LoD2 vertices unchanged (EPSG:25832 relative to the 1 km origin as Float32, z absolute; error < 0.1 mm), polygon outlines, per building ID, ALKIS function, roof form, measured height, ground, eave and ridge height, address | 288 files, 85 MB, 83,384 buildings |
-| `dop/{z}/{x}/{y}.webp` | DOP20 aerial image (TrueDOP) as 512 px WebP (quality 82), z18 = 0.198 m per pixel (the DOP's 0.2 m), z12–17 halved from it; bilinear from the 1 km TIFFs, transparent outside the area; `sources.jsonl` lists every ZIP | see N46 |
+| `dop/{z}/{x}/{y}.webp` | DOP20 aerial image (TrueDOP) as 512 px WebP (quality 82), z18 = 0.198 m per pixel (the DOP's 0.2 m), z12–17 halved from it; bilinear from the 1 km TIFFs, transparent outside the area; `sources.jsonl` lists every ZIP | 38,114 tiles, 1.51 GB |
+| `t/{E}_{N}.bin` | single trees from nDOM = DOM1 − DGM1 per 1 km: position, ground height, height and crown radius (Float32), outside LoD2 buildings and the basemap's forests (N47) | 288 files, 15.1 MB, 747,789 trees |
+| `slope.geojson` | street pieces of ≤ 20 m with their gradient from the DGM1 (`g`, percent), ≥ 3 % only, none near water and rail (N47) | 17,866 pieces, 2.4 MB |
+| `topo/{z}/{x}/{y}.webp` | DTK10 topographic map 1:10,000, 512 px **lossless** WebP, z12–17 (z17 0.40 m per pixel) | 16,641 tiles, 767 MB |
 | `manifest.json` | source ZIPs with SHA-256, data dates, CRS, licence and attribution, tiles, counts, run time and peak memory | ≈ 0.2 MB |
 
 The buildings use a small binary format instead of glTF: typed-array views on the file go straight

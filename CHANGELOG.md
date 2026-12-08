@@ -4,6 +4,8 @@ All notable changes to this project are documented in this file.
 
 ## [Unreleased]
 
+- Elevation profile (N47): every walk and bike route of an open WG shows its heights along the way, the climb, the descent and the steepest stretch, from our own terrain tiles (bridges bridged)
+- LGL map data, local only (N47): a third base map **Topo** (the LGL's DTK10 1:10,000); **Trees** (747,789 single trees from the LGL laser scan as 3D crowns), **Hills** (streets coloured by their gradient from the DGM1, with a legend) and **Sun** (time of day and day: houses and trees lit from the sun, houses cast shadows, the relief follows the sun); the open WG's house is marked in 3D with its card (heights, estimated storeys) when its address is known to the house; on phones fewer tiles and simpler trees
 - LGL map data, local only (N46): `web/scripts/make-lgl3d.py` turns the official LGL LoD2 buildings, DGM1 terrain, DOM1 surface model and DOP20 aerial image of the whole map (288 km², 83,384 buildings) into tiles in `data/lgl3d/`; with `LGL3D_DIR` the dev server serves them and the map uses the true terrain (exaggeration 1) with the LoD2 houses (three.js layer, card with function and heights on click) and offers Map | Satellite (DOM1 relief in the drawn style, or the aerial image with the LGL's white walls and red roofs) and the LGL attribution; a Houses toggle switches the houses in every build; deployed builds are otherwise unchanged and contain no three.js
 
 ## [0.1.0] - 2026-12-07

@@ -1152,3 +1152,65 @@ state's own 3D data instead of the drawn houses (N37). Local only: nothing of it
   script, a decision on three.js (+188 kB gzip) in the deployed bundle, memory on phones (every
   loaded 1 km file is expanded to non-indexed triangles with normals and colours; not measured on
   a device), and DOP20 aerial images (not loaded in this session).
+
+## N47. More from the LGL data: topo map, trees, street gradients, sun, the WG's house, elevation profiles
+
+*8 Dec 2026, Rico's request* ("mach 1-7" on the seven proposals after N46). Everything except the
+elevation profile is local only, like N46 (`LGL3D_DIR`; nothing in `public/`, no three.js in a
+deployed build).
+
+1. **Elevation profile of a live route** (every build): the WG detail shows under each walk and
+   bike trip a small profile with the climb, descent and steepest stretch over 50 m. Heights come
+   from our own Terrarium tiles (`map/elevation.ts`): with LGL data the DGM1 tiles at z15 (1.6 m
+   per pixel), otherwise the illustrated map's z12 tiles (≈ 20 m per pixel; around Tübingen
+   also from the LGL DGM1 via Mapterhorn). Points every 10 m, averaged over 30 m; the DGM1 is the
+   bare ground, so a dip of at least 2 m and at most 80 m long between two higher points is taken
+   for a bridge and bridged (`logic/profile.ts`, unit tests). Valhalla's own heights for the bike
+   costing are not used here; the profile is display only, the travel times stay Valhalla's.
+2. **Sun and shadows**: **Sun** opens a time of day (05:00–21:45) and a day (today, 21 March,
+   21 June, 23 September, 21 December); the sun position for Tübingen (`map/sun.ts`, the
+   Astronomical Almanac's low-precision formulas, CET/CEST by the EU rule, unit tests: 21 June
+   noon 65°, 21 December 18°) lights the LoD2 houses and trees, turns the relief (DOM1 and the
+   drawn hillshade) to the sun's direction and height, and the houses cast shadows: every wall and
+   roof vertex is moved along the sun's rays to the plane of the building's lowest ground point.
+   The shadows are drawn before the houses without a depth test (MapLibre's terrain mesh is
+   coarser than the DGM1 and hid a plane at ground height) and once per pixel (stencil); so a
+   hill in front of a shadow does not hide it, and on a slope the shadow lies on the ground plane,
+   not on the slope. Hills shade but cast no shadows; trees cast none.
+3. **The open WG's house**: when the ad's address was geocoded to the house
+   (`geocode_precision = house`), the LoD2 building whose ground polygon contains the point turns
+   petrol (the WG pins' colour) and its card opens with "The house of this WG", heights and about
+   how many storeys (3 m each, from the middle between eaves and ridge, flat roofs from the top;
+   none for structures below 2.5 m). Ads geocoded only to the street or district mark nothing.
+4. **Trees from the laser scan** (`make-lgl3d.py trees`): nDOM = DOM1 − DGM1 (both 1 m,
+   DHHN2016); a tree is a crown top (highest point within 7 × 7 m, at least 4 m, vegetation
+   ≥ 3 m) outside the LoD2 ground polygons (+1 m) and outside the basemap's forests (those keep
+   the DOM1 relief); its crown radius is the mean distance in 8 directions to where the nDOM drops
+   below 55 % of the top. 747,789 trees, 15.1 MB in 1 km files (`t/{E}_{N}.bin`), 44 s, peak
+   0.7 GB. Drawn as low-poly crowns (icosahedron) on a trunk in the sage greens of the drawn
+   trees, or deeper greens on the aerial image, from zoom 14.5 (15.5 on phones); **Trees**
+   switches them. Each 2 km ZIP pair is done alone: a crown on its border can be found twice.
+5. **Street gradients** (`make-lgl3d.py slope`): every street of the basemap cut into pieces of
+   ≤ 20 m, heights at both ends from the DGM1, written when ≥ 3 % (59,033 pieces, 17,866
+   written, 2.4 MB; peak 0.5 GB). Pieces within 12 m of rivers, canals, water and rail are left
+   out (1,460: bridges and underpasses read wrongly in a bare-ground model), so are those steeper
+   than 15 % on main roads or 30 % elsewhere (169: overpasses). **Hills** colours them 3–6 %,
+   6–10 %, ≥ 10 % in ochre to brick, with a legend (not on phones).
+6. **Topo** (`make-lgl3d.py topo`): the official DTK10 (1:10,000, 5 × 5 km sheets, 0.5 m per
+   pixel, 20 sheets E 490–510 × N 5365–5380, 210 MB of ZIPs, licence dl-de/by-2-0) as lossless
+   WebP tiles z12–17 (z17 0.40 m per pixel), the third choice next to Map and Satellite.
+   16,641 tiles (12,400 at z17), 767 MB, sheets updated February to September 2026; peak 0.7 GB,
+   17 h wall clock because it ran next to the DOP20 tiling (not measured alone).
+7. **Phones and production**: on touch screens and small screens the layer loads tiles only
+   right around the view, keeps at most 16 tiles (48 on desktop, the oldest far ones are
+   dropped), draws crowns with fewer faces and without antialiasing. Still open, and not done
+   here: Pillow as a declared dev dependency (`uv add --dev pillow`; the auto mode refused the
+   command, it needs Rico's run or yes), and serving the tiles from the server (the data are now
+   ≈ 3.5 GB; Cloudflare's static assets are not the place, D5/A6; this changes `infra/`,
+   `compose*.yaml` and the architecture and needs the team).
+
+DOP20 after N46: all 72 ZIPs of the whole map tiled (one download failed three times with
+"connection reset" and was fetched again): 38,114 tiles z12–18 (28,418 at z18), 1.51 GB, flights
+8–9 August and 8 November 2025; ZIP by ZIP 14,413 s in total (most of it while other jobs ran;
+alone ≈ 60 s per ZIP), pyramid 534 s. The 63 ZIPs outside the core are deleted, their SHA-256
+stay in `data/raw/lgl/manifest.json`.
