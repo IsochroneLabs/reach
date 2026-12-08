@@ -364,6 +364,7 @@ that ID before rerunning. The pipeline reuses completed stages when their inputs
 set -euo pipefail
 test "$(id -un)" = reach-deploy
 root=/opt/reach
+cd "$root"
 export REACH_DATA_DIR="$root/data"
 read -r REACH_RELEASE_SHA _ < "$root/verified-release"
 [[ $REACH_RELEASE_SHA =~ ^[0-9a-f]{40}$ ]]
