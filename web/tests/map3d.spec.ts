@@ -48,10 +48,13 @@ test('2D | 3D switches the view, is kept after a reload, and 3D turns and tilts'
   const before = await cam()
   await camera.getByRole('button', { name: 'Turn right' }).click()
   await expect.poll(async () => (await cam()).bearing, { timeout: 10_000 }).toBe(((before.bearing + 45 + 540) % 360) - 180)
-  // the tilt counts from where the camera is now (on a slow runner the 3D switch may still ease)
+  // the tilt counts from where the camera is now (on a slow runner the 3D switch may still ease);
+  // read the pitch directly: without a GPU the map may report "moving" for a long time
   const mid = await cam()
   await camera.getByRole('button', { name: 'Tilt towards the horizon' }).click()
-  await expect.poll(async () => (await cam()).pitch, { timeout: 10_000 }).toBe(Math.min(85, mid.pitch + 15))
+  const pitch = () =>
+    page.evaluate(() => Math.round((globalThis as unknown as { __reachMap: M }).__reachMap.getPitch()))
+  await expect.poll(pitch, { timeout: 30_000 }).toBe(Math.min(85, mid.pitch + 15))
   await page.reload()
   await expect(page.getByRole('button', { name: '3D', exact: true })).toHaveAttribute('aria-pressed', 'true')
 })
