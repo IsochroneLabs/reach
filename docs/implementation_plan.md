@@ -10,7 +10,7 @@ explaining the differences in plain language.
 
 ## Status
 
-*Brought up to date on 7 Dec 2026 after all open draft PRs went into `dev`.*
+*Production handoff verified on 8 Dec 2026.*
 
 | | |
 |---|---|
@@ -18,17 +18,18 @@ explaining the differences in plain language.
 | **Merged 7 Dec 2026** | [#124](https://github.com/IsochroneLabs/reach/pull/124) UI scan · [#127](https://github.com/IsochroneLabs/reach/pull/127) illustrated map mockup (N36) · [#128](https://github.com/IsochroneLabs/reach/pull/128) illustrated 3D map in the app (N37) · [#120](https://github.com/IsochroneLabs/reach/pull/120) scraper docs and make targets (N38) · [#123](https://github.com/IsochroneLabs/reach/pull/123) WG-Gesucht crawl of every page (N39) · [#122](https://github.com/IsochroneLabs/reach/pull/122) Google Maps place crawl, off by default (N38) · [#125](https://github.com/IsochroneLabs/reach/pull/125) POI cards (N40) · [#126](https://github.com/IsochroneLabs/reach/pull/126) building outlines (N41) · [#129](https://github.com/IsochroneLabs/reach/pull/129) place pins (N42). #122 and #125 went in as code only (Rico: no Google data in the hosted app) |
 | **In progress** | [#132](https://github.com/IsochroneLabs/reach/pull/132) `place_media.enabled` also gates `publish` and the API (N43, draft) · S2.7 quality (axe, keyboard), CI step for unit tests · F4.7 remainder (filters, gallery, listing places in *Check*), F4.8 UI, F4.9 daily schedule, F5, F3.5 |
 | **CI on `dev`** | red since 7 Dec 2026 (and on 30 Nov for #131), two causes: (1) `preview` checks the alias right after the deploy and `curl --retry` does not retry a stale page, so it often still sees the previous SHA (a rerun passes); (2) the e2e tests `panels.spec.ts:41` and `listings.spec.ts:85` (WG markers on the illustrated 3D map) are flaky on the GPU-less runner even with the longer CI timeouts. Fix proposals: retry the content check until the SHA matches (workflow change, needs a yes); run the WG marker tests on the flat view like the map-click tests (3c68ca5) |
-| **Next** | S1.5: Socke runs the one-time server bootstrap on the netcup VPS, then the isolated drill on `dev` → S0.6 release PR v0.1.0 and Phase 1 release v0.2.0 (target 14 Dec) on instruction |
-| **Production verification pending** | S1.5 server bootstrap (netcup VPS), Access service-token verification and the first paired production release |
-| **Security review (Juju, 7 Dec 2026)** | High and medium findings fixed (`fix/juju-security-hardening`, #134) except M10 (frontend headers, excluded by Juju); before the first production deploy: deploy gate install and key restriction (deployment.md step 2a), `REACH_ENVIRONMENT`/`REACH_REPO_URL` on the server, own Cloudflare account for previews, CF-Connecting-IP check (notes N44) |
-| **Human to do for S1.5** | The netcup VPS is rented (7 Dec 2026, O18, N45); the Cloudflare domain is prepared. Socke sets up the VPS (Debian, firewall, Docker, deploy account) and follows the Tunnel, Access and GitHub setup in [the runbook](deployment.md#server-runbook-netcup-vps) |
+| **Next** | S1.11 remains open until the first validated production run switches `current`, `/api/meta` and the reference endpoints return 200, a real fit request returns results, and the live frontend renders the map and results. |
+| **First verified production deploy (8 Dec 2026)** | The `production`, `smoke-production` (Playwright) and `report` jobs passed in [deploy attempt 5](https://github.com/IsochroneLabs/reach/actions/runs/48072185641/attempts/5). The frontend and API served build SHA `1f53f60b81d9e4f9c88521f0cf04fbf2ffa5dfaf`, and `/api/health` returned HTTP 200 with `status: ok`. |
+| **Production data at handoff and recheck (8 Dec 2026)** | `/api/meta`, `/api/programmes`, `/api/campus-sites` and `/api/destination-types` returned HTTP 503 with “no data published yet” at handoff and on recheck. The map needs bounds from `/api/meta` to initialize. The frontend and API still served the verified SHA. |
+| **Refresh gap (8 Dec 2026)** | Fetched `main` matches the deployed SHA. Fetched `dev` at `fab284e5c49d756892383406bf9fa49ab67cc12f` has the same `Makefile` and `compose.prod.yaml`. The local tile and graph builders exist, while production Compose has only the routing servers. The local Makefile Docker targets reject `REACH_ENVIRONMENT=production`. |
+| **Security review (Juju, 7 Dec 2026)** | High and medium findings fixed (`fix/juju-security-hardening`, #134) except M10 (frontend headers, excluded by Juju). See [N44](notes.md#n44-security-review-before-the-first-production-deploy) for the pre-deploy checks. |
 | **Extensions** | [`docs/extension_plan.md`](extension_plan.md), phases F0–F5; what is done is in `dev` (#115 and the merges of 7 Dec), the open parts are under *In progress* |
 | **Deadlines** | naldo GTFS feed ends **12 Dec 2026** (N14): v0.2.0 needs a newer feed · reference trips (S1.0, `docs/reference_trips.md`): collection until **12 Dec 2026** for Tue 15 / Sat 19 Dec · WG-Gesucht permission from SMP (N20, N39): answer needed by **4 Jan 2027**; the request is not sent yet (Juju), although a full crawl ran on 30 Nov 2026 (N39) despite N20's "no crawl until the permission is recorded" |
 | **Decided** | T1 → O17 OpenTripPlanner for transit and bike + transit; M5, M6 · D1–D4 → O18–O21: Konstantin's 16 GB home server, Cloudflare Tunnel, own domain, previews on the production API (23 Nov 2026) · fit formula M1 (27 Nov 2026) · QF1–QF6 → O22–O27 (26 Nov 2026) · illustrated map as the app's map (design.md §6.1, Rico 30 Nov 2026) · Google place details stay out of the hosted app (N43, Rico 7 Dec 2026) |
 | **Open decisions** | D5 basemap (production target: self-hosted PMTiles; the illustrated map's files are served from Cloudflare until S1.5, N37) · licensed source for photos, ratings and hours (Places API or OSM + Wikimedia, N38) · `architecture.md` §10 (O27) still says "monochrome map ramp" (N37) · default campus mix without a programme (§7) · Zensus rent: keep as reference or drop (N16) |
 | **Closed, not merged** | #79 T1 spike report · #96–#99, #101–#106, #109–#113 (brought in by #115) · #114 (as #117) · [#107](https://github.com/IsochroneLabs/reach/pull/107) listings UI and [#108](https://github.com/IsochroneLabs/reach/pull/108) point routing (closed 30 Nov 2026) · #83–#86 docs stack (brought in by #118) |
 | **Deviations** | S0.4 and S0.5 were built on `feature/juju-phase0` and `feature/juju-delivery-skeleton` instead of the `rico-…` branches named below (at Juju's request; Rico to confirm) |
-| **Releases** | – none yet: v0.1.0 and v0.2.0 open (`main` still holds the old project of 31 Oct 2026) |
+| **Releases** | v0.1.0 deployed on 8 Dec 2026 ([#138](https://github.com/IsochroneLabs/reach/pull/138)). v0.2.0 open. |
 
 ## How to use this plan
 
@@ -250,7 +251,7 @@ Code steps start after T1 and the fit formula are confirmed. Step plan first, wa
   schemas.
 - **Done when:** confirmed; `docs/data_contract.md` updated.
 
-### S1.5 Production backend and deploy — target 7 Dec · implementation merged (#131, 30 Nov 2026), bootstrap open
+### S1.5 Production backend and deploy — verified 8 Dec 2026 (deploy attempt 5)
 
 - **Branch:** `feature/socke-backend-deploy`. O18–O21 are in `dev`. The API, pipeline, PostGIS,
   Valhalla and OpenTripPlanner are wired locally. Valhalla and OpenTripPlanner need their routing
@@ -306,7 +307,7 @@ Code steps start after T1 and the fit formula are confirmed. Step plan first, wa
   serves the API; Dockerfiles for all backend images build in CI; `deploy.yml` smoke test extended
   with one fit request (persona) and one cell request.
 
-### S1.11 First production data + release v0.2.0 — target 14 Dec
+### S1.11 First production data + release v0.2.0 — target 14 Dec · open
 
 - Your human runs the first `make refresh` on the server from the runbook (scheduling follows in
   S3.1); `current` switches only after validation passes; peak memory recorded.
