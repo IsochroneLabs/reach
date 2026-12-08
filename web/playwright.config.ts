@@ -16,7 +16,9 @@ export default defineConfig({
   workers: process.env.CI ? 2 : undefined,
   timeout: process.env.CI ? 120_000 : 30_000,
   expect: { timeout: process.env.CI ? 15_000 : 5_000 },
-  reporter: process.env.CI ? [['list'], ['html', { open: 'never' }]] : 'list',
+  // line: a failure's details are printed when it happens, not only at the end (a job that runs
+  // into its time limit would otherwise show no reason)
+  reporter: process.env.CI ? [['line'], ['html', { open: 'never' }]] : 'list',
   use: {
     baseURL: process.env.BASE_URL ?? `http://127.0.0.1:${PORT}`,
     trace: 'retain-on-failure',
