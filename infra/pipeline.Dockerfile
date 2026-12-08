@@ -29,6 +29,10 @@ RUN --mount=type=cache,target=/root/.cache/uv \
 COPY pipeline/src pipeline/src
 COPY config config
 COPY infra/db infra/db
+# LGL 3D map data (notes N48): the build script and the illustrated map's street, forest and
+# elevation files it reads (28 MB); run by the `lgl3d` service of compose.prod.yaml
+COPY web/scripts/make-lgl3d.py web/scripts/make-lgl3d.py
+COPY web/public/basemap/illustrated web/public/basemap/illustrated
 RUN --mount=type=cache,target=/root/.cache/uv \
     uv sync --frozen --no-dev --package reach-pipeline
 

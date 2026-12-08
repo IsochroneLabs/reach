@@ -15,7 +15,7 @@
 import type { CustomLayerInterface, CustomRenderMethodInput, Map as MlMap, PointLike, TerrainSpecification } from 'maplibre-gl'
 
 import type { LonLat } from '../api/types'
-import { LGL3D_BASE } from '../config'
+import { LGL3D_BASE, lglUrl } from '../config'
 import type { FC } from './data'
 import { decodeTerrarium } from './elevation'
 import { ILLUSTRATED } from './style'
@@ -198,7 +198,7 @@ function addRaster(
   if (m.getLayer(id)) return
   m.addSource(id, {
     type: 'raster',
-    tiles: [`${location.origin}${LGL3D_BASE}${dir}/{z}/{x}/{y}.webp`],
+    tiles: [`${lglUrl(dir)}/{z}/{x}/{y}.webp`],
     tileSize: meta.tileSize,
     minzoom: meta.minzoom,
     maxzoom: meta.maxzoom,
@@ -241,7 +241,7 @@ export function setLglSlope(m: MlMap, manifest: Lgl3dManifest, on: boolean) {
   if (!manifest.slope) return
   if (!m.getLayer(LGL_SLOPE_LAYER)) {
     if (!on) return
-    m.addSource(LGL_SLOPE_LAYER, { type: 'geojson', data: `${location.origin}${LGL3D_BASE}${manifest.slope.file}` })
+    m.addSource(LGL_SLOPE_LAYER, { type: 'geojson', data: lglUrl(manifest.slope.file) })
     m.addLayer(
       {
         id: LGL_SLOPE_LAYER,
@@ -275,7 +275,7 @@ export function setLglRelief(m: MlMap, manifest: Lgl3dManifest, on: boolean) {
   if (!m.getSource('dom-lgl')) {
     m.addSource('dom-lgl', {
       type: 'raster-dem',
-      tiles: [`${location.origin}${LGL3D_BASE}dom/{z}/{x}/{y}.webp`],
+      tiles: [`${lglUrl('dom')}/{z}/{x}/{y}.webp`],
       tileSize: dom.tileSize,
       encoding: 'terrarium',
       minzoom: dom.minzoom,

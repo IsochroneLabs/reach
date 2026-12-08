@@ -26,11 +26,17 @@ export const USE_FIXTURES: boolean = import.meta.env.VITE_API_FIXTURES === '1' |
 export const BASEMAP_STYLE: string = import.meta.env.VITE_BASEMAP_STYLE ?? ''
 
 /**
- * LGL data (notes N46, local only): true when the dev or preview server was started with
- * LGL3D_DIR (vite.config.ts), which serves the output of scripts/make-lgl3d.py under /lgl3d/.
- * The map then uses the true LGL terrain, LoD2 houses and DOM1 relief and offers Map | Satellite;
- * deployed builds never have it.
+ * LGL data (notes N46-N48): true when the dev or preview server was started with LGL3D_DIR
+ * (vite.config.ts), which serves the output of scripts/make-lgl3d.py under /lgl3d/, or when the
+ * build has VITE_LGL3D=1 (production: the API serves the server's data under /api/lgl3d/). The
+ * map then uses the true LGL terrain, LoD2 houses and the other LGL layers once the data's
+ * manifest loads; without it the map stays the illustrated one.
  */
 export const LGL3D: boolean = typeof __LGL3D__ !== 'undefined' ? __LGL3D__ : false
-/** Path of the LGL data on our own origin. */
-export const LGL3D_BASE = '/lgl3d/'
+/** Where the LGL data are: on our own origin locally, else from the API (absolute URL). */
+export const LGL3D_BASE: string =
+  import.meta.env.VITE_LGL3D === '1' && API_BASE ? `${API_BASE}/lgl3d/` : '/lgl3d/'
+/** A file of the LGL data as an absolute URL (MapLibre's sources need one). */
+export function lglUrl(path: string): string {
+  return new URL(`${LGL3D_BASE}${path}`, location.origin).href
+}

@@ -363,6 +363,14 @@ download:
   backoff_s: 5
   timeout_s: 60
 
+# 3D map data from LGL Open GeoData (notes N46-N48): LoD2, DGM1, DOM1, DOP20 and DTK10 of this
+# area, built by web/scripts/make-lgl3d.py (`all` on the server) and served by the API under
+# /api/lgl3d/. area_km: E0 N0 E1 N1 in EPSG:25832 kilometres (the illustrated map's bbox);
+# licence dl-de/by-2-0, attribution "Datenquelle: LGL, www.lgl-bw.de".
+lgl3d:
+  base_url: https://opengeodata.lgl-bw.de/data
+  area_km: [493, 5366, 511, 5382]
+
 # Valhalla tile build and `tiles verify` (archive): golden pair Marktplatz → Schloss Hohentübingen.
 tiles:
   elevation: true
@@ -597,6 +605,11 @@ api:
     min_chars: 3
   # Seconds between checks whether `current` points at another run (then the model reloads).
   model_refresh_s: 60
+  # LGL 3D map tiles under /api/lgl3d/ when LGL3D_DIR is set (notes N48): how long browsers and
+  # Cloudflare's edge keep a tile, and the much shorter time for manifest.json, which grows while
+  # the server builds the data
+  lgl3d_cache_s: 86400
+  lgl3d_manifest_cache_s: 300
 
 # Public Alma timetable (F3.2, notes N23a; team decision 27 Nov 2026 to crawl politely):
 # `uv run python -m reach_pipeline.alma crawl` fetches the day view of each weekday of one

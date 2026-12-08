@@ -27,6 +27,9 @@ class Env(BaseSettings):
     reach_environment: str = "development"
     # Commit SHA of the image, set at build time (infra/api.Dockerfile); "dev" locally.
     build_sha: str = "dev"
+    # Folder of the LGL 3D map data (web/scripts/make-lgl3d.py); served under /api/lgl3d/ when
+    # set (notes N48). It may still be empty or growing: missing files are 404.
+    lgl3d_dir: Path | None = None
 
 
 class _Model(BaseModel):
@@ -119,6 +122,9 @@ class Api(_Model):
     address_search: AddressSearch
     # Seconds between checks whether `current` moved to another run (then the model reloads).
     model_refresh_s: float = Field(ge=0)
+    # Cache lifetimes of the LGL 3D map files under /api/lgl3d/ (notes N48).
+    lgl3d_cache_s: int = Field(default=86400, ge=0)
+    lgl3d_manifest_cache_s: int = Field(default=300, ge=0)
 
 
 class PlaceMediaSwitch(BaseModel):

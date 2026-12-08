@@ -37,6 +37,8 @@ drill() {
   export REACH_DRILL_BAD_SHA
   REACH_DRILL_BAD_SHA=$(printf 'rollback drill after %s\n' "$good" | git hash-object --stdin)
   export REACH_DRILL_ORIGIN=http://127.0.0.1:4173
+  # no LGL 3D data build in the drill (hours, 19 GB of downloads; notes N48)
+  export REACH_LGL3D_BUILD=0
   # Keep the rehearsal rollback output away from the workflow's production summary.
   export GITHUB_OUTPUT="$REACH_DEPLOY_ROOT/drill.outputs"
 

@@ -46,7 +46,8 @@ export default defineConfig(({ mode }) => {
   const lglDir = env.LGL3D_DIR ? path.resolve(process.cwd(), '..', env.LGL3D_DIR) : null
   return {
     plugins: [react(), lgl3d(lglDir)],
-    define: { __LGL3D__: JSON.stringify(Boolean(lglDir)) },
+    // VITE_LGL3D=1 (deploy.yml, production): the data come from the API's /api/lgl3d/ (N48)
+    define: { __LGL3D__: JSON.stringify(Boolean(lglDir) || env.VITE_LGL3D === '1') },
     server: {
       // `npm run dev`: /api goes to the local API from `make up` (compose.yaml)
       proxy: { '/api': `http://127.0.0.1:${apiPort}` },

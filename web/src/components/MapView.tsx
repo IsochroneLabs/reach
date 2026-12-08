@@ -118,6 +118,7 @@ export function MapView({
   slope = false,
   sun = null,
   highlight = null,
+  onLgl,
   markers,
   routes,
   pois,
@@ -153,6 +154,8 @@ export function MapView({
   sun?: SunPosition | null
   /** with LGL data, 3D view: the house at this point (the open WG) is marked and its card shown */
   highlight?: LonLat | null
+  /** the LGL data loaded (their manifest): the LGL controls can show */
+  onLgl?: () => void
   markers: MapMarker[]
   /** live walk/bike routes of the selected listing (F4.5) */
   routes: RouteLine[]
@@ -233,6 +236,10 @@ export function MapView({
   } | null>(null)
   const lglCardRef = useRef<(b: LglBuilding, point: LonLat, wg?: boolean) => void>(() => {})
   const cameraCtl = useRef<CameraControl | null>(null)
+  const onLglRef = useRef(onLgl)
+  useEffect(() => {
+    onLglRef.current = onLgl
+  }, [onLgl])
   const clickRef = useRef(onMapClick)
   const buildingRef = useRef<(props: Record<string, unknown>, point: LonLat) => void>(() => {})
   const closeRef = useRef<(() => void) | null>(null)
@@ -534,6 +541,7 @@ export function MapView({
       }
       if (viewRef.current === '3d') m.setTerrain(LGL_TERRAIN)
       setLglReady(true)
+      onLglRef.current?.()
     })
     return () => {
       stop = true

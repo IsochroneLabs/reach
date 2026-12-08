@@ -18,6 +18,7 @@ from fastapi.encoders import jsonable_encoder
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
+from fastapi.staticfiles import StaticFiles
 from psycopg_pool import PoolTimeout
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
@@ -82,6 +83,23 @@ def check_production(environment: str, config: Config) -> None:
         )
 
 
+class CachedFiles(StaticFiles):
+    """The LGL 3D map files (notes N48), read only, with cache lifetimes: tiles for long, the
+    manifest briefly (it changes while the server builds the data). The rate limits of the API
+    routes do not apply: a map view loads dozens of tiles at once."""
+
+    def __init__(self, *, max_age: int, manifest_max_age: int, **kw) -> None:
+        super().__init__(**kw)
+        self.max_age = max_age
+        self.manifest_max_age = manifest_max_age
+
+    def file_response(self, full_path, stat_result, scope, status_code=200):  # noqa: ANN001
+        response = super().file_response(full_path, stat_result, scope, status_code)
+        age = self.manifest_max_age if str(full_path).endswith("manifest.json") else self.max_age
+        response.headers["Cache-Control"] = f"public, max-age={age}"
+        return response
+
+
 def create_app(deps: Deps | None = None) -> FastAPI:
     env = Env()
     config: Config = deps.config if deps is not None else load_config(env.reach_config)
@@ -139,6 +157,17 @@ def create_app(deps: Deps | None = None) -> FastAPI:
 
     app.include_router(router)
     app.include_router(listings_router)
+    lgl3d_dir = deps.lgl3d_dir if deps is not None else env.lgl3d_dir
+    if lgl3d_dir is not None:
+        app.mount(
+            "/api/lgl3d",
+            CachedFiles(
+                directory=lgl3d_dir,
+                check_dir=False,
+                max_age=config.api.lgl3d_cache_s,
+                manifest_max_age=config.api.lgl3d_manifest_cache_s,
+            ),
+        )
 
     @app.exception_handler(RequestValidationError)
     async def _invalid(request: Request, exc: RequestValidationError) -> JSONResponse:

@@ -124,6 +124,9 @@ export function MapArea() {
     storage.set(SLOPE_KEY, slope ? '0' : '1')
   }
   const sun = useSun()
+  // with LGL3D builds: true once the data's manifest has loaded (production: while the server
+  // still builds them, the map stays the illustrated one and offers no LGL controls)
+  const [lgl, setLgl] = useState(false)
 
   const toggleCells = () => {
     const next = !showCells
@@ -388,9 +391,10 @@ export function MapArea() {
             buildingText={buildingText}
             base={base}
             houses={houses}
-            trees={LGL3D && trees}
-            slope={slope}
-            sun={sun.position}
+            trees={lgl && trees}
+            onLgl={() => setLgl(true)}
+            slope={lgl && slope}
+            sun={lgl ? sun.position : null}
             highlight={selectedListing?.geocode_precision === 'house' ? (selectedListing.point ?? null) : null}
             lglText={lglText}
             cameraText={cameraText}
@@ -429,7 +433,7 @@ export function MapArea() {
           </button>
         ))}
       </div>
-      {LGL3D && (
+      {lgl && (
         <div className="map-toggles map-base" role="group" aria-label={t('map.base.label')}>
           {BASES.map((b) => (
             <button
@@ -468,7 +472,7 @@ export function MapArea() {
           <div className="map-settings-panel" id="map-settings-panel" role="group" aria-label={t('map.settings')}>
             <SettingRow label={t('map.toggle.cells')} title={t('map.toggle.cells.title')} on={showCells} onClick={toggleCells} />
             <SettingRow label={t('map.toggle.houses')} title={t('map.toggle.houses.title')} on={houses} onClick={toggleHouses} />
-            {LGL3D && (
+            {lgl && (
               <>
                 <SettingRow label={t('map.toggle.trees')} title={t('map.toggle.trees.title')} on={trees} onClick={toggleTrees} />
                 <SettingRow label={t('map.toggle.slope')} title={t('map.toggle.slope.title')} on={slope} onClick={toggleSlope} />
@@ -480,7 +484,7 @@ export function MapArea() {
           </div>
         )}
       </div>
-      {LGL3D && slope && (
+      {lgl && slope && (
         <div className="map-slope-legend" data-testid="slope-legend">
           <p className="map-slope-title">{t('map.slope.label')}</p>
           <p className="map-slope-ramp">
@@ -494,7 +498,7 @@ export function MapArea() {
       {showCells && <FitLegend />}
       <p className="map-attrib">
         {t('map.attribution')}
-        {LGL3D && ` · ${t('map.attribution.lgl')}`}
+        {lgl && ` · ${t('map.attribution.lgl')}`}
       </p>
     </div>
   )
