@@ -35,10 +35,20 @@ test('with LGL data the map has true terrain, Map | Satellite and a Houses toggl
       const vis = m.getLayer('lgl3d-buildings') ? (m.getLayoutProperty('lgl3d-buildings', 'visibility') ?? 'visible') : 'none'
       return { terrain: m.getTerrain(), buildings: vis }
     })
-  // true height (exaggeration 1) and the LoD2 buildings in 3D
-  await expect
-    .poll(state, { timeout: 30_000 })
-    .toEqual({ terrain: { source: 'dem-lgl', exaggeration: 1 }, buildings: 'visible' })
+  // true height (exaggeration 1) and the LoD2 buildings in 3D; on failure the browser console and
+  // the LGL requests go to the log (CI runs without a GPU and keeps no trace on a timeout)
+  const logs: string[] = []
+  page.on('console', (m) => logs.push(`${m.type()}: ${m.text()}`))
+  page.on('pageerror', (e) => logs.push(`pageerror: ${e.message}`))
+  page.on('response', (r) => r.url().includes('/lgl3d/') && logs.push(`${r.status()} ${r.url()}`))
+  try {
+    await expect
+      .poll(state, { timeout: 30_000 })
+      .toEqual({ terrain: { source: 'dem-lgl', exaggeration: 1 }, buildings: 'visible' })
+  } catch (e) {
+    console.log(`LGL diagnostics:\n${logs.slice(0, 40).join('\n')}`)
+    throw e
+  }
   const map = page.getByRole('button', { name: 'Map', exact: true })
   const satellite = page.getByRole('button', { name: 'Satellite', exact: true })
   await expect(map).toHaveAttribute('aria-pressed', 'true')
