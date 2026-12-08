@@ -28,11 +28,15 @@ import {
   LglBuildingsLayer,
   loadLgl3dManifest,
   markHousesIn,
-  setLglImagery,
+  setLglBase,
   setLglRelief,
+  setLglSlope,
+  setReliefSun,
+  type LglBase,
   type LglBuilding,
   type Lgl3dManifest,
 } from '../map/lgl3d'
+import type { SunPosition } from '../map/sun'
 import { illustratedStyle, type IllustratedMeta } from '../map/style'
 
 /** One cell to draw: fit (null = no data) and whether it is highlighted. */
@@ -108,6 +112,10 @@ export function MapView({
   view,
   base = 'map',
   houses: showHouses = true,
+  trees: showTrees = false,
+  slope = false,
+  sun = null,
+  highlight = null,
   markers,
   routes,
   pois,
@@ -129,10 +137,19 @@ export function MapView({
   showCells: boolean
   /** illustrated map: 3D (terrain, oblique camera) or flat (design.md §6.1) */
   view: MapViewMode
-  /** with LGL data (notes N46, local only): the drawn map with the DOM1 relief, or the aerial image */
-  base?: 'map' | 'satellite'
+  /** with LGL data (notes N46, local only): the drawn map with the DOM1 relief, the aerial image
+   * or the DTK10 topographic map */
+  base?: LglBase
   /** houses on the map: the drawn ones, with LGL data the LoD2 buildings in 3D */
   houses?: boolean
+  /** with LGL data, 3D view: single trees from the nDOM (N47) */
+  trees?: boolean
+  /** with LGL data: streets coloured by their gradient (N47) */
+  slope?: boolean
+  /** with LGL data: light and shadows from this sun position, null = the drawn map's light (N47) */
+  sun?: SunPosition | null
+  /** with LGL data, 3D view: the house at this point (the open WG) is marked and its card shown */
+  highlight?: LonLat | null
   markers: MapMarker[]
   /** live walk/bike routes of the selected listing (F4.5) */
   routes: RouteLine[]
@@ -174,6 +191,8 @@ export function MapView({
     ground: (m: string) => string
     roof: string
     source: string
+    wgHouse: string
+    storeys: (n: number) => string
   }
   focus: LonLat | null
   label: string
@@ -207,7 +226,7 @@ export function MapView({
     layer: LglBuildingsLayer | null
     raycaster: InstanceType<typeof import('three')['Raycaster']> | null
   } | null>(null)
-  const lglCardRef = useRef<(b: LglBuilding, point: LonLat) => void>(() => {})
+  const lglCardRef = useRef<(b: LglBuilding, point: LonLat, wg?: boolean) => void>(() => {})
   const clickRef = useRef(onMapClick)
   const buildingRef = useRef<(props: Record<string, unknown>, point: LonLat) => void>(() => {})
   const closeRef = useRef<(() => void) | null>(null)
@@ -502,7 +521,8 @@ export function MapView({
     }
   }, [ready])
 
-  // basemap (map or satellite) and houses on or off
+  // basemap (map, satellite or topo), houses and trees on or off
+  const [lglLayerReady, setLglLayerReady] = useState(false)
   useEffect(() => {
     if (!ready || !map.current) return
     const m = map.current
@@ -511,28 +531,56 @@ export function MapView({
     }
     const lg = lgl.current
     if (!__LGL3D__ || !lg) return
-    const satellite = base === 'satellite'
-    // inside the LGL area the drawn houses and trees step aside for LoD2, DOM relief or photo
+    // inside the LGL area the drawn houses and trees step aside for LoD2, relief, photo or DTK10
     hideHousesIn(m, true)
-    setLglImagery(m, lg.manifest, satellite)
-    setLglRelief(m, lg.manifest, !satellite)
-    const want = houses && view === '3d'
+    setLglBase(m, lg.manifest, base)
+    setLglRelief(m, lg.manifest, base === 'map')
+    const style = base === 'satellite' ? 'satellite' : 'map'
+    const trees = showTrees && !!lg.manifest.trees
+    const want = (houses || trees) && view === '3d'
     if (want && !lg.layer && ml.current) {
       const lib = ml.current
       import('three').then((three) => {
         if (map.current !== m || lg.layer) return
         const layer = new LglBuildingsLayer(lib, three, lg.manifest)
-        layer.setStyle(satellite ? 'satellite' : 'map')
         m.addLayer(layer)
         lg.layer = layer
         lg.raycaster = new three.Raycaster()
+        setLglLayerReady(true)
       })
     }
     if (lg.layer) {
       m.setLayoutProperty(LGL_LAYER, 'visibility', want ? 'visible' : 'none')
-      lg.layer.setStyle(satellite ? 'satellite' : 'map')
+      lg.layer.setStyle(style)
+      lg.layer.setHouses(houses)
+      lg.layer.setTrees(trees)
     }
-  }, [ready, lglReady, housesLoaded, base, houses, view])
+  }, [ready, lglReady, lglLayerReady, housesLoaded, base, houses, showTrees, view])
+
+  // streets coloured by their gradient
+  useEffect(() => {
+    const lg = lgl.current
+    if (!__LGL3D__ || !ready || !map.current || !lg) return
+    setLglSlope(map.current, lg.manifest, slope)
+  }, [ready, lglReady, slope])
+
+  // sun and shadows: relief and 3D layer lit from the chosen sun position
+  useEffect(() => {
+    const lg = lgl.current
+    if (!__LGL3D__ || !ready || !map.current || !lg) return
+    setReliefSun(map.current, sun)
+    lg.layer?.setSun(sun)
+  }, [ready, lglReady, lglLayerReady, base, sun])
+
+  // the open WG's house: marked in 3D, its card with height and estimated storeys
+  useEffect(() => {
+    const lg = lgl.current
+    if (!__LGL3D__ || !lg?.layer) return
+    const at = highlight
+    lg.layer.setHighlight(at, (b) => {
+      if (b && at) lglCardRef.current(b, at, true)
+    })
+  }, [lglLayerReady, highlight])
 
   // routes of the selected listing
   useEffect(() => {
@@ -916,24 +964,26 @@ export function MapView({
 
   // card of a LoD2 building (LGL data, N46): function, heights and the data source
   useEffect(() => {
-    lglCardRef.current = (b, point) => {
+    lglCardRef.current = (b, point, wg = false) => {
       const lib = ml.current
       if (!lib || !map.current || !lglText) return
       buildingPopup.current?.remove()
       const m = (x: number) => x.toFixed(1)
       const box = document.createElement('div')
       box.className = 'poi-card building-card'
-      box.dataset.testid = 'lgl-building-card'
+      box.dataset.testid = wg ? 'lgl-wg-card' : 'lgl-building-card'
       const add = (cls: string, text: string) => {
         const el = document.createElement('p')
         el.className = cls
         el.textContent = text
         box.append(el)
       }
+      if (wg) add('poi-card-detail', lglText.wgHouse)
       add('poi-card-title', b.functionLabel ?? b.function ?? lglText.building)
       if (b.address) add('poi-card-detail', b.address)
       const ground = b.groundZ
       if (b.measuredHeight != null) add('poi-card-open', lglText.height(m(b.measuredHeight)))
+      if (b.storeys != null) add('poi-card-detail', lglText.storeys(b.storeys))
       if (ground != null) {
         add('poi-card-detail', lglText.ridge(m(b.ridgeZ - ground)))
         add('poi-card-detail', lglText.eave(m(b.eaveZ - ground)))

@@ -14,9 +14,12 @@
  */
 import type { CustomLayerInterface, CustomRenderMethodInput, Map as MlMap, PointLike, TerrainSpecification } from 'maplibre-gl'
 
+import type { LonLat } from '../api/types'
 import { LGL3D_BASE } from '../config'
 import type { FC } from './data'
+import { decodeTerrarium } from './elevation'
 import { ILLUSTRATED } from './style'
+import { sunVector, type SunPosition } from './sun'
 
 type Lib = typeof import('maplibre-gl')
 type Three = typeof import('three')
@@ -43,6 +46,12 @@ export interface Lgl3dManifest {
   dom?: { tileSize: number; minzoom: number; maxzoom: number; bbox: [number, number, number, number]; date: string[] }
   /** DOP20 aerial image tiles, when built (`make-lgl3d.py dop`) */
   dop?: { tileSize: number; minzoom: number; maxzoom: number; bbox: [number, number, number, number]; date: string[] }
+  /** DTK10 topographic map tiles, when built (`make-lgl3d.py topo`) */
+  topo?: { tileSize: number; minzoom: number; maxzoom: number; bbox: [number, number, number, number]; date: string[] }
+  /** single trees from nDOM = DOM1 - DGM1, when built (`make-lgl3d.py trees`) */
+  trees?: { tiles: { file: string; bbox: [number, number, number, number]; count: number }[]; count: number }
+  /** gradient of the streets from the DGM1, when built (`make-lgl3d.py slope`) */
+  slope?: { file: string; written: number }
 }
 
 /** One building as the card shows it (heights in metres, z above sea level, DHHN2016). */
@@ -56,6 +65,8 @@ export interface LglBuilding {
   groundZ: number | null
   eaveZ: number
   ridgeZ: number
+  /** estimated from the heights, 3 m a storey (estimateStoreys) */
+  storeys: number | null
   address: string | null
 }
 
@@ -87,17 +98,6 @@ async function bytes(url: string, signal: AbortSignal): Promise<ArrayBuffer | nu
   return r.ok ? r.arrayBuffer() : null
 }
 
-async function decode(buf: ArrayBuffer): Promise<Float32Array> {
-  const bmp = await createImageBitmap(new Blob([buf]), { premultiplyAlpha: 'none', colorSpaceConversion: 'none' })
-  const c = new OffscreenCanvas(bmp.width, bmp.height)
-  const g = c.getContext('2d', { willReadFrequently: true })!
-  g.drawImage(bmp, 0, 0)
-  const px = g.getImageData(0, 0, bmp.width, bmp.height).data
-  const h = new Float32Array(bmp.width * bmp.height)
-  for (let i = 0; i < h.length; i++) h[i] = px[4 * i] * 256 + px[4 * i + 1] + px[4 * i + 2] / 256 - 32768
-  return h
-}
-
 /**
  * A tile above z12 outside the LGL area: heights of the nearest illustrated (Mapterhorn) tile,
  * interpolated in metres (interpolating the encoded colours would be wrong), re-encoded.
@@ -109,7 +109,7 @@ async function derived(z: number, x: number, y: number, size: number, signal: Ab
     const ay = y >> d
     const buf = await bytes(`${ILLUSTRATED}dem/${az}/${ax}/${ay}.webp`, signal)
     if (!buf) continue
-    const src = await decode(buf)
+    const src = await decodeTerrarium(buf)
     const n = Math.round(Math.sqrt(src.length))
     const out = new ImageData(size, size)
     const k = 2 ** d
@@ -172,43 +172,93 @@ export function addLglDem(lib: Lib, m: MlMap, manifest: Lgl3dManifest) {
   })
 }
 
-// ---- aerial image -------------------------------------------------------------------------------
+// ---- base maps: aerial image and topographic map --------------------------------------------------
 
 export const LGL_DOP_LAYER = 'lgl-dop'
-/** First layer the app draws above the basemap: the aerial image goes right below it. */
+export const LGL_TOPO_LAYER = 'lgl-topo'
+export const LGL_SLOPE_LAYER = 'lgl-slope'
+/** First layer the app draws above the basemap: the LGL rasters go right below it. */
 const ABOVE_BASEMAP = 'university-fill'
 
+/** The base of the map inside the LGL area: the drawn map, the DOP20 aerial image or the DTK10. */
+export type LglBase = 'map' | 'satellite' | 'topo'
+
+/** Below the slope lines (if any), else right below the app's own layers. */
+function rasterSlot(m: MlMap): string | undefined {
+  if (m.getLayer(LGL_SLOPE_LAYER)) return LGL_SLOPE_LAYER
+  return m.getLayer(ABOVE_BASEMAP) ? ABOVE_BASEMAP : undefined
+}
+
+function addRaster(
+  m: MlMap,
+  id: string,
+  dir: string,
+  meta: { tileSize: number; minzoom: number; maxzoom: number; bbox: [number, number, number, number] },
+) {
+  if (m.getLayer(id)) return
+  m.addSource(id, {
+    type: 'raster',
+    tiles: [`${location.origin}${LGL3D_BASE}${dir}/{z}/{x}/{y}.webp`],
+    tileSize: meta.tileSize,
+    minzoom: meta.minzoom,
+    maxzoom: meta.maxzoom,
+    bounds: meta.bbox,
+  })
+  m.addLayer(
+    { id, type: 'raster', source: id, paint: { 'raster-fade-duration': 0, 'raster-resampling': 'linear' } },
+    rasterSlot(m),
+  )
+}
+
 /**
- * Show the DOP20 aerial image over the drawn basemap inside the LGL area (Real 3D), with the fit
- * wash moved above it so the heatmap stays visible; or hide it and put the wash back.
+ * Show the DOP20 aerial image or the DTK10 over the drawn basemap inside the LGL area, with the
+ * fit wash moved above it so the heatmap stays visible; or hide both and put the wash back.
  */
-export function setLglImagery(m: MlMap, manifest: Lgl3dManifest, on: boolean) {
-  const dop = manifest.dop
-  if (!dop) return
-  if (!m.getSource('dop-lgl')) {
-    m.addSource('dop-lgl', {
-      type: 'raster',
-      tiles: [`${location.origin}${LGL3D_BASE}dop/{z}/{x}/{y}.webp`],
-      tileSize: dop.tileSize,
-      minzoom: dop.minzoom,
-      maxzoom: dop.maxzoom,
-      bounds: dop.bbox,
-    })
+export function setLglBase(m: MlMap, manifest: Lgl3dManifest, base: LglBase) {
+  if (manifest.dop) addRaster(m, LGL_DOP_LAYER, 'dop', manifest.dop)
+  if (manifest.topo) addRaster(m, LGL_TOPO_LAYER, 'topo', manifest.topo)
+  const show = (id: string, on: boolean) => m.getLayer(id) && m.setLayoutProperty(id, 'visibility', on ? 'visible' : 'none')
+  show(LGL_DOP_LAYER, base === 'satellite')
+  show(LGL_TOPO_LAYER, base === 'topo')
+  const raster = (base === 'satellite' && !!manifest.dop) || (base === 'topo' && !!manifest.topo)
+  if (m.getLayer('fitwash')) {
+    if (raster) m.moveLayer('fitwash', m.getLayer(ABOVE_BASEMAP) ? ABOVE_BASEMAP : undefined)
+    else if (m.getLayer('hillshade')) m.moveLayer('fitwash', 'hillshade')
+  }
+}
+
+// ---- slope of the streets ------------------------------------------------------------------------
+
+/** Street gradient classes (percent) and their colours: ochre to brick, like the drawn map. */
+export const SLOPE_CLASSES: [number, string][] = [
+  [3, '#E3B85C'],
+  [6, '#D9843E'],
+  [10, '#B8432F'],
+]
+
+/** The street pieces of 3 % and steeper, coloured by their gradient (DGM1, notes N47). */
+export function setLglSlope(m: MlMap, manifest: Lgl3dManifest, on: boolean) {
+  if (!manifest.slope) return
+  if (!m.getLayer(LGL_SLOPE_LAYER)) {
+    if (!on) return
+    m.addSource(LGL_SLOPE_LAYER, { type: 'geojson', data: `${location.origin}${LGL3D_BASE}${manifest.slope.file}` })
     m.addLayer(
       {
-        id: LGL_DOP_LAYER,
-        type: 'raster',
-        source: 'dop-lgl',
-        paint: { 'raster-fade-duration': 0, 'raster-resampling': 'linear' },
+        id: LGL_SLOPE_LAYER,
+        type: 'line',
+        source: LGL_SLOPE_LAYER,
+        minzoom: 12,
+        layout: { 'line-cap': 'round' },
+        paint: {
+          'line-color': ['step', ['get', 'g'], SLOPE_CLASSES[0][1], SLOPE_CLASSES[1][0], SLOPE_CLASSES[1][1], SLOPE_CLASSES[2][0], SLOPE_CLASSES[2][1]],
+          'line-width': ['interpolate', ['linear'], ['zoom'], 12, 1.2, 15, 3, 18, 7],
+          'line-opacity': 0.92,
+        },
       },
       m.getLayer(ABOVE_BASEMAP) ? ABOVE_BASEMAP : undefined,
     )
   }
-  m.setLayoutProperty(LGL_DOP_LAYER, 'visibility', on ? 'visible' : 'none')
-  if (m.getLayer('fitwash')) {
-    if (on) m.moveLayer('fitwash', m.getLayer(ABOVE_BASEMAP) ? ABOVE_BASEMAP : undefined)
-    else if (m.getLayer('hillshade')) m.moveLayer('fitwash', 'hillshade')
-  }
+  m.setLayoutProperty(LGL_SLOPE_LAYER, 'visibility', on ? 'visible' : 'none')
 }
 
 // ---- relief from the surface model --------------------------------------------------------------
@@ -258,6 +308,44 @@ export function setLglRelief(m: MlMap, manifest: Lgl3dManifest, on: boolean) {
   if (m.getLayer('hillshade')) m.setLayerZoomRange('hillshade', 0, on ? dom.minzoom : 24)
 }
 
+const SUN_PAINT = [
+  'hillshade-method',
+  'hillshade-illumination-direction',
+  'hillshade-illumination-altitude',
+  'hillshade-illumination-anchor',
+  'hillshade-highlight-color',
+  'hillshade-shadow-color',
+] as const
+const savedRelief = new WeakMap<MlMap, Record<string, Record<string, unknown>>>()
+
+/**
+ * Light the relief (DOM1 and the illustrated hillshade) from the sun of the sun view, or back
+ * from the fixed north-west light of the drawn map. A sun below the horizon leaves a flat, dim
+ * shading. The relief shades slopes; it casts no shadows into the valleys.
+ */
+export function setReliefSun(m: MlMap, sun: SunPosition | null) {
+  const saved = savedRelief.get(m) ?? {}
+  savedRelief.set(m, saved)
+  for (const id of [LGL_RELIEF_LAYER, 'hillshade']) {
+    if (!m.getLayer(id)) continue
+    if (!saved[id]) saved[id] = Object.fromEntries(SUN_PAINT.map((k) => [k, m.getPaintProperty(id, k)]))
+    if (!sun) {
+      for (const k of SUN_PAINT) m.setPaintProperty(id, k, saved[id][k] as never)
+      continue
+    }
+    m.setPaintProperty(id, 'hillshade-method', 'basic')
+    m.setPaintProperty(id, 'hillshade-illumination-anchor', 'map')
+    m.setPaintProperty(id, 'hillshade-illumination-direction', Math.round(sun.azimuth))
+    m.setPaintProperty(id, 'hillshade-illumination-altitude', Math.max(2, Math.round(sun.altitude)))
+    // two entries like the drawn map's values, so MapLibre can blend them; soft enough that the
+    // 1 m surface model does not turn into speckle at a low sun
+    const hi = sun.altitude > 0 ? '#FFF6E0' : '#E9E4DA'
+    const lo = sun.altitude > 0 ? 'rgba(84, 66, 52, 0.62)' : 'rgba(96, 88, 78, 0.5)'
+    m.setPaintProperty(id, 'hillshade-highlight-color', [hi, hi])
+    m.setPaintProperty(id, 'hillshade-shadow-color', [lo, lo])
+  }
+}
+
 // ---- illustrated houses inside the area ---------------------------------------------------------
 
 function inside(pt: [number, number], ring: [number, number][]): boolean {
@@ -296,10 +384,19 @@ export function hideHousesIn(m: MlMap, hide: boolean) {
   }
 }
 
-// ---- buildings ----------------------------------------------------------------------------------
+// ---- buildings and trees ------------------------------------------------------------------------
 
-/** Look of the LoD2 buildings: `map` on the drawn basemap (design.md §6.1), `satellite` on the aerial image. */
+/** Look of the LoD2 buildings: `map` on the drawn basemap and the DTK10 (design.md §6.1),
+ * `satellite` on the aerial image. */
 export type BuildingStyle = 'map' | 'satellite'
+
+/** Phones and small screens: fewer tiles around the view, trees from a closer zoom, simpler crowns. */
+const LITE =
+  typeof matchMedia !== 'undefined' &&
+  (matchMedia('(pointer: coarse)').matches || Math.min(screen.width, screen.height) < 600)
+const LOAD_PAD = LITE ? 0.05 : 0.25
+const MAX_TILES = LITE ? 16 : 48
+const TREE_MIN_ZOOM = LITE ? 15.5 : 14.5
 
 interface Palette {
   wall: string
@@ -330,6 +427,10 @@ const PALETTES: Record<BuildingStyle, Palette> = {
   },
 }
 const EDGE = '#3A3632'
+/** The open WG's house: the petrol of the WG pins (index.css `--m-petrol-2`). */
+const HIGHLIGHT = { wall: '#CFE6E6', roof: '#2F7F8A' }
+/** Storey height for the estimate on the card (metres). */
+const STOREY_M = 3
 
 function rgb(hex: string): [number, number, number] {
   const n = parseInt(hex.slice(1), 16)
@@ -337,12 +438,7 @@ function rgb(hex: string): [number, number, number] {
 }
 
 /** Light from the south-west, 45° high, like the illustrated houses (frame: x east, y south, z up). */
-const LIGHT = (() => {
-  const az = (215 * Math.PI) / 180
-  const el = Math.PI / 4
-  const v = [Math.sin(az) * Math.cos(el), -Math.cos(az) * Math.cos(el), Math.sin(el)]
-  return v
-})()
+const LIGHT = sunVector({ azimuth: 215, altitude: 45 })
 
 const VERT = /* glsl */ `
 attribute vec3 acolor;
@@ -360,6 +456,7 @@ void main() {
 const FRAG = /* glsl */ `
 uniform vec3 uLight;
 uniform float uSatellite;
+uniform float uDim;
 varying vec3 vColor;
 varying vec3 vNormal;
 varying float vHeight;
@@ -374,7 +471,7 @@ void main() {
   vec3 c = mix(mix(shadeMap, vColor, litMap), mix(shadeSat, vColor, litSat), uSatellite);
   // a little darker near the ground, so the houses stand on the land
   c *= mix(0.86, 1.0, smoothstep(0.0, 4.0, vHeight));
-  gl_FragColor = vec4(min(c, vec3(1.0)), 1.0);
+  gl_FragColor = vec4(min(c * uDim, vec3(1.0)), 1.0);
 }`
 const LINE_VERT = /* glsl */ `
 void main() { gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`
@@ -382,6 +479,72 @@ const LINE_FRAG = /* glsl */ `
 uniform vec3 uColor;
 uniform float uOpacity;
 void main() { gl_FragColor = vec4(uColor, uOpacity); }`
+// Shadow of a building on the plane of its ground: every wall and roof vertex moved along the
+// sun's rays down to that plane. Exact on flat ground; on a slope the shadow lies on the plane.
+// MapLibre's terrain mesh is coarser than the DGM1 and hides a plane at ground height, so the
+// shadows are drawn before the houses and trees without a depth test: the houses and trees then
+// cover them where they stand in front. (A hill in front of a shadow does not hide it.)
+const SHADOW_VERT = /* glsl */ `
+uniform vec3 uSun;
+attribute float aheight;
+void main() {
+  float ground = position.z - aheight;
+  vec2 shift = uSun.xy / max(uSun.z, 0.08) * aheight;
+  gl_Position = projectionMatrix * modelViewMatrix * vec4(position.xy - shift, ground, 1.0);
+}`
+const SHADOW_FRAG = /* glsl */ `
+uniform float uAlpha;
+void main() { gl_FragColor = vec4(0.16, 0.13, 0.2, uAlpha); }`
+// A tree: a unit icosahedron as the crown (or a 6-sided trunk), scaled by its nDOM height and
+// crown radius; the crown takes the upper 62 % of the height.
+const TREE_VERT = /* glsl */ `
+attribute vec3 iPos;
+attribute vec3 iSize;
+uniform float uTrunk;
+varying vec3 vNormal;
+varying float vSeed;
+varying float vLow;
+void main() {
+  float r = iSize.x;
+  float h = iSize.y;
+  float crown = clamp(h * 0.62, 1.6, max(h - 0.6, 1.6));
+  float semi = crown * 0.5;
+  vec3 p;
+  vec3 n;
+  if (uTrunk > 0.5) {
+    float tr = clamp(0.05 * h, 0.12, 0.45);
+    p = vec3(position.x * tr, position.z * tr, (position.y + 0.5) * (h - crown * 0.7));
+    n = vec3(normal.x, normal.z, 0.0);
+  } else {
+    p = vec3(position.x * r, position.y * r, position.z * semi + h - semi);
+    n = normalize(vec3(normal.x / r, normal.y / r, normal.z / semi));
+  }
+  vNormal = n;
+  vSeed = iSize.z;
+  vLow = position.z;
+  gl_Position = projectionMatrix * modelViewMatrix * vec4(iPos + p, 1.0);
+}`
+const TREE_FRAG = /* glsl */ `
+uniform vec3 uLight;
+uniform float uDim;
+uniform float uTrunk;
+uniform float uSatellite;
+varying vec3 vNormal;
+varying float vSeed;
+varying float vLow;
+void main() {
+  vec3 n = normalize(vNormal);
+  float sun = max(dot(n, uLight), 0.0);
+  // the sage greens of the drawn trees (art.ts); deeper greens on the aerial image
+  vec3 light = mix(vec3(0.66, 0.73, 0.54), vec3(0.45, 0.56, 0.33), uSatellite);
+  vec3 deep = mix(vec3(0.49, 0.58, 0.40), vec3(0.27, 0.38, 0.22), uSatellite);
+  vec3 base = mix(light, deep, 0.25 + 0.5 * fract(vSeed * 7.13));
+  if (uTrunk > 0.5) base = vec3(0.48, 0.39, 0.31);
+  float lit = clamp(0.35 + 0.65 * sun + 0.12 * n.z, 0.0, 1.0);
+  vec3 c = mix(base * vec3(0.6, 0.66, 0.6), base * 1.06, lit);
+  c *= mix(0.84, 1.0, smoothstep(-1.0, 0.3, vLow));
+  gl_FragColor = vec4(min(c * uDim, vec3(1.0)), 1.0);
+}`
 
 interface TileData {
   header: { origin: [number, number]; lnglat: { lon: number[]; lat: number[] }; counts: { v: number; t: number; e: number }; roof_types: string[]; buildings: BuildingRow[] }
@@ -414,12 +577,25 @@ export function parseTile(buf: ArrayBuffer): TileData {
   return { header, pos, tri, triB, triC, edges }
 }
 
-/** Fill the colour buffer of one tile: walls and roofs by roof form (3 vertices per triangle). */
-function paint(col: Float32Array, triClass: Uint8Array, roofTypes: string[], p: Palette) {
+/** Parse one `t/{E}_{N}.bin` (make-lgl3d.py write_trees): x, y, ground z, height, radius. */
+export function parseTrees(buf: ArrayBuffer): { header: { origin: [number, number]; lnglat: { lon: number[]; lat: number[] }; count: number }; rows: Float32Array } {
+  const magic = new TextDecoder().decode(new Uint8Array(buf, 0, 4))
+  if (magic !== 'RLTR') throw new Error('not an RLTR tile')
+  const hl = new DataView(buf).getUint32(8, true)
+  const header = JSON.parse(new TextDecoder().decode(new Uint8Array(buf, 12, hl)))
+  return { header, rows: new Float32Array(buf, 12 + hl, header.count * 5) }
+}
+
+/** Fill the colour buffer of one tile: walls and roofs by roof form (3 vertices per triangle);
+ * the triangles of building `mark` in the highlight colours. */
+function paint(col: Float32Array, triClass: Uint8Array, triBuilding: Uint16Array, roofTypes: string[], p: Palette, mark = -1) {
   const wall = rgb(p.wall)
   const roofs = roofTypes.map((r) => rgb(p.roof[r] ?? p.fallback))
+  const hiWall = rgb(HIGHLIGHT.wall)
+  const hiRoof = rgb(HIGHLIGHT.roof)
   for (let k = 0; k < triClass.length; k++) {
-    const c = triClass[k] === 0 ? wall : roofs[triClass[k] - 2]
+    const hi = triBuilding[k] === mark
+    const c = triClass[k] === 0 ? (hi ? hiWall : wall) : hi ? hiRoof : roofs[triClass[k] - 2]
     for (let j = 0; j < 3; j++) {
       col[9 * k + 3 * j] = c[0]
       col[9 * k + 3 * j + 1] = c[1]
@@ -472,7 +648,43 @@ function mul(a: ArrayLike<number>, b: ArrayLike<number>): Float64Array {
   return o
 }
 
-/** The custom layer: loads the 1 km tiles in view and draws them with three.js. */
+/**
+ * Estimated storeys, 3 m each: flat roofs from the full height, pitched roofs from the middle
+ * between eaves and ridge (the eaves alone miss the storeys in the roof and the high side of a
+ * mono-pitch roof).
+ */
+export function estimateStoreys(ground: number | null, eave: number, ridge: number, roof: string | null): number | null {
+  if (ground == null) return null
+  const h = (roof === '1000' ? ridge : (eave + ridge) / 2) - ground
+  return h >= 2 ? Math.max(1, Math.round(h / STOREY_M)) : null
+}
+
+type Mesh = InstanceType<Three['Mesh']>
+type Obj = InstanceType<Three['Object3D']>
+
+interface BuildingUserData {
+  buildings: BuildingRow[]
+  roofTypes: string[]
+  triBuilding: Uint16Array
+  triClass: Uint8Array
+  colour: { needsUpdate: boolean }
+  col: Float32Array
+  /** ground triangles in the frame (x, y of 3 corners) and their building, for the highlight */
+  ground: Float32Array
+  groundB: Uint16Array
+  mark: number
+}
+
+interface LoadedTile {
+  objects: Obj[]
+  buildings: Mesh | null
+  seen: number
+}
+
+/**
+ * The custom layer: loads the 1 km building (and tree) tiles in view and draws them with
+ * three.js; tiles far out of view are dropped again when more than MAX_TILES are loaded.
+ */
 export class LglBuildingsLayer implements CustomLayerInterface {
   readonly id = LGL_LAYER
   readonly type = 'custom' as const
@@ -483,10 +695,25 @@ export class LglBuildingsLayer implements CustomLayerInterface {
   private camera: InstanceType<Three['Camera']>
   private material: InstanceType<Three['ShaderMaterial']>
   private lineMaterial: InstanceType<Three['ShaderMaterial']>
-  private meshes: InstanceType<Three['Mesh']>[] = []
+  private shadowMaterial: InstanceType<Three['ShaderMaterial']>
+  private crownMaterial: InstanceType<Three['ShaderMaterial']>
+  private trunkMaterial: InstanceType<Three['ShaderMaterial']>
+  private crown: InstanceType<Three['BufferGeometry']>
+  private trunk: InstanceType<Three['BufferGeometry']>
+  private tiles = new Map<string, LoadedTile>()
   private loading = new Set<string>()
   private matrix: Float64Array | null = null
   private style: BuildingStyle = 'map'
+  private housesOn = true
+  private treesOn = false
+  private shadowsOn = false
+  private highlight: LonLat | null = null
+  private onHighlight: ((b: LglBuilding | null) => void) | null = null
+  private highlighted: string | null = null
+  /** shared uniform values of buildings and trees */
+  private light: { value: InstanceType<Three['Vector3']> }
+  private dim = { value: 1 }
+  private satellite = { value: 0 }
   /** mercator origin of the frame and mercator units per metre there */
   private ox: number
   private oy: number
@@ -497,34 +724,67 @@ export class LglBuildingsLayer implements CustomLayerInterface {
     private three: Three,
     private manifest: Lgl3dManifest,
   ) {
-    this.scene = new three.Scene()
-    this.camera = new three.Camera()
+    const T = three
+    this.scene = new T.Scene()
+    this.camera = new T.Camera()
     const o = lib.MercatorCoordinate.fromLngLat(manifest.origin_lnglat, 0)
     this.ox = o.x
     this.oy = o.y
     this.k0 = o.meterInMercatorCoordinateUnits()
-    this.material = new three.ShaderMaterial({
-      uniforms: { uLight: { value: new three.Vector3(LIGHT[0], LIGHT[1], LIGHT[2]) }, uSatellite: { value: 0 } },
+    this.light = { value: new T.Vector3(LIGHT[0], LIGHT[1], LIGHT[2]) }
+    this.material = new T.ShaderMaterial({
+      uniforms: { uLight: this.light, uSatellite: this.satellite, uDim: this.dim },
       vertexShader: VERT,
       fragmentShader: FRAG,
-      side: three.DoubleSide,
+      side: T.DoubleSide,
       polygonOffset: true,
       polygonOffsetFactor: 1,
       polygonOffsetUnits: 1,
     })
     const [r, g, b] = rgb(EDGE)
-    this.lineMaterial = new three.ShaderMaterial({
-      uniforms: { uColor: { value: new three.Vector3(r, g, b) }, uOpacity: { value: 0.12 } },
+    this.lineMaterial = new T.ShaderMaterial({
+      uniforms: { uColor: { value: new T.Vector3(r, g, b) }, uOpacity: { value: 0.12 } },
       vertexShader: LINE_VERT,
       fragmentShader: LINE_FRAG,
       transparent: true,
       depthWrite: false,
     })
+    // each pixel darkened once, however many wall and roof triangles fall on it (stencil, render)
+    this.shadowMaterial = new T.ShaderMaterial({
+      uniforms: { uSun: { value: new T.Vector3(LIGHT[0], LIGHT[1], LIGHT[2]) }, uAlpha: { value: 0.26 } },
+      vertexShader: SHADOW_VERT,
+      fragmentShader: SHADOW_FRAG,
+      side: T.DoubleSide,
+      // drawn with the opaque objects (in renderOrder, before them), but blended
+      transparent: false,
+      blending: T.CustomBlending,
+      blendSrc: T.SrcAlphaFactor,
+      blendDst: T.OneMinusSrcAlphaFactor,
+      // the canvas alpha stays 1, or the page would show through the shadow
+      blendSrcAlpha: T.OneFactor,
+      blendDstAlpha: T.OneMinusSrcAlphaFactor,
+      depthTest: false,
+      depthWrite: false,
+      stencilWrite: true,
+      stencilFunc: T.NotEqualStencilFunc,
+      stencilZPass: T.ReplaceStencilOp,
+      stencilRef: 1,
+    })
+    const treeUniforms = (trunk: number) => ({
+      uLight: this.light,
+      uDim: this.dim,
+      uSatellite: this.satellite,
+      uTrunk: { value: trunk },
+    })
+    this.crownMaterial = new T.ShaderMaterial({ uniforms: treeUniforms(0), vertexShader: TREE_VERT, fragmentShader: TREE_FRAG, side: T.DoubleSide })
+    this.trunkMaterial = new T.ShaderMaterial({ uniforms: treeUniforms(1), vertexShader: TREE_VERT, fragmentShader: TREE_FRAG, side: T.DoubleSide })
+    this.crown = new T.IcosahedronGeometry(1, LITE ? 0 : 1)
+    this.trunk = new T.CylinderGeometry(1, 1, 1, 6, 1, true)
   }
 
   onAdd(map: MlMap, gl: WebGL2RenderingContext) {
     this.map = map
-    this.renderer = new this.three.WebGLRenderer({ canvas: map.getCanvas(), context: gl, antialias: true })
+    this.renderer = new this.three.WebGLRenderer({ canvas: map.getCanvas(), context: gl, antialias: !LITE })
     this.renderer.autoClear = false
     map.on('moveend', this.update)
     this.update()
@@ -532,9 +792,10 @@ export class LglBuildingsLayer implements CustomLayerInterface {
 
   onRemove() {
     this.map?.off('moveend', this.update)
-    for (const m of this.meshes) m.geometry.dispose()
-    this.material.dispose()
-    this.lineMaterial.dispose()
+    for (const key of [...this.tiles.keys()]) this.drop(key)
+    for (const m of [this.material, this.lineMaterial, this.shadowMaterial, this.crownMaterial, this.trunkMaterial]) m.dispose()
+    this.crown.dispose()
+    this.trunk.dispose()
     this.renderer?.dispose()
     this.map = null
   }
@@ -543,58 +804,178 @@ export class LglBuildingsLayer implements CustomLayerInterface {
   setStyle(style: BuildingStyle) {
     if (style === this.style) return
     this.style = style
-    this.material.uniforms.uSatellite.value = style === 'satellite' ? 1 : 0
-    for (const m of this.meshes) {
-      const ud = m.userData as { col: Float32Array; colour: { needsUpdate: boolean }; triClass: Uint8Array; roofTypes: string[] }
-      paint(ud.col, ud.triClass, ud.roofTypes, PALETTES[style])
-      ud.colour.needsUpdate = true
+    this.satellite.value = style === 'satellite' ? 1 : 0
+    this.repaintAll()
+  }
+
+  /** Houses (with their shadows) on or off; the trees stay as they are. */
+  setHouses(on: boolean) {
+    this.housesOn = on
+    this.applyVisibility()
+  }
+
+  /** Trees from the nDOM on or off (loaded on the first switch on). */
+  setTrees(on: boolean) {
+    if (!this.manifest.trees) return
+    this.treesOn = on
+    this.applyVisibility()
+    if (on) this.update()
+  }
+
+  /**
+   * Light the houses and trees from the sun and let the houses cast their shadows; null = the
+   * fixed light of the drawn map, no shadows. Below the horizon everything dims.
+   */
+  setSun(sun: SunPosition | null) {
+    const v = sun ? sunVector(sun) : LIGHT
+    this.light.value.set(v[0], v[1], Math.max(v[2], 0.05))
+    ;(this.shadowMaterial.uniforms.uSun.value as InstanceType<Three['Vector3']>).set(v[0], v[1], v[2])
+    this.shadowMaterial.uniforms.uAlpha.value = sun ? 0.22 + 0.16 * Math.min(1, sun.altitude / 25) : 0
+    this.dim.value = sun ? 0.55 + 0.45 * Math.min(1, Math.max(0, (sun.altitude + 6) / 12)) : 1
+    this.shadowsOn = !!sun && sun.altitude > 3
+    this.applyVisibility()
+  }
+
+  /**
+   * Mark the house standing at a point (the open WG) and report it, or clear the mark. Tiles
+   * that arrive later are checked too.
+   */
+  setHighlight(point: LonLat | null, report: (b: LglBuilding | null) => void) {
+    this.highlight = point
+    this.onHighlight = report
+    this.highlighted = null
+    this.repaintAll()
+  }
+
+  private applyVisibility() {
+    for (const t of this.tiles.values()) {
+      for (const o of t.objects) {
+        const kind = o.userData.kind
+        o.visible = kind === 'tree' ? this.treesOn : kind === 'shadow' ? this.housesOn && this.shadowsOn : this.housesOn
+      }
     }
     this.map?.triggerRepaint()
   }
 
-  /** Load the tiles that touch the view (with a margin), once each. */
+  private repaintAll() {
+    for (const t of this.tiles.values()) if (t.buildings) this.repaint(t.buildings)
+    this.map?.triggerRepaint()
+  }
+
+  /** Colours of one building tile, with the highlight if the point lies in one of its houses. */
+  private repaint(mesh: Mesh) {
+    const ud = mesh.userData as unknown as BuildingUserData
+    let mark = -1
+    if (this.highlight) {
+      const [px, py] = this.frameOf(this.highlight)
+      mark = findGround(ud.ground, ud.groundB, px, py)
+      if (mark >= 0) {
+        const row = ud.buildings[mark]
+        if (this.highlighted !== row[0]) {
+          this.highlighted = row[0]
+          this.onHighlight?.(this.info(row, row[2]))
+        }
+      }
+    }
+    ud.mark = mark
+    paint(ud.col, ud.triClass, ud.triBuilding, ud.roofTypes, PALETTES[this.style], mark)
+    ud.colour.needsUpdate = true
+  }
+
+  private frameOf([lon, lat]: LonLat): [number, number] {
+    const mc = this.lib.MercatorCoordinate.fromLngLat([lon, lat], 0)
+    return [(mc.x - this.ox) / this.k0, (mc.y - this.oy) / this.k0]
+  }
+
+  private drop(key: string) {
+    const t = this.tiles.get(key)
+    if (!t) return
+    for (const o of t.objects) {
+      this.scene.remove(o)
+      const g = (o as unknown as { geometry?: InstanceType<Three['BufferGeometry']> }).geometry
+      if (g && g !== this.crown && g !== this.trunk) g.dispose()
+    }
+    this.tiles.delete(key)
+    this.loading.delete(key)
+  }
+
+  /** Load the tiles that touch the view (with a margin), once each; drop the oldest far ones. */
   private update = () => {
     const m = this.map
     if (!m || m.getZoom() < MIN_ZOOM) return
     const b = m.getBounds()
-    const padX = (b.getEast() - b.getWest()) * 0.25
-    const padY = (b.getNorth() - b.getSouth()) * 0.25
-    for (const t of this.manifest.tiles) {
-      if (!t.bbox || this.loading.has(t.file)) continue
-      const [w, s, e, n] = t.bbox
-      if (e < b.getWest() - padX || w > b.getEast() + padX || n < b.getSouth() - padY || s > b.getNorth() + padY) continue
-      this.loading.add(t.file)
-      fetch(`${LGL3D_BASE}${t.file}`)
+    const padX = (b.getEast() - b.getWest()) * LOAD_PAD
+    const padY = (b.getNorth() - b.getSouth()) * LOAD_PAD
+    const near = (bbox: [number, number, number, number] | null) =>
+      !!bbox && !(bbox[2] < b.getWest() - padX || bbox[0] > b.getEast() + padX || bbox[3] < b.getSouth() - padY || bbox[1] > b.getNorth() + padY)
+    const wanted: { file: string; kind: 'b' | 't' }[] = []
+    for (const t of this.manifest.tiles) if (near(t.bbox)) wanted.push({ file: t.file, kind: 'b' })
+    if (this.treesOn && m.getZoom() >= TREE_MIN_ZOOM) {
+      for (const t of this.manifest.trees?.tiles ?? []) if (t.count && near(t.bbox)) wanted.push({ file: t.file, kind: 't' })
+    }
+    const now = performance.now()
+    for (const { file } of wanted) {
+      const t = this.tiles.get(file)
+      if (t) t.seen = now
+    }
+    if (this.tiles.size > MAX_TILES) {
+      const keep = new Set(wanted.map((w) => w.file))
+      const old = [...this.tiles.entries()].filter(([k]) => !keep.has(k)).sort((x, y) => x[1].seen - y[1].seen)
+      for (const [k] of old.slice(0, this.tiles.size - MAX_TILES)) this.drop(k)
+    }
+    for (const { file, kind } of wanted) {
+      if (this.loading.has(file)) continue
+      this.loading.add(file)
+      fetch(`${LGL3D_BASE}${file}`)
         .then((r) => {
-          if (!r.ok) throw new Error(`${t.file}: HTTP ${r.status}`)
+          if (!r.ok) throw new Error(`${file}: HTTP ${r.status}`)
           return r.arrayBuffer()
         })
         .then((buf) => {
-          if (!this.map) return
-          this.addTile(parseTile(buf))
-          this.map.triggerRepaint()
+          if (!this.map || !this.loading.has(file)) return
+          if (kind === 'b') this.addTile(file, parseTile(buf))
+          else this.addTrees(file, parseTrees(buf))
+          this.applyVisibility()
         })
-        .catch((e) => console.warn('LGL buildings not loaded', e))
+        .catch((e) => {
+          this.loading.delete(file)
+          console.warn('LGL tile not loaded', e)
+        })
     }
   }
 
+  /** Local tile metres (u, v in km from the origin) → layer frame, via the tile's lnglat fit. */
+  private toFrame(lnglat: { lon: number[]; lat: number[] }, xm: number, ym: number): [number, number] {
+    const u = xm / 1000
+    const v = ym / 1000
+    return this.frameOf([poly(lnglat.lon, u, v), poly(lnglat.lat, u, v)])
+  }
+
   /** Vertices to the layer frame (x, y: mercator metres from the origin, z: metres NHN). */
-  private addTile(d: TileData) {
+  private addTile(file: string, d: TileData) {
     const T = this.three
-    const { lon, lat } = d.header.lnglat
     const n = d.pos.length / 3
     const frame = new Float64Array(n * 3)
     for (let i = 0; i < n; i++) {
-      const u = d.pos[3 * i] / 1000
-      const v = d.pos[3 * i + 1] / 1000
-      const mc = this.lib.MercatorCoordinate.fromLngLat([poly(lon, u, v), poly(lat, u, v)], 0)
-      frame[3 * i] = (mc.x - this.ox) / this.k0
-      frame[3 * i + 1] = (mc.y - this.oy) / this.k0
+      const [x, y] = this.toFrame(d.header.lnglat, d.pos[3 * i], d.pos[3 * i + 1])
+      frame[3 * i] = x
+      frame[3 * i + 1] = y
       frame[3 * i + 2] = d.pos[3 * i + 2]
     }
-    // triangles without the ground polygons (hidden below the terrain anyway)
+    // the ground polygons are hidden below the terrain: kept only for finding the WG's house
     const keep: number[] = []
-    for (let t = 0; t < d.triC.length; t++) if (d.triC[t] !== 1) keep.push(t)
+    const groundTris: number[] = []
+    for (let t = 0; t < d.triC.length; t++) (d.triC[t] !== 1 ? keep : groundTris).push(t)
+    const ground = new Float32Array(groundTris.length * 6)
+    const groundB = new Uint16Array(groundTris.length)
+    groundTris.forEach((t, k) => {
+      for (let j = 0; j < 3; j++) {
+        const v = d.tri[3 * t + j]
+        ground[6 * k + 2 * j] = frame[3 * v]
+        ground[6 * k + 2 * j + 1] = frame[3 * v + 1]
+      }
+      groundB[k] = d.triB[t]
+    })
     const pos = new Float32Array(keep.length * 9)
     const nor = new Float32Array(keep.length * 9)
     const col = new Float32Array(keep.length * 9)
@@ -618,12 +999,11 @@ export class LglBuildingsLayer implements CustomLayerInterface {
       nx /= len
       ny /= len
       nz /= len
-      const cls = d.triC[t]
       const row = d.header.buildings[d.triB[t]]
-      const ground = row[4] ?? row[5]
-      hgt[3 * k] = az - ground
-      hgt[3 * k + 1] = bz - ground
-      hgt[3 * k + 2] = cz - ground
+      const base = row[4] ?? row[5]
+      hgt[3 * k] = az - base
+      hgt[3 * k + 1] = bz - base
+      hgt[3 * k + 2] = cz - base
       const pts = [ax, ay, az, bx, by, bz, cx, cy, cz]
       for (let j = 0; j < 9; j++) pos[9 * k + j] = pts[j]
       for (let j = 0; j < 3; j++) {
@@ -632,7 +1012,7 @@ export class LglBuildingsLayer implements CustomLayerInterface {
         nor[9 * k + 3 * j + 2] = nz
       }
       triBuilding[k] = d.triB[t]
-      triClass[k] = cls
+      triClass[k] = d.triC[t]
     })
     const g = new T.BufferGeometry()
     g.setAttribute('position', new T.BufferAttribute(pos, 3))
@@ -643,8 +1023,19 @@ export class LglBuildingsLayer implements CustomLayerInterface {
     g.computeBoundingSphere()
     const mesh = new T.Mesh(g, this.material)
     mesh.frustumCulled = false
-    mesh.userData = { buildings: d.header.buildings, roofTypes: d.header.roof_types, triBuilding, triClass, colour, col }
-    paint(col, triClass, d.header.roof_types, PALETTES[this.style])
+    const ud: BuildingUserData = {
+      buildings: d.header.buildings,
+      roofTypes: d.header.roof_types,
+      triBuilding,
+      triClass,
+      colour,
+      col,
+      ground,
+      groundB,
+      mark: -1,
+    }
+    mesh.userData = { ...ud, kind: 'house' }
+    this.repaint(mesh)
     // outlines of the LoD2 polygons
     const lp = new Float32Array(d.edges.length * 3)
     for (let i = 0; i < d.edges.length; i++) {
@@ -658,8 +1049,53 @@ export class LglBuildingsLayer implements CustomLayerInterface {
     const lines = new T.LineSegments(lg, this.lineMaterial)
     lines.frustumCulled = false
     lines.renderOrder = 1
-    this.meshes.push(mesh)
-    this.scene.add(mesh, lines)
+    lines.userData = { kind: 'house' }
+    // the shadow shares the geometry (positions and heights above the ground)
+    const shadow = new T.Mesh(g, this.shadowMaterial)
+    shadow.frustumCulled = false
+    shadow.renderOrder = -1
+    shadow.userData = { kind: 'shadow' }
+    this.tiles.set(file, { objects: [mesh, lines, shadow], buildings: mesh, seen: performance.now() })
+    this.scene.add(mesh, lines, shadow)
+  }
+
+  /** One tree tile: crowns and trunks as instances of two small shapes. */
+  private addTrees(file: string, d: ReturnType<typeof parseTrees>) {
+    const T = this.three
+    const n = d.header.count
+    const at = new Float32Array(n * 3)
+    const size = new Float32Array(n * 3)
+    for (let i = 0; i < n; i++) {
+      const r = d.rows.subarray(5 * i, 5 * i + 5)
+      const [x, y] = this.toFrame(d.header.lnglat, r[0], r[1])
+      at[3 * i] = x
+      at[3 * i + 1] = y
+      at[3 * i + 2] = r[2]
+      size[3 * i] = r[4]
+      size[3 * i + 1] = r[3]
+      size[3 * i + 2] = (Math.abs(r[0] * 12.9898 + r[1] * 78.233) % 1) * 0.999
+    }
+    const objects: Obj[] = []
+    const iPos = new T.InstancedBufferAttribute(at, 3)
+    const iSize = new T.InstancedBufferAttribute(size, 3)
+    for (const [shape, material] of [
+      [this.crown, this.crownMaterial],
+      [this.trunk, this.trunkMaterial],
+    ] as const) {
+      const g = new T.InstancedBufferGeometry()
+      g.setAttribute('position', shape.getAttribute('position'))
+      g.setAttribute('normal', shape.getAttribute('normal'))
+      if (shape.index) g.setIndex(shape.index)
+      g.setAttribute('iPos', iPos)
+      g.setAttribute('iSize', iSize)
+      g.instanceCount = n
+      const mesh = new T.Mesh(g, material)
+      mesh.frustumCulled = false
+      mesh.userData = { kind: 'tree' }
+      objects.push(mesh)
+    }
+    this.tiles.set(file, { objects, buildings: null, seen: performance.now() })
+    this.scene.add(...objects)
   }
 
   render(_gl: WebGL2RenderingContext | WebGLRenderingContext, options: CustomRenderMethodInput) {
@@ -678,13 +1114,41 @@ export class LglBuildingsLayer implements CustomLayerInterface {
     this.camera.projectionMatrix.fromArray(p)
     this.camera.projectionMatrixInverse.fromArray(invert(p) ?? p)
     this.renderer.resetState()
+    if (this.shadowsOn && this.housesOn) {
+      // the shadows mark each pixel in the stencil buffer, so it is darkened once. This layer is
+      // the last one MapLibre draws and it clears the stencil at the start of every frame, so the
+      // tile masks it keeps there are not needed any more. MapLibre leaves the stencil write mask
+      // at 0: open it first, or the clear does nothing.
+      _gl.stencilMask(0xff)
+      _gl.clearStencil(0)
+      _gl.clear(_gl.STENCIL_BUFFER_BIT)
+      this.renderer.resetState()
+    }
     this.renderer.render(this.scene, this.camera)
+  }
+
+  private info(row: BuildingRow, roof: string | null): LglBuilding {
+    const [id, fn, , measured, ground, eave, ridge, address] = row
+    return {
+      id,
+      function: fn,
+      functionLabel: fn ? (this.manifest.labels.function[fn] ?? null) : null,
+      roof,
+      roofLabel: roof ? (this.manifest.labels.roof[roof] ?? null) : null,
+      measuredHeight: measured,
+      groundZ: ground,
+      eaveZ: eave,
+      ridgeZ: ridge,
+      // bridges, walls and other low structures have no storeys
+      storeys: measured != null && measured < 2.5 ? null : estimateStoreys(ground, eave, ridge, row[2]),
+      address,
+    }
   }
 
   /** The building under a screen point, or null. */
   pick(point: PointLike, raycaster: InstanceType<Three['Raycaster']>): LglBuilding | null {
     const m = this.map
-    if (!m || !this.matrix || m.getZoom() < MIN_ZOOM) return null
+    if (!m || !this.matrix || !this.housesOn || m.getZoom() < MIN_ZOOM) return null
     const inv = invert(this.matrix)
     if (!inv) return null
     const [px, py] = Array.isArray(point) ? point : [point.x, point.y]
@@ -700,27 +1164,30 @@ export class LglBuildingsLayer implements CustomLayerInterface {
     const near = un(-1)
     const far = un(1)
     raycaster.ray.set(near, far.clone().sub(near).normalize())
-    const hit = raycaster.intersectObjects(this.meshes, false)[0]
+    const meshes = [...this.tiles.values()].flatMap((t) => (t.buildings ? [t.buildings] : []))
+    const hit = raycaster.intersectObjects(meshes, false)[0]
     if (hit?.faceIndex == null) return null
-    const ud = hit.object.userData as { buildings: BuildingRow[]; roofTypes: string[]; triBuilding: Uint16Array; triClass: Uint8Array }
+    const ud = hit.object.userData as unknown as BuildingUserData
     const row = ud.buildings[ud.triBuilding[hit.faceIndex]]
-    const [id, fn, mainRoof, measured, ground, eave, ridge, address] = row
     // the roof form of the part that was clicked (a building's parts can differ)
     const cls = ud.triClass[hit.faceIndex]
-    const roof = cls >= 2 ? ud.roofTypes[cls - 2] : mainRoof
-    return {
-      id,
-      function: fn,
-      functionLabel: fn ? (this.manifest.labels.function[fn] ?? null) : null,
-      roof,
-      roofLabel: roof ? (this.manifest.labels.roof[roof] ?? null) : null,
-      measuredHeight: measured,
-      groundZ: ground,
-      eaveZ: eave,
-      ridgeZ: ridge,
-      address,
-    }
+    return this.info(row, cls >= 2 ? ud.roofTypes[cls - 2] : row[2])
   }
+}
+
+/** Index of the building whose ground triangle contains the point, or -1. */
+export function findGround(tris: Float32Array, building: Uint16Array, px: number, py: number): number {
+  for (let k = 0; k < building.length; k++) {
+    const o = 6 * k
+    const ax = tris[o], ay = tris[o + 1], bx = tris[o + 2], by = tris[o + 3], cx = tris[o + 4], cy = tris[o + 5]
+    const d1 = (px - bx) * (ay - by) - (ax - bx) * (py - by)
+    const d2 = (px - cx) * (by - cy) - (bx - cx) * (py - cy)
+    const d3 = (px - ax) * (cy - ay) - (cx - ax) * (py - ay)
+    const neg = d1 < 0 || d2 < 0 || d3 < 0
+    const pos = d1 > 0 || d2 > 0 || d3 > 0
+    if (!(neg && pos)) return building[k]
+  }
+  return -1
 }
 
 /** The Real 3D layer of a map, if it has one. */

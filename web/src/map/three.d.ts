@@ -4,6 +4,12 @@
  */
 declare module 'three' {
   export const DoubleSide: number
+  export const NotEqualStencilFunc: number
+  export const ReplaceStencilOp: number
+  export const CustomBlending: number
+  export const SrcAlphaFactor: number
+  export const OneFactor: number
+  export const OneMinusSrcAlphaFactor: number
   export class Vector3 {
     constructor(x?: number, y?: number, z?: number)
     x: number
@@ -22,11 +28,24 @@ declare module 'three' {
     constructor(array: ArrayLike<number>, itemSize: number, normalized?: boolean)
     needsUpdate: boolean
   }
+  export class InstancedBufferAttribute extends BufferAttribute {}
   export class BufferGeometry {
+    index: BufferAttribute | null
     setAttribute(name: string, a: BufferAttribute): this
+    getAttribute(name: string): BufferAttribute
+    setIndex(index: BufferAttribute | null): this
     computeBoundingSphere(): void
     computeBoundingBox(): void
     dispose(): void
+  }
+  export class InstancedBufferGeometry extends BufferGeometry {
+    instanceCount: number
+  }
+  export class IcosahedronGeometry extends BufferGeometry {
+    constructor(radius?: number, detail?: number)
+  }
+  export class CylinderGeometry extends BufferGeometry {
+    constructor(radiusTop?: number, radiusBottom?: number, height?: number, radialSegments?: number, heightSegments?: number, openEnded?: boolean)
   }
   export class Object3D {
     frustumCulled: boolean
@@ -53,10 +72,21 @@ declare module 'three' {
     polygonOffset?: boolean
     polygonOffsetFactor?: number
     polygonOffsetUnits?: number
+    stencilWrite?: boolean
+    blending?: number
+    blendSrc?: number
+    blendDst?: number
+    blendSrcAlpha?: number
+    blendDstAlpha?: number
+    depthTest?: boolean
+    stencilFunc?: number
+    stencilRef?: number
+    stencilZPass?: number
   }
   export class ShaderMaterial {
     constructor(p?: ShaderMaterialParameters)
     uniforms: Record<string, { value: unknown }>
+    stencilRef: number
     dispose(): void
   }
   export class Mesh extends Object3D {

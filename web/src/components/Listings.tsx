@@ -8,6 +8,7 @@ import { useI18n } from '../i18n/i18n'
 import { useDestName, useRefs } from '../remote/refs'
 import { useListings, type RouteLine } from '../remote/listings'
 import { ratingText } from '../logic/hours'
+import { routeProfile, type Profile } from '../map/elevation'
 import { alternatives, chooseTrips } from '../logic/trips'
 import { normalise } from '../state/profile'
 import { avoidPlace, restorePlace, useAvoided } from '../state/avoid'
@@ -205,6 +206,7 @@ function Trips({
   const name = useDestName()
   const optionText = useOptionText()
   const [open, setOpen] = useState<string | null>(null)
+  const { routes } = useListings()
   if (failed) return <p className="muted small">{t('listings.noTrips')}</p>
   if (!listing.point && !listing.cell_id) return <p className="muted small">{t('listings.noTrips')}</p>
   if (!detail) return <p className="muted small">{t('listings.tripsLoading')}</p>
@@ -239,6 +241,15 @@ function Trips({
                   <td className="num">{tr.minutes != null ? duration(tr.minutes) : '–'}</td>
                   <td className="muted small">{tr.mode ? t(`mode.${tr.mode}.by`) : ''}</td>
                 </tr>
+                {routes
+                  .filter((r) => r.key === `${tr.destination_type}:${tr.destination_id}`)
+                  .map((r) => (
+                    <tr key={r.key} className="trip-profile">
+                      <td colSpan={3}>
+                        <RouteProfile line={r} />
+                      </td>
+                    </tr>
+                  ))}
                 {open === rowKey && (
                   <tr className="trip-options">
                     <td colSpan={3}>
@@ -270,6 +281,47 @@ function Trips({
         </tbody>
       </table>
     </div>
+  )
+}
+
+/**
+ * Elevation profile of a live walk or bike route (N47): a small line of the heights along the
+ * way, the climb, the descent and the steepest stretch, from our own terrain tiles.
+ */
+function RouteProfile({ line }: { line: RouteLine }) {
+  const { t } = useI18n()
+  const [profile, setProfile] = useState<Profile | null>(null)
+  useEffect(() => {
+    let live = true
+    const start = line.coordinates[0]?.join(',') ?? ''
+    routeProfile(`${line.key}@${start}@${line.coordinates.length}`, line.coordinates).then((p) => {
+      if (live) setProfile(p)
+    })
+    return () => {
+      live = false
+    }
+  }, [line])
+  if (!profile || profile.length < 50) return null
+  const { d, h, length } = profile
+  const lo = Math.min(...h)
+  const span = Math.max(Math.max(...h) - lo, 20)
+  const W = 300
+  const H = 36
+  const pts = d.map((x, i) => `${((x / length) * W).toFixed(1)},${(H - 2 - ((h[i] - lo) / span) * (H - 6)).toFixed(1)}`)
+  const values = {
+    up: Math.round(profile.up),
+    down: Math.round(profile.down),
+    grade: Math.round(profile.maxGrade),
+    km: (length / 1000).toFixed(1),
+  }
+  return (
+    <figure className="plain" data-testid="route-profile" style={{ margin: 0 }}>
+      <svg viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="none" role="img" aria-label={t('trips.profile.label', values)}>
+        <polygon points={`0,${H} ${pts.join(' ')} ${W},${H}`} fill="var(--wash)" />
+        <polyline points={pts.join(' ')} fill="none" stroke="var(--ink)" strokeWidth="1.2" vectorEffect="non-scaling-stroke" />
+      </svg>
+      <p aria-hidden="true">{t('trips.profile', values)}</p>
+    </figure>
   )
 }
 

@@ -407,7 +407,37 @@ dialog.about::backdrop { background: rgb(17 17 17 / 40%); }
 .map-toggle[aria-pressed='true'] { background: var(--ink); color: var(--paper); }
 /* base map (Map | Satellite, local LGL data only): a second row below the toggles */
 .map-toggles.map-base { top: calc(var(--s-3) + 34px); }
-.map-hint:has(~ .map-base) { top: calc(var(--s-3) + 68px); }
+.map-hint:has(~ .map-base) { top: calc(var(--s-3) + 102px); }
+/* trees, street gradient, sun (LGL data, N47): a third row; the sun panel below it */
+.map-toggles.map-extra { top: calc(var(--s-3) + 68px); }
+.map-hint:has(~ .map-sun) { top: calc(var(--s-3) + 230px); }
+.map-sun {
+  position: absolute; top: calc(var(--s-3) + 102px); left: var(--s-3); z-index: 6; width: 260px;
+  background: var(--paper); border: 1px solid var(--ink); padding: var(--s-2); font-size: var(--t-small);
+}
+.map-sun-row { display: grid; grid-template-columns: 4.5rem 1fr auto; align-items: center; gap: var(--s-2); margin-bottom: var(--s-1); }
+.map-sun-row input[type='range'] { width: 100%; accent-color: var(--ink); }
+.map-sun-row select { grid-column: 2 / 4; font: inherit; }
+.map-sun-row output { font-family: var(--f-mono); }
+.map-sun-state { margin: var(--s-1) 0 0; font-weight: 600; }
+.map-sun-note { margin: var(--s-1) 0 0; color: var(--muted); font-size: 0.72rem; }
+/* colours as SLOPE_CLASSES in map/lgl3d.ts */
+.map-slope-legend {
+  position: absolute; right: 0.6rem; bottom: 1.8rem; z-index: 5; background: rgb(255 255 255 / 94%);
+  padding: 0.45rem 0.6rem; font-size: 0.78rem; max-width: 230px;
+}
+.map-slope-legend p { margin: 0; }
+.map-slope-title { font-weight: 600; }
+.map-slope-ramp { display: flex; gap: var(--s-2); margin: var(--s-1) 0 !important; font-family: var(--f-mono); font-size: var(--t-micro); }
+.map-slope-ramp i { display: inline-block; width: 14px; height: 4px; vertical-align: middle; }
+.slope-3 { background: #e3b85c; } .slope-6 { background: #d9843e; } .slope-10 { background: #b8432f; }
+.map-slope-note { color: var(--muted); font-size: 0.7rem; }
+.bp-S .map-sun { top: auto; bottom: calc(32vh + 0.6rem); width: min(260px, calc(100vw - 32px)); }
+.bp-S .map-slope-legend { display: none; }
+/* elevation profile of a live route in the WG's trips (N47) */
+.trip-profile td { padding-top: 0; }
+.trip-profile svg { display: block; width: 100%; height: 36px; }
+.trip-profile p { margin: 0; font-family: var(--f-mono); font-size: var(--t-micro); color: var(--muted); }
 .rank-marker { display: grid; place-items: center; width: 28px; height: 28px; background: var(--ink); color: var(--paper); font-family: var(--f-mono); font-weight: 600; border: 2px solid var(--paper); outline: 1px solid var(--ink); cursor: pointer; padding: 0; }
 .pin-wrap { padding: 0; border: 0; background: none; cursor: pointer; width: 30px; height: 36px; }
 .cell-popup p { margin: 0 0 0.4rem; }
