@@ -98,6 +98,27 @@ async function bytes(url: string, signal: AbortSignal): Promise<ArrayBuffer | nu
   return r.ok ? r.arrayBuffer() : null
 }
 
+/** Decoded illustrated elevation tiles: one z12 tile feeds up to 256 derived tiles of z16. */
+const parents = new Map<string, Promise<Float32Array | null>>()
+const PARENT_CACHE = 24
+
+function parentHeights(z: number, x: number, y: number): Promise<Float32Array | null> {
+  const key = `${z}/${x}/${y}`
+  let p = parents.get(key)
+  if (!p) {
+    // shared by many tiles: not tied to the abort signal of the one that asked first
+    p = bytes(`${ILLUSTRATED}dem/${key}.webp`, AbortSignal.timeout(30_000))
+      .then((buf) => (buf ? decodeTerrarium(buf) : null))
+      .catch((e) => {
+        parents.delete(key) // a failed request must not stay cached
+        throw e
+      })
+    parents.set(key, p)
+    if (parents.size > PARENT_CACHE) parents.delete(parents.keys().next().value!)
+  }
+  return p
+}
+
 /**
  * A tile above z12 outside the LGL area: heights of the nearest illustrated (Mapterhorn) tile,
  * interpolated in metres (interpolating the encoded colours would be wrong), re-encoded.
@@ -107,9 +128,9 @@ async function derived(z: number, x: number, y: number, size: number, signal: Ab
     const d = z - az
     const ax = x >> d
     const ay = y >> d
-    const buf = await bytes(`${ILLUSTRATED}dem/${az}/${ax}/${ay}.webp`, signal)
-    if (!buf) continue
-    const src = await decodeTerrarium(buf)
+    if (signal.aborted) throw new Error('aborted')
+    const src = await parentHeights(az, ax, ay)
+    if (!src) continue
     const n = Math.round(Math.sqrt(src.length))
     const out = new ImageData(size, size)
     const k = 2 ** d

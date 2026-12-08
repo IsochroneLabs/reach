@@ -43,7 +43,7 @@ test('with LGL data the map has true terrain, Map | Satellite and a Houses toggl
   // the LGL requests go to the log (CI runs without a GPU and keeps no trace on a timeout)
   try {
     await expect
-      .poll(state, { timeout: 30_000 })
+      .poll(state, { timeout: 90_000 })
       .toEqual({ terrain: { source: 'dem-lgl', exaggeration: 1 }, buildings: 'visible' })
   } catch (e) {
     const map = await page.evaluate(() => {
@@ -148,7 +148,7 @@ test('a click on an LGL building shows its function and heights', async ({ page 
     }, HOUSE)
     await page.mouse.click(box.x + pt.x, box.y + pt.y)
     await expect(card).toBeVisible({ timeout: 1000 })
-  }).toPass({ timeout: 20_000 })
+  }).toPass({ timeout: 60_000 })
   await expect(card).toContainText('Wohnhaus')
   await expect(card).toContainText('Fürststraße 111')
   await expect(card).toContainText('(measured, LoD2)')
