@@ -1248,3 +1248,35 @@ north up (no turning or tilting). Closest zoom 18 (was 17), with LGL data 19.5, 
 aerial image and single houses still hold. The camera can end up inside a house when it is very
 close and low; one zoom step out or the reset button helps.
 
+
+## N48. The LGL 3D map on the production site
+
+*8 Dec 2026, Rico* ("auf main sollen Skripte alle Dateien runterladen, damit die Map vollständig
+lädt auf unserer finalen Webseite"; chosen: "VPS + Tunnel", "three.js in 3D laden"). Architecture
+O28.
+
+- **Where the data come from:** the server builds them itself. `make-lgl3d.py fetch` downloads
+  the sheets of the area in config `lgl3d` (`area_km` E 493–511, N 5366–5382, the same 72 tiles
+  of 2 km and 20 DTK10 sheets as locally) with resume and retries (config `download`) and records
+  URL, size, SHA-256 and time; `all` then runs build, dom, trees, slope, topo and the DOP20 ZIP by
+  ZIP (each ZIP deleted after tiling) and the aerial pyramid, each step once (`.done/<step>`),
+  one run at a time (lock), and writes `.complete`. The pipeline image carries the script and the
+  illustrated map's files it reads (base.geojson for forests and streets, the z8–12 elevation
+  tiles outside the area).
+- **Who starts it:** `backend.sh activate` after a production deploy, in the background, until
+  `.complete` exists; not in the rollback drill (`REACH_LGL3D_BUILD=0`). A deploy during a run
+  starts a second container that exits at the lock.
+- **How the browser gets them:** the API serves `LGL3D_DIR` under `/api/lgl3d/` (Starlette
+  static files: no paths outside the folder, 404 for missing files, `Cache-Control` 1 day for
+  tiles and 5 minutes for `manifest.json` from config `api`), outside the per-route rate limits
+  and through the existing tunnel, so Cloudflare's edge caches the tiles. No new service, image
+  or tunnel route. The frontend build has `VITE_LGL3D=1` (deploy.yml): the data come from
+  `${VITE_API_BASE}/lgl3d/`; the base map, layer switches and LGL attribution show only once the
+  manifest has loaded, so the site stays the illustrated map while the server builds.
+- **Not yet verified:** a run on the VPS (duration, the 100 Mbit/s throttle note of O18 applies
+  only above a 24-hour average), Cloudflare's caching of `.bin`/`.geojson` (by default it caches
+  `.webp` and `.json`; the others go to the server, ≈ 100 MB in total), and phones on the real
+  site.
+- **Open:** Pillow must be a dependency of the pipeline package before the image can build the
+  tiles (`uv add --package reach-pipeline pillow`; the auto mode refused the command, it needs
+  Rico's run). Without it `fetch` works and `build` stops at the first WebP tile.

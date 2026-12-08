@@ -1,6 +1,6 @@
 # Architecture — reach
 
-> **Status:** v1.7-draft (7 Dec 2026). Target architecture of the rebuild. Every change bumps the
+> **Status:** v1.8-draft (8 Dec 2026). Target architecture of the rebuild. Every change bumps the
 > version and adds a line to the [Change log](#change-log). Decisions are listed in
 > [Section 13](#13-decisions); items marked **[OPEN]** are settled before the related code is
 > written. What is computed (destinations, travel times, fit, validation) is defined in
@@ -261,7 +261,9 @@ programme, degree, semester and chosen labels → ranked areas and cells with re
 Added by the extensions (O23–O25): `GET /api/programmes` (search, degree filter),
 `GET /api/programmes/{id}?semester=` (sites, buildings, weekly hours), `POST /api/place` (one point
 → raw times, live, no cache), `GET /api/listings` (filters), `GET /api/listings/{id}` (detail and
-raw times), `POST /api/listings/fit` (profile → fit per listing). Rules: CORS allowlist for the
+raw times), `POST /api/listings/fit` (profile → fit per listing). Static files (O28):
+`GET /api/lgl3d/…`, the LGL 3D map data built on the server, outside the rate limit, cached by
+the browser and Cloudflare's edge. Rules: CORS allowlist for the
 frontend origins (O21); token-bucket rate limit per client IP; POST bodies are not logged; caches
 key only on the weight vector of the profile; ETag per run and per listings snapshot; listing
 images are returned as links, never proxied or stored.
@@ -271,7 +273,8 @@ images are returned as links, never proxied or stored.
 React + TypeScript + Vite + MapLibre GL JS, built to static files and deployed to Cloudflare
 (previews for PRs and `dev`, production from `main`). API base URL from build-time config. The
 student profile lives in the URL and `localStorage`. Basemap per D5 (no user data to third
-parties). OSM, GTFS and Zensus attribution always visible; listings name and link their source.
+parties); with the LGL 3D map data (O28) from our API: LoD2 buildings on DGM1 terrain, DOM1
+relief, DOP20 aerial image, DTK10 and trees, drawn by a three.js layer that loads only in 3D. OSM, GTFS and Zensus attribution always visible; listings name and link their source.
 
 - **Design (O27):** design direction *Atelier*, binding in `docs/design.md` (*planned, F1.1*):
   white space, typography as the main graphic element, hairlines instead of shadows, radius 0, one
@@ -303,7 +306,7 @@ skipped with a warning. The data refresh is separate: a scheduled job on the ser
 | Topic | Choice |
 |---|---|
 | Server | O18: netcup VPS Lite 3 G12.5s (KVM, 8 vCores, 16 GB RAM, 320 GB SSD, 1 Gbit/s, public IPv4 + IPv6 /64, data centre in Nuremberg, Vienna or Amsterdam), Debian, Docker Engine + Compose, swap; rented until after grading |
-| Memory budget | 16 GB available (O18); planned as if 8 GB so the refresh keeps its heavy steps one after the other and the services keep headroom next to each other; measured on first deploy **[VERIFY]**: PostGIS ≈ 0.5 GB, API ≈ 0.2 GB, Valhalla idle < 0.1 GB but 1.4–3 GB during large matrices (archive N4), OTP ≈ 0.9 GB graph build, ≈ 1.35 GB during `travel_times`, ≈ 0.6 GB idle after the restart (spike, PR #79); `validate` up to ≈ 3.8 GB during the OSM clip (notes N11); the refresh runs heavy steps one after the other (A4) |
+| Memory budget | 16 GB available (O18); planned as if 8 GB so the refresh keeps its heavy steps one after the other and the services keep headroom next to each other; measured on first deploy **[VERIFY]**: PostGIS ≈ 0.5 GB, API ≈ 0.2 GB, Valhalla idle < 0.1 GB but 1.4–3 GB during large matrices (archive N4), OTP ≈ 0.9 GB graph build, ≈ 1.35 GB during `travel_times`, ≈ 0.6 GB idle after the restart (spike, PR #79); `validate` up to ≈ 3.8 GB during the OSM clip (notes N11); the refresh runs heavy steps one after the other (A4); the one-off LGL 3D data build (O28) ≈ 2 GB peak, limit 3 GB |
 | Public access | O19: the app only through the Cloudflare Tunnel (API hostname + deploy SSH behind Access); the VPS has a public IP, so its host firewall denies every inbound connection except SSH for the administrators (key only); `compose.prod.yaml` publishes no port; PostGIS, Valhalla and OTP only on the internal Docker network |
 | Scheduler | weekly `make refresh` (S3.1) and daily `make listings` (time from config, F4.9), one shared `flock` against overlaps, failure webhook; Alma once per semester inside the refresh |
 | Listings job budget | small: a few hundred listings, only new or moved ones routed; runtime and peak memory measured on the server **[VERIFY]**; must finish well inside the gap between two refreshes |
@@ -348,6 +351,7 @@ skipped with a warning. The data refresh is separate: a scheduled job on the ser
 | O25 | **Point routing** for listings and *Check*: same targets and engines as cells (§6.5); listings routed in the daily job, single points live via `POST /api/place`; no caching of point results; listing times tied to the `run_id` they were routed against | extension plan F4.5 |
 | O26 | **Application text** from templates in the browser (DE/EN, three tones; profile, listing and personal lines kept in `localStorage`); nothing sent to the server. An LLM-generated variant is **planned**, not decided: it needs its own yes (provider, key as a secret, cost, privacy review, explicit opt-in) | QF2 (a) now, (b) as a plan |
 | O27 | **Frontend design direction *Atelier*** (light, editorial, minimal), binding through `docs/design.md`; self-hosted OFL fonts | QF6, extension plan §6 |
+| O28 | **LGL 3D map data from our server** (notes N46–N48): LoD2, DGM1, DOM1, DOP20 and DTK10 of the map area from LGL Open GeoData (dl-de/by-2-0) are downloaded and built into tiles **on the server** by `web/scripts/make-lgl3d.py all` (the `lgl3d` service, started by the deploy until it has finished; ≈ 19 GB of downloads, ≈ 4 GB kept; resumable) and served by the API under `/api/lgl3d/` (static, cached, not rate-limited) through the existing tunnel. Not Cloudflare's static assets (file count and size, and data never pass through Cloudflare's build or GitHub). The frontend build with `VITE_LGL3D=1` uses them once their manifest loads and otherwise stays the illustrated map. three.js (≈ 190 kB gzip) loads only in 3D | Rico 8 Dec 2026 ("VPS + Tunnel", three.js in 3D) |
 
 ### Open
 
@@ -378,6 +382,7 @@ reach/
 
 | Version | Date | Change | Why |
 |---|---|---|---|
+| v1.8-draft | 2026-12-08 | O28: LGL 3D map data built on the server and served by the API under `/api/lgl3d/`; §9 static files, §10 basemap | Rico 8 Dec 2026: the full LGL map on the production site (notes N48) |
 | v1.7-draft | 2026-12-07 | O18: the server is a rented netcup VPS Lite 3 G12.5s instead of the home server; §12 server, memory and public-access rows; O19 and O20 wording | The team rented the VPS (Rico, 7 Dec 2026, notes N45); same 16 GB, the tunnel design stays |
 | v1.6-draft | 2026-11-30 | §7 listings job: `listings_acquire` reads every search page, checks the site's count, waits out a block a few times, then writes a partial snapshot, fails and notifies; never bypasses bot protection; daily run at night | Juju 30 Nov 2026: 60 of ~370 ads, a block lost the whole crawl (notes N39); confirmed "wait, retry, partial snapshot" instead of stopping at once |
 | v1.5-draft | 2026-11-30 | O18–O21 (D1–D4: home server with 16 GB, Cloudflare Tunnel, own domain, previews on the production API), settled 23 Nov 2026 on the Juju docs stack (#84) and now brought into `dev`; §3, §9, §12 updated, D1–D4 removed from the open decisions | The docs stack #82–#86 had been merged only into itself, never into `dev` |
