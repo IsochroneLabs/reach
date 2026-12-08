@@ -381,7 +381,8 @@ run_dir="$REACH_DATA_DIR/runs/$run_id"
 printf 'Refresh run %s, release %s\n' "$run_id" "$REACH_RELEASE_SHA"
 stage() {
   # Match the host owner's UID so the same files are writable by the operator and the pipeline.
-  "${compose[@]}" run --rm --no-deps --user "$(id -u):$(id -g)" pipeline "$@" --run-id "$run_id"
+  "${compose[@]}" run --rm --no-deps -T --interactive=false \
+    --user "$(id -u):$(id -g)" pipeline "$@" --run-id "$run_id"
 }
 stage acquire
 stage validate
