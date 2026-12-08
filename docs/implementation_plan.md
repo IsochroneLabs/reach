@@ -22,6 +22,7 @@ explaining the differences in plain language.
 | **First verified production deploy (8 Dec 2026)** | The `production`, `smoke-production` (Playwright) and `report` jobs passed in [deploy attempt 5](https://github.com/IsochroneLabs/reach/actions/runs/48072185641/attempts/5). The frontend and API served build SHA `1f53f60b81d9e4f9c88521f0cf04fbf2ffa5dfaf`, and `/api/health` returned HTTP 200 with `status: ok`. |
 | **Production data at handoff and recheck (8 Dec 2026)** | `/api/meta`, `/api/programmes`, `/api/campus-sites` and `/api/destination-types` returned HTTP 503 with “no data published yet” at handoff and on recheck. The map needs bounds from `/api/meta` to initialize. The frontend and API still served the verified SHA. |
 | **Refresh gap (8 Dec 2026)** | Fetched `main` matches the deployed SHA. Fetched `dev` at `fab284e5c49d756892383406bf9fa49ab67cc12f` has the same `Makefile` and `compose.prod.yaml`. The local tile and graph builders exist, while production Compose has only the routing servers. The local Makefile Docker targets reject `REACH_ENVIRONMENT=production`. |
+| **S1.11 test clip (8 Dec 2026)** | Run `20261208T151955Z` passed input and result validation and published 53,244 travel-time rows for 87 cells to disposable PostGIS. Result validation warned that cycling was no slower than walking for 93.2% of pairs. Local reference, fit and cell requests returned 200. Validation peaked at 3,097.9 MB RSS and travel times took 369 s at 200.5 MB RSS. The [one-time server procedure](deployment.md#pipeline-on-the-server) is ready for the production run. |
 | **Security review (Juju, 7 Dec 2026)** | High and medium findings fixed (`fix/juju-security-hardening`, #134) except M10 (frontend headers, excluded by Juju). See [N44](notes.md#n44-security-review-before-the-first-production-deploy) for the pre-deploy checks. |
 | **Extensions** | [`docs/extension_plan.md`](extension_plan.md), phases F0–F5; what is done is in `dev` (#115 and the merges of 7 Dec), the open parts are under *In progress* |
 | **Deadlines** | naldo GTFS feed ends **12 Dec 2026** (N14): v0.2.0 needs a newer feed · reference trips (S1.0, `docs/reference_trips.md`): collection until **12 Dec 2026** for Tue 15 / Sat 19 Dec · WG-Gesucht permission from SMP (N20, N39): answer needed by **4 Jan 2027**; the request is not sent yet (Juju), although a full crawl ran on 30 Nov 2026 (N39) despite N20's "no crawl until the permission is recorded" |
@@ -311,7 +312,10 @@ Code steps start after T1 and the fit formula are confirmed. Step plan first, wa
 
 - Your human runs the first `make refresh` on the server from the runbook (scheduling follows in
   S3.1); `current` switches only after validation passes; peak memory recorded.
-- V1 fixtures from S1.0 committed; first V1 numbers in `docs/validation.md`.
+- V1 fixtures from S1.0 committed; first V1 numbers in `docs/validation.md`. On 8 Dec the fixture
+  contained 30 planned pairs with no measured walk, bike or transit times. The configured
+  naldo feed validated for the first refresh's windows and ends on 12 Dec, before the V1 dates
+  of 15 and 19 Dec.
 - Release PR `chore(release): v0.2.0` for Socke and Juju; after the merge `deploy.yml` deploys
   frontend and backend, smoke test incl. fit and cell request passes.
 
