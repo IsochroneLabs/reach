@@ -359,8 +359,13 @@ are recreated. The pipeline uses the existing `pipeline_write` role and `publish
 production run reached 5,862 MB peak RSS, so the sequence gives that stage a 7 GB container
 limit using the existing Compose override.
 
-Run this in Bash. Keep the UTC run ID printed at the start. To resume, set `REACH_RUN_ID` to
-that ID before rerunning. The pipeline reuses completed stages when their inputs match.
+Run this in Bash from a persistent server-side session with output redirected to a log. The
+citywide routing computation can take several hours. Keep the UTC run ID printed at the start.
+If the SSH session drops, check the one-off pipeline container and wait for any active stage to
+finish. When `travel_times/manifest.json` reports `ok`, continue with `validate_results`,
+the routing-service restarts, `publish`, and `cleanup` for that run ID. For an earlier
+interruption, set `REACH_RUN_ID` to the original ID before rerunning the sequence. The pipeline
+reuses completed stages when their inputs match.
 
 ```bash
 set -euo pipefail
