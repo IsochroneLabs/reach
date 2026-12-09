@@ -15,10 +15,14 @@ import {
   addWashLayer,
   applyView,
   provideImages,
+  setHouseView,
   trackZoomClasses,
   updateWash,
   type MapViewMode,
 } from '../map/illustrated'
+
+/** In 2D the house footprints load from this zoom on (they show from 13.5, illustrated.ts). */
+const FOOTPRINT_ZOOM = 13.5
 import { glyphSvg, glyphTypes, pinImage } from '../map/icons'
 import {
   addLglDem,
@@ -118,6 +122,7 @@ export function MapView({
   slope = false,
   sun = null,
   highlight = null,
+  onLgl,
   markers,
   routes,
   pois,
@@ -153,6 +158,8 @@ export function MapView({
   sun?: SunPosition | null
   /** with LGL data, 3D view: the house at this point (the open WG) is marked and its card shown */
   highlight?: LonLat | null
+  /** the LGL data loaded (their manifest): the LGL controls can show */
+  onLgl?: () => void
   markers: MapMarker[]
   /** live walk/bike routes of the selected listing (F4.5) */
   routes: RouteLine[]
@@ -233,6 +240,10 @@ export function MapView({
   } | null>(null)
   const lglCardRef = useRef<(b: LglBuilding, point: LonLat, wg?: boolean) => void>(() => {})
   const cameraCtl = useRef<CameraControl | null>(null)
+  const onLglRef = useRef(onLgl)
+  useEffect(() => {
+    onLglRef.current = onLgl
+  }, [onLgl])
   const clickRef = useRef(onMapClick)
   const buildingRef = useRef<(props: Record<string, unknown>, point: LonLat) => void>(() => {})
   const closeRef = useRef<(() => void) | null>(null)
@@ -350,18 +361,23 @@ export function MapView({
             type: 'line',
             source: 'routes',
             layout: { 'line-cap': 'round', 'line-join': 'round' },
-            paint: { 'line-color': '#FBF8F1', 'line-width': 8, 'line-opacity': 0.92 },
+            paint: {
+              'line-color': '#FBF8F1',
+              'line-width': ['interpolate', ['linear'], ['zoom'], 12, 5, 16, 9, 18, 13],
+              'line-opacity': 0.95,
+            },
           })
           m.addLayer({
             id: 'routes-line',
             type: 'line',
             source: 'routes',
             layout: { 'line-cap': 'round', 'line-join': 'round' },
-            // walk dotted in petrol, bike dashed in terracotta (design.md §6.2)
+            // solid lines along the streets (Rico, 9 Dec 2026: no dashes): walk petrol, bike
+            // terracotta (design.md §6.2), wider when zoomed in
             paint: {
               'line-color': ['match', ['get', 'mode'], 'bike', '#B4523A', '#26476B'],
-              'line-width': 3.6,
-              'line-dasharray': ['match', ['get', 'mode'], 'bike', ['literal', [2.2, 1.4]], ['literal', [0.1, 1.9]]],
+              'line-width': ['interpolate', ['linear'], ['zoom'], 12, 2.4, 16, 4.5, 18, 7],
+              'line-opacity': 0.9,
             },
           })
           if (illustrated) {
@@ -492,9 +508,11 @@ export function MapView({
       if (m.isMoving()) m.once('moveend', () => viewRef.current === view && applyCameraLimits(m, view))
       else applyCameraLimits(m, view)
     }
-    // houses and trees (≈ 9 MB, ≈ 0.7 s of map work) only for the 3D view: the flat view is the
-    // light one for weak devices. Loaded once, on the first switch to 3D.
-    if (view === '3d' && meta.current && !housesRequested.current) {
+    // houses and trees (≈ 9 MB, ≈ 0.7 s of map work): on the first switch to 3D, or in 2D once
+    // the map is zoomed in far enough for the house footprints (the flat view stays light
+    // for weak devices while zoomed out)
+    const load = () => {
+      if (!meta.current || housesRequested.current) return
       housesRequested.current = true
       Promise.all([loadBuildings(), loadTrees()])
         .then(([b, t]) => {
@@ -510,16 +528,33 @@ export function MapView({
         })
         .catch((e) => console.warn('houses and trees not loaded', e))
     }
+    if (view === '3d') load()
+    else {
+      const near = () => m.getZoom() >= FOOTPRINT_ZOOM && load()
+      near()
+      m.on('zoomend', near)
+      return () => {
+        m.off('zoomend', near)
+      }
+    }
   }, [ready, view])
 
-  // LGL data (N46, local only): manifest and true terrain, once. A build-time constant
-  // (vite.config.ts): without LGL3D_DIR these effects and three.js drop out of the build.
+  // LGL data (N46, N48): the manifest at once, so the LGL controls can show while the map still
+  // loads (slow devices); the true terrain once the map is ready. A build-time constant
+  // (vite.config.ts): without LGL3D_DIR or VITE_LGL3D these effects and three.js drop out.
+  const lglManifest = useRef<Promise<Lgl3dManifest | null> | null>(null)
+  useEffect(() => {
+    if (!__LGL3D__) return
+    const p = loadLgl3dManifest()
+    lglManifest.current = p
+    p.then((manifest) => manifest && onLglRef.current?.())
+  }, [])
   useEffect(() => {
     if (!__LGL3D__ || !ready || !map.current || !ml.current || lgl.current) return
     const m = map.current
     const lib = ml.current
     let stop = false
-    loadLgl3dManifest().then((manifest) => {
+    ;(lglManifest.current ?? loadLgl3dManifest()).then((manifest) => {
       if (stop || map.current !== m) return
       if (!manifest) {
         console.warn('LGL data: no /lgl3d/manifest.json (start the dev server with LGL3D_DIR)')
@@ -547,15 +582,14 @@ export function MapView({
   useEffect(() => {
     if (!ready || !map.current) return
     const m = map.current
-    for (const id of ['walls', 'roofs', 'house-shadow']) {
-      if (m.getLayer(id)) m.setLayoutProperty(id, 'visibility', houses ? 'visible' : 'none')
-    }
+    setHouseView(m, view, houses)
     const lg = lgl.current
     if (!__LGL3D__ || !lg) return
     // inside the LGL area the drawn houses and trees step aside for LoD2, relief, photo or DTK10
     hideHousesIn(m, true)
     setLglBase(m, lg.manifest, base)
-    setLglRelief(m, lg.manifest, base === 'map')
+    // the surface relief (every house and tree a bump) only in 3D; 2D stays the plain map
+    setLglRelief(m, lg.manifest, base === 'map' && view === '3d')
     const style = base === 'satellite' ? 'satellite' : 'map'
     const trees = showTrees && !!lg.manifest.trees
     const want = (houses || trees) && view === '3d'

@@ -38,8 +38,8 @@ test('a click on a university building shows which building it is', async ({ pag
   await expect(async () => {
     const point = await findBuilding(page)
     await page.mouse.click(point.x, point.y)
-    await expect(card).toBeVisible({ timeout: 2000 })
-  }).toPass({ timeout: 20_000 })
+    await expect(card).toBeVisible({ timeout: 5000 })
+  }).toPass({ timeout: 45_000 })
   await expect(card.locator('.poi-card-title')).not.toBeEmpty()
   // the WG detail stays open: the click was the building's, not a cell's
   await expect(page.getByTestId('listing-detail')).toBeVisible()

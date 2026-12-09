@@ -1163,7 +1163,7 @@ state's own 3D data instead of the drawn houses (N37). Local only: nothing of it
 - **Bugs found on the way:** lighting flipped with the view (the sign of a 4×4 determinant with
   entries around 1e8 is not reliable); now every triangle keeps its LoD2 polygon's outward
   orientation (99.98 % of the roofs face up) and the shader uses that normal.
-- **Open now:** Pillow (WebP tiles) is not a declared dependency, here as for
+- **Open now (declared since N48):** Pillow (WebP tiles) is not a declared dependency, here as for
   `make-illustrated.py`; the script tests that need it skip without it (a yes for
   `uv add --dev pillow` lets CI run them). (The "Real 3D" button that touched the "Sample data" badge on
   phones is gone; Map | Satellite is a second row.) The illustrated contour lines and hillshade still come from the Mapterhorn tiles.
@@ -1224,11 +1224,9 @@ deployed build).
    17 h wall clock because it ran next to the DOP20 tiling (not measured alone).
 7. **Phones and production**: on touch screens and small screens the layer loads tiles only
    right around the view, keeps at most 16 tiles (48 on desktop, the oldest far ones are
-   dropped), draws crowns with fewer faces and without antialiasing. Still open, and not done
-   here: Pillow as a declared dev dependency (`uv add --dev pillow`; the auto mode refused the
-   command, it needs Rico's run or yes), and serving the tiles from the server (the data are now
-   ≈ 3.5 GB; Cloudflare's static assets are not the place, D5/A6; this changes `infra/`,
-   `compose*.yaml` and the architecture and needs the team).
+   dropped), draws crowns with fewer faces and without antialiasing. Pillow became a dependency of the pipeline package with N48 (Rico's yes, 9 Dec 2026).
+   Serving the tiles from the server (the data are now
+   ≈ 3.5 GB; Cloudflare's static assets are not the place, D5/A6) followed in N48.
 
 DOP20 after N46: all 72 ZIPs of the whole map tiled (one download failed three times with
 "connection reset" and was fetched again): 38,114 tiles z12–18 (28,418 at z18), 1.51 GB, flights
@@ -1247,4 +1245,60 @@ view; the gear explains right-drag, Ctrl-drag, Shift + arrows and two fingers. 2
 north up (no turning or tilting). Closest zoom 18 (was 17), with LGL data 19.5, where the 20 cm
 aerial image and single houses still hold. The camera can end up inside a house when it is very
 close and low; one zoom step out or the reset button helps.
+
+
+## N48. The LGL 3D map on the production site
+
+*8 Dec 2026, Rico* ("auf main sollen Skripte alle Dateien runterladen, damit die Map vollständig
+lädt auf unserer finalen Webseite"; chosen: "VPS + Tunnel", "three.js in 3D laden"). Architecture
+O28.
+
+- **Where the data come from:** the server builds them itself. `make-lgl3d.py fetch` downloads
+  the sheets of the area in config `lgl3d` (`area_km` E 493–511, N 5366–5382, the same 72 tiles
+  of 2 km and 20 DTK10 sheets as locally) with resume and retries (config `download`) and records
+  URL, size, SHA-256 and time; `all` then runs build, dom, trees, slope, topo and the DOP20 ZIP by
+  ZIP (each ZIP deleted after tiling) and the aerial pyramid, each step once (`.done/<step>`),
+  one run at a time (lock), and writes `.complete`. The pipeline image carries the script and the
+  illustrated map's files it reads (base.geojson for forests and streets, the z8–12 elevation
+  tiles outside the area).
+- **Who starts it:** `backend.sh activate` after a production deploy, in the background, until
+  `.complete` exists; not in the rollback drill (`REACH_LGL3D_BUILD=0`). A deploy during a run
+  starts a second container that exits at the lock.
+- **How the browser gets them:** the API serves `LGL3D_DIR` under `/api/lgl3d/` (Starlette
+  static files: no paths outside the folder, 404 for missing files, `Cache-Control` 1 day for
+  tiles and 5 minutes for `manifest.json` from config `api`), outside the per-route rate limits
+  and through the existing tunnel, so Cloudflare's edge caches the tiles. No new service, image
+  or tunnel route. The frontend build has `VITE_LGL3D=1` (deploy.yml): the data come from
+  `${VITE_API_BASE}/lgl3d/`; the base map, layer switches and LGL attribution show only once the
+  manifest has loaded, so the site stays the illustrated map while the server builds.
+- **Not yet verified:** a run on the VPS (duration, the 100 Mbit/s throttle note of O18 applies
+  only above a 24-hour average), Cloudflare's caching of `.bin`/`.geojson` (by default it caches
+  `.webp` and `.json`; the others go to the server, ≈ 100 MB in total), and phones on the real
+  site.
+- **Pillow** is a dependency of the pipeline package now (Rico's yes, 9 Dec 2026): the image
+  reads and writes the WebP tiles with it, and the script tests no longer skip without it.
+
+## N49. A quiet 2D map, routes along the streets, own destinations
+
+*9 Dec 2026, Rico* ("2D … beim Ranzoomen unübersichtlich, ohne Krickeleien, kein Höhenprofil in
+2D"; "die Routen … gerade Strichellinien"; "Suchleiste … locations hinzufügen", chosen: any
+address as a destination).
+
+- **2D:** the flat map draws no elevation: the tint, hill shading and contour lines of the drawn
+  map and the DOM1 relief (every house and tree a bump) show only in 3D. The houses are plain
+  footprints in 2D (loaded from zoom 13.5; no walls, shadows or tree symbols), and the
+  watercolour textures of the land fade from zoom 14 to 17.
+- **Routes:** the straight dashed lines were the sample data's stand-ins (fixture mode draws an
+  L to each destination); the live API returns Valhalla's line along the streets. Routes are now
+  solid (walk petrol, bike terracotta, wider when zoomed in; design.md updated), and *Check* draws
+  them too, for its newest place: one per destination type, by bike where the profile has it,
+  else on foot. The production database has no listings yet, so without *Check* no route showed.
+  `npm run dev` can send `/api` to the production API (`API_PROXY`) to see real data locally.
+- **Own destinations** (product 3b, methodology §8.3): up to five addresses from the address
+  search in the profile ("Own destinations"), kept in `localStorage`; each WG and place shows the
+  walk and bike time to them from live routes (`POST /api/route` with a `destination` point, data
+  contract v1.9.0) and draws the routes. They cannot enter the fit: there are no times per cell
+  for an arbitrary point. Not yet: transit times and a link that carries them.
+- **Until the next deploy** the production API (v0.1.0) refuses a `destination` point, so a dev
+  server proxied to it shows "–" for own destinations.
 

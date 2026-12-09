@@ -61,8 +61,8 @@ Hills and Sun join Grid and Houses behind the gear at the top right (N47).
 #    the DTK10 in 5 km sheets, data/raw/lgl/dtk10/, 210 MB:
 #    https://opengeodata.lgl-bw.de/data/dtk10/dtk10_32{E}_{N}_5_bw.zip
 #    with E 490 495 … 510 and N 5365 5370 5375 5380
-# Pillow reads and writes the tiles and is not a declared dependency yet: --with pillow
-RUN="uv run --with pillow==13.0.0 --package reach-pipeline python web/scripts/make-lgl3d.py"
+# (on the server the lgl3d service runs `all`: every step below in order, N48)
+RUN="uv run --package reach-pipeline python web/scripts/make-lgl3d.py"
 # 2. terrain and buildings (whole map ≈ 17 min, peak ≈ 2 GB; --keep-dem: buildings only)
 $RUN build
 # 3. DOM1 relief for the drawn map (≈ 25 min, peak ≈ 1.7 GB)

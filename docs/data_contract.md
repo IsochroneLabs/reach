@@ -1,6 +1,6 @@
 # Data contract — reach
 
-> **Status:** v1.8.1 draft (7 Dec 2026). Binding for the tables, files and API responses exchanged
+> **Status:** v1.9.0 draft (9 Dec 2026). Binding for the tables, files and API responses exchanged
 > between pipeline and API once a step implements them; every change needs confirmation
 > (AGENTS.md) and a data-contract test. Parts carried over from the archive are marked *(ported,
 > S0.4)*; result tables and API responses are fixed in S1.4 (pre-approved by Juju on 27 Nov 2026, review
@@ -130,7 +130,7 @@ A 422 of the request validation does not repeat the input. Coordinates
 | `POST /api/fit` `FitRequest` | `{run_id, areas: [Area], cells: {cell_id: [fit, populated]}}` |
 | `POST /api/cell/{cell_id}` `FitRequest` | `{cell_id, district, point, populated, trips: [Trip], fit, reasons: [Reason], fit_parts: [FitPart]}` |
 | `POST /api/place` `{point: [lon, lat], profile: FitRequest}` | same shape as `/api/cell/{id}` with `point` = the given point (F4.5) |
-| `POST /api/route` `{origin: [lon, lat], destination_id, mode: walk\|bike}` | GeoJSON Feature `{properties: {time_s, length_m, mode}, geometry: {type: LineString, coordinates}}`; 404 unknown destination, 422 no route, 503 engine |
+| `POST /api/route` `{origin: [lon, lat], destination_id \| destination: [lon, lat], mode: walk\|bike}` (exactly one target) | GeoJSON Feature `{properties: {time_s, length_m, mode}, geometry: {type: LineString, coordinates}}`; 404 unknown destination, 422 no route, 503 engine |
 
 **Point routing (F4.5):** the nearest k destinations per chosen type and label and all campus
 sites, selected in `current` with `ORDER BY geom <-> point` in EPSG:25832; walk and bike as one
@@ -139,7 +139,9 @@ query per target and trip window (bounded concurrency, transit capped by walking
 derived from these times with the same code as `/api/cell`; nothing is cached (O25). 404 when the
 point is outside the published cells, 422 for an empty profile or no route, 503 when an engine is
 unavailable. `/api/cell/{id}` keeps the cell values (fast) for the map and the Check list.
-`/api/route` returns the geometry of one walk or bike route to a published destination; transit
+`/api/route` returns the geometry of one walk or bike route to a published destination, or to a
+`destination` point: an own destination of the student (any address, methodology §8.3, notes N49;
+422 when both or none are given); transit
 routes have no geometry in the API yet, so the map draws the fastest walk/bike trips only.
 
 **FitRequest** (the student profile): `programme` (null = `default_mix`), `campus_days`
@@ -373,6 +375,7 @@ geocoding, the point (`POST /api/place`). Nothing of it is stored on the server.
 
 | Version | Date | Change | Why |
 |---|---|---|---|
+| v1.9.0 draft | 2026-12-09 | `POST /api/route` also takes a `destination` point instead of `destination_id` (own destinations, time only) | Rico, 9 Dec 2026: any address as a destination (notes N49) |
 | v1.8.1 draft | 2026-12-07 | No schema change: `place_media`/`place_photos` are filled and the crawled Trip/Place fields and `GET /api/photos` served only with `place_media.enabled` | Rico, 7 Dec 2026: no Google data in the public app (notes N43) |
 | v1.8.0 draft | 2026-12-07 | API limits: 413 above `api.max_body_bytes`; FitRequest without duplicates, `labels` only `grocery`, `campus_days` 0–7, no NaN/Infinity; `/api/place` at most `api.place.max_targets` places, 504 after `api.place.timeout_s`, `api.place.rate_cost` tokens; 422 without the input | Security review before the first production deploy (notes N44, findings H1, M1, M2) |
 | v1.7.0 draft | 2026-11-30 | `GET /api/places` with Place; the app reads it instead of `GET /api/label-destinations` | Juju, 30 Nov 2026: every POI of the chosen categories clickable on the map with its Google details and a symbol per type (notes N42); Trip and Place `source_name` for unnamed OSM places |

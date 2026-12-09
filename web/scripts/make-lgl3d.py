@@ -22,11 +22,10 @@ More layers, each its own command and manifest section (N46, N47):
 - `topo`   DTK10 topographic map → `topo/` (lossless WebP, z12-17)
 
 `check` compares the output with the DGM1 (building bases, terrain tiles) and prints the
-numbers for the PR. Run from the repository root (Pillow is needed for every command that reads
-or writes images: `--with pillow`, N46):
+numbers for the PR. Run from the repository root (`all` does every step, as on the server, N48):
 
-    uv run --with pillow --package reach-pipeline python web/scripts/make-lgl3d.py build
-    uv run --with pillow --package reach-pipeline python web/scripts/make-lgl3d.py check
+    uv run --package reach-pipeline python web/scripts/make-lgl3d.py build
+    uv run --package reach-pipeline python web/scripts/make-lgl3d.py check
 """
 
 from __future__ import annotations
@@ -37,6 +36,7 @@ import io
 import json
 import logging
 import math
+import os
 import re
 import resource
 import struct
@@ -338,7 +338,7 @@ def pixel_lnglat(z: int, x: int, y: int, size: int = TILE_PX) -> tuple[np.ndarra
 
 
 def decode_terrarium(img: Image.Image) -> np.ndarray:
-    # Pillow is imported where tiles are read or written (not a declared dependency yet, N46)
+    # Pillow is imported where tiles are read or written (only those commands need it)
     a = np.asarray(img.convert("RGB"), dtype=np.float64)
     return a[..., 0] * 256 + a[..., 1] + a[..., 2] / 256 - 32768
 
@@ -1676,6 +1676,178 @@ def topo(args: argparse.Namespace) -> None:
     )
 
 
+# ---- download and the whole build (the server, notes N48) ---------------------------------------
+
+# product → (folder on opengeodata.lgl-bw.de, file name, sheet size in km, grid origin E, N in km):
+# the 2 km sheets start at odd eastings and even northings (493, 5366), the 5 km ones at 0 (490)
+PRODUCTS = {
+    "lod2": ("lod2", "LoD2_32_{e}_{n}_2_bw.zip", 2, 1, 0),
+    "dgm1": ("dgm", "dgm1_32_{e}_{n}_2_bw.zip", 2, 1, 0),
+    "dom1": ("dom1", "dom1_32_{e}_{n}_2_bw.zip", 2, 1, 0),
+    "dop20": ("dop20", "dop20rgb_32_{e}_{n}_2_bw.zip", 2, 1, 0),
+    "dtk10": ("dtk10", "dtk10_32{e}_{n}_5_bw.zip", 5, 0, 0),
+}
+
+
+def read_config(path: Path) -> dict:
+    """A config file, on top of the one it `extends` (top-level sections replace)."""
+    import yaml
+
+    cfg = yaml.safe_load(path.read_text())
+    if "extends" in cfg:
+        cfg = {**read_config(path.parent / cfg.pop("extends")), **cfg}
+    return cfg
+
+
+def lgl_config(path: Path) -> tuple[dict, dict]:
+    """`lgl3d` (area and download address) and `download` (retries) of the config."""
+    cfg = read_config(path)
+    return cfg["lgl3d"], cfg.get("download", {})
+
+
+def sheets(cfg: dict, product: str) -> list[tuple[str, Path, str]]:
+    """(URL, file under data/raw/lgl, relative name) of every sheet of a product in the area."""
+    folder, pattern, size, oe, on = PRODUCTS[product]
+    e0, n0, e1, n1 = cfg["area_km"]
+    out = []
+    for e in range(e0 - (e0 - oe) % size, e1, size):
+        for n in range(n0 - (n0 - on) % size, n1, size):
+            name = pattern.format(e=e, n=n)
+            out.append(
+                (f"{cfg['base_url']}/{folder}/{name}", Path(product) / name, f"{product}/{name}")
+            )
+    return out
+
+
+def fetch_one(raw: Path, url: str, rel: Path, dl: dict) -> dict:
+    """Download one ZIP (resumed, retried on network errors and 5xx), check it opens as a ZIP and
+    record URL, size, SHA-256 and time in data/raw/lgl/manifest.json; an intact one is kept."""
+    import httpx
+
+    path = raw / rel
+    path.parent.mkdir(parents=True, exist_ok=True)
+    mpath = raw / "manifest.json"
+    manifest = json.loads(mpath.read_text()) if mpath.exists() else {"files": []}
+    files = {f["file"]: f for f in manifest["files"]}
+    if (
+        path.exists()
+        and zipfile.is_zipfile(path)
+        and files.get(str(rel), {}).get("bytes") == path.stat().st_size
+    ):
+        return files[str(rel)]
+    part = path.with_suffix(".part")
+    retries, backoff, timeout = (
+        dl.get("retries", 4),
+        dl.get("backoff_s", 5),
+        dl.get("timeout_s", 60),
+    )
+    for attempt in range(retries + 1):
+        try:
+            have = part.stat().st_size if part.exists() else 0
+            headers = {"Range": f"bytes={have}-"} if have else {}
+            with httpx.stream(
+                "GET", url, headers=headers, timeout=timeout, follow_redirects=True
+            ) as r:
+                if r.status_code == 416:  # already complete
+                    break
+                r.raise_for_status()
+                with part.open("ab" if r.status_code == 206 else "wb") as f:
+                    for chunk in r.iter_bytes(1 << 20):
+                        f.write(chunk)
+            break
+        except (httpx.TransportError, httpx.HTTPStatusError) as e:
+            status = getattr(getattr(e, "response", None), "status_code", 0)
+            if attempt == retries or (400 <= status < 500 and status not in (408, 429)):
+                raise SystemExit(f"{url}: download failed ({e})") from e
+            log.warning("%s: %s, retry %d", url, e, attempt + 1)
+            time.sleep(backoff * 2**attempt)
+    if not zipfile.is_zipfile(part):
+        part.unlink(missing_ok=True)
+        raise SystemExit(f"{url}: not a ZIP file")
+    part.replace(path)
+    record = {
+        "file": str(rel),
+        "url": url,
+        "bytes": path.stat().st_size,
+        "sha256": sha256(path),
+        "fetched_at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
+    }
+    files[str(rel)] = record
+    manifest.update(
+        source="LGL Baden-Württemberg, Open GeoData (opengeodata.lgl-bw.de)",
+        licence="Datenlizenz Deutschland – Namensnennung – Version 2.0",
+        attribution="Datenquelle: LGL, www.lgl-bw.de, dl-de/by-2-0",
+        files=sorted(files.values(), key=lambda f: f["file"]),
+    )
+    tmp = mpath.with_suffix(".tmp")
+    tmp.write_text(json.dumps(manifest, indent=2, ensure_ascii=False))
+    tmp.replace(mpath)
+    log.info("fetched %s (%.0f MB)", rel, record["bytes"] / 1e6)
+    return record
+
+
+def fetch(args: argparse.Namespace) -> None:
+    """Download LoD2, DGM1, DOM1 and DTK10 of the configured area (`lgl3d` in the config);
+    the DOP20 comes ZIP by ZIP in `all`."""
+    cfg, dl = lgl_config(Path(args.config))
+    raw = Path(args.lgl)
+    for product in ("lod2", "dgm1", "dom1", "dtk10"):
+        for url, rel, _ in sheets(cfg, product):
+            fetch_one(raw, url, rel, dl)
+
+
+def run_all(args: argparse.Namespace) -> None:
+    """Everything, resumable: download, terrain and buildings, DOM1 relief, trees, slopes, DTK10,
+    then the DOP20 ZIP by ZIP (each deleted after tiling), the aerial pyramid and `.complete`.
+    A step that finished leaves `.done/<step>` and is skipped on the next run; one run at a
+    time (lock file)."""
+    import fcntl
+
+    out, raw = Path(args.out), Path(args.lgl)
+    out.mkdir(parents=True, exist_ok=True)
+    lock = (out / ".lock").open("w")
+    try:
+        fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except BlockingIOError:
+        raise SystemExit("another make-lgl3d.py all is running") from None
+    done = out / ".done"
+    done.mkdir(exist_ok=True)
+    t0 = time.time()
+
+    def step(name: str, fn) -> None:
+        if (done / name).exists():
+            log.info("%s: done before, skipped", name)
+            return
+        t = time.time()
+        fn(args)
+        (done / name).write_text(json.dumps({"seconds": round(time.time() - t, 1)}))
+
+    step("fetch", fetch)
+    step("build", build)
+    step("dom", dom)
+    step("trees", trees)
+    step("slope", slope)
+    step("topo", topo)
+
+    def aerial(a: argparse.Namespace) -> None:
+        cfg, dl = lgl_config(Path(a.config))
+        tiled = set()
+        jsonl = out / "dop" / "sources.jsonl"
+        if jsonl.exists():
+            tiled = {json.loads(line)["file"] for line in jsonl.read_text().splitlines()}
+        for url, rel, name in sheets(cfg, "dop20"):
+            if name in tiled:
+                continue
+            fetch_one(raw, url, rel, dl)
+            dop_zip(raw, out, raw / rel, a.quality)
+            (raw / rel).unlink()  # 240 MB each; the SHA-256 stays in the manifest
+        dop_pyramid(out, a.dop_minzoom, a.quality)
+
+    step("dop", aerial)
+    (out / ".complete").write_text(time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()))
+    log.info("all done in %.0f s, peak %.0f MB", time.time() - t0, peak_rss_mb())
+
+
 # ---- check --------------------------------------------------------------------------------------
 
 
@@ -1826,6 +1998,8 @@ def main() -> None:
             "slope",
             "topo",
             "check",
+            "fetch",
+            "all",
         ],
     )
     p.add_argument("--lgl", default=str(ROOT / "data/raw/lgl"), help="downloaded LGL ZIPs")
@@ -1844,6 +2018,11 @@ def main() -> None:
     p.add_argument("--zip", help="dop-zip: the DOP20 ZIP to tile")
     p.add_argument("--quality", type=int, default=82, help="dop: WebP quality")
     p.add_argument("--topo-minzoom", type=int, default=12, help="topo: lowest zoom")
+    p.add_argument(
+        "--config",
+        default=os.environ.get("REACH_CONFIG", str(ROOT / "config/config.yaml")),
+        help="fetch, all: config with the `lgl3d` area and download settings",
+    )
     p.add_argument("--points", type=int, default=1000, help="check: random terrain points")
     args = p.parse_args()
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
@@ -1854,6 +2033,8 @@ def main() -> None:
         "slope": slope,
         "topo": topo,
         "check": check,
+        "fetch": fetch,
+        "all": run_all,
     }
     commands.get(args.command, dop)(args)
 

@@ -354,5 +354,30 @@ and refuse to run with `REACH_ENVIRONMENT=production` (security review M9). The 
 builds have no production service yet, so the scheduled refresh (S3.1) needs a `refresh` on
 `compose.prod.yaml` before it can run here (notes N44).
 
+### LGL 3D map data on the server (architecture O28, notes N48)
+
+After each production deploy `backend.sh activate` starts the `lgl3d` service in the background
+until `/opt/reach/data/lgl3d/.complete` exists. It downloads LoD2, DGM1, DOM1, DTK10 and, ZIP by
+ZIP, the DOP20 of the area in config `lgl3d` from opengeodata.lgl-bw.de into
+`/opt/reach/data/raw/lgl/` (≈ 19 GB in total, the DOP20 ZIPs deleted after tiling, every SHA-256
+kept in `raw/lgl/manifest.json`) and builds the tiles into `/opt/reach/data/lgl3d/` (≈ 4 GB). It
+takes a few hours (measured on a laptop: terrain and buildings 17 min, DOM1 25 min, DOP20 ≈ 1 min
+per ZIP, DTK10 and trees a few minutes; not measured on the VPS) and peaks at ≈ 2 GB. It is
+resumable: a finished step leaves `lgl3d/.done/<step>`, a second run waits for none and exits
+while one runs (lock file). The API serves the folder under `/api/lgl3d/` as it grows; the map
+shows the LGL layers once `manifest.json` is there and stays the illustrated map until then.
+
+```sh
+# progress
+docker ps --filter name=reach-lgl3d; ls /opt/reach/data/lgl3d/.done
+docker logs --tail 20 "$(docker ps -q --filter name=reach-lgl3d | head -1)"
+# start it by hand (same as the deploy does), or again after a failure
+sha=$(cut -d' ' -f1 /opt/reach/verified-release)
+REACH_RELEASE_SHA=$sha REACH_DATA_DIR=/opt/reach/data docker compose --project-name reach \
+  --env-file /opt/reach/.env -f "/opt/reach/releases/$sha/compose.prod.yaml" \
+  --profile pipeline run -d --rm --no-deps lgl3d
+# rebuild from scratch: delete /opt/reach/data/lgl3d (keeps the downloads in raw/lgl)
+```
+
 An outage of the VPS (netcup maintenance or failure) takes the API offline. The Worker remains available and
 the application shows that the API is unreachable.

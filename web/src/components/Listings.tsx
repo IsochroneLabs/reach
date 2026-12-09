@@ -16,6 +16,8 @@ import { useStore } from '../state/store'
 import { FitBadge } from './FitBadge'
 import { ListingFilters } from './ListingFilters'
 import { useToast } from './Toast'
+import { OwnTrips } from './OwnPlaces'
+import { useOwnTrips } from '../remote/ownTrips'
 import { usePoiFacts } from './poiFacts'
 
 const KIND_KEY = {
@@ -381,6 +383,13 @@ function Detail({ listing }: { listing: Listing }) {
     const label = tripLabel(destName(key), tr)
     toast(t('avoid.done', { name: label }), { label: t('profile.undo'), run: () => restorePlace(tr.destination_id) })
   }
+  // own destinations (N49): live times and routes from the WG; their lines join the trips' lines
+  const own = useOwnTrips(listing.point)
+  const [tripLines, setTripLines] = useState<RouteLine[]>([])
+  useEffect(() => {
+    setRoutes([...tripLines, ...own.lines])
+  }, [tripLines, own.lines, setRoutes])
+  useEffect(() => () => setRoutes([]), [setRoutes])
   // the chosen places, in order: a new pick or an avoided place redraws the labels and routes
   const shownKey = rows.map((r) => `${r.key}:${r.trip.destination_id}:${r.trip.mode}`).join('|')
 
@@ -437,11 +446,11 @@ function Detail({ listing }: { listing: Listing }) {
           }),
         )
       ).filter((x): x is RouteLine => x !== null)
-      if (!cancelled) setRoutes(lines)
+      if (!cancelled) setTripLines(lines)
     })()
     return () => {
       cancelled = true
-      setRoutes([])
+      setTripLines([])
       setPois([])
     }
     // detail changes with the profile; shownKey with a pick or an avoided place
@@ -533,6 +542,18 @@ function Detail({ listing }: { listing: Listing }) {
         onChoose={choose}
         onAvoid={avoid}
       />
+      <OwnTrips trips={own.trips}>
+        {(tr) => {
+          const line = own.lines.find((l) => l.key === `own:${tr.place.id}:bike`)
+          return line ? (
+            <tr className="trip-profile">
+              <td colSpan={3}>
+                <RouteProfile line={line} />
+              </td>
+            </tr>
+          ) : null
+        }}
+      </OwnTrips>
       {listing.description_excerpt ? (
         <>
           <h4 className="trips-title">{t('listings.description')}</h4>

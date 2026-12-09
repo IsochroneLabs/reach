@@ -76,9 +76,6 @@ def pack(raw: Path) -> Path:
 @pytest.fixture(scope="module")
 def built(tmp_path_factory):
     """The fixture packed like the LGL download, built into a temporary folder."""
-    # the script reads and writes WebP tiles with Pillow, which (like for make-illustrated.py) is
-    # not a declared dependency yet: without it the tests that run the script are skipped (N46)
-    pytest.importorskip("PIL")
     mod = load_script()
     raw = tmp_path_factory.mktemp("raw")
     dgm = pack(raw)
