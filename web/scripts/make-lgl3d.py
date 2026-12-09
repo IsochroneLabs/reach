@@ -22,11 +22,10 @@ More layers, each its own command and manifest section (N46, N47):
 - `topo`   DTK10 topographic map → `topo/` (lossless WebP, z12-17)
 
 `check` compares the output with the DGM1 (building bases, terrain tiles) and prints the
-numbers for the PR. Run from the repository root (Pillow is needed for every command that reads
-or writes images: `--with pillow`, N46):
+numbers for the PR. Run from the repository root (`all` does every step, as on the server, N48):
 
-    uv run --with pillow --package reach-pipeline python web/scripts/make-lgl3d.py build
-    uv run --with pillow --package reach-pipeline python web/scripts/make-lgl3d.py check
+    uv run --package reach-pipeline python web/scripts/make-lgl3d.py build
+    uv run --package reach-pipeline python web/scripts/make-lgl3d.py check
 """
 
 from __future__ import annotations
@@ -339,7 +338,7 @@ def pixel_lnglat(z: int, x: int, y: int, size: int = TILE_PX) -> tuple[np.ndarra
 
 
 def decode_terrarium(img: Image.Image) -> np.ndarray:
-    # Pillow is imported where tiles are read or written (not a declared dependency yet, N46)
+    # Pillow is imported where tiles are read or written (only those commands need it)
     a = np.asarray(img.convert("RGB"), dtype=np.float64)
     return a[..., 0] * 256 + a[..., 1] + a[..., 2] / 256 - 32768
 

@@ -1163,7 +1163,7 @@ state's own 3D data instead of the drawn houses (N37). Local only: nothing of it
 - **Bugs found on the way:** lighting flipped with the view (the sign of a 4×4 determinant with
   entries around 1e8 is not reliable); now every triangle keeps its LoD2 polygon's outward
   orientation (99.98 % of the roofs face up) and the shader uses that normal.
-- **Open now:** Pillow (WebP tiles) is not a declared dependency, here as for
+- **Open now (declared since N48):** Pillow (WebP tiles) is not a declared dependency, here as for
   `make-illustrated.py`; the script tests that need it skip without it (a yes for
   `uv add --dev pillow` lets CI run them). (The "Real 3D" button that touched the "Sample data" badge on
   phones is gone; Map | Satellite is a second row.) The illustrated contour lines and hillshade still come from the Mapterhorn tiles.
@@ -1224,11 +1224,9 @@ deployed build).
    17 h wall clock because it ran next to the DOP20 tiling (not measured alone).
 7. **Phones and production**: on touch screens and small screens the layer loads tiles only
    right around the view, keeps at most 16 tiles (48 on desktop, the oldest far ones are
-   dropped), draws crowns with fewer faces and without antialiasing. Still open, and not done
-   here: Pillow as a declared dev dependency (`uv add --dev pillow`; the auto mode refused the
-   command, it needs Rico's run or yes), and serving the tiles from the server (the data are now
-   ≈ 3.5 GB; Cloudflare's static assets are not the place, D5/A6; this changes `infra/`,
-   `compose*.yaml` and the architecture and needs the team).
+   dropped), draws crowns with fewer faces and without antialiasing. Pillow became a dependency of the pipeline package with N48 (Rico's yes, 9 Dec 2026).
+   Serving the tiles from the server (the data are now
+   ≈ 3.5 GB; Cloudflare's static assets are not the place, D5/A6) followed in N48.
 
 DOP20 after N46: all 72 ZIPs of the whole map tiled (one download failed three times with
 "connection reset" and was fetched again): 38,114 tiles z12–18 (28,418 at z18), 1.51 GB, flights
@@ -1277,6 +1275,5 @@ O28.
   only above a 24-hour average), Cloudflare's caching of `.bin`/`.geojson` (by default it caches
   `.webp` and `.json`; the others go to the server, ≈ 100 MB in total), and phones on the real
   site.
-- **Open:** Pillow must be a dependency of the pipeline package before the image can build the
-  tiles (`uv add --package reach-pipeline pillow`; the auto mode refused the command, it needs
-  Rico's run). Without it `fetch` works and `build` stops at the first WebP tile.
+- **Pillow** is a dependency of the pipeline package now (Rico's yes, 9 Dec 2026): the image
+  reads and writes the WebP tiles with it, and the script tests no longer skip without it.
