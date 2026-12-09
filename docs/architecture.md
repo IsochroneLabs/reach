@@ -1,6 +1,6 @@
 # Architecture — reach
 
-> **Status:** v1.8-draft (8 Dec 2026). Target architecture of the rebuild. Every change bumps the
+> **Status:** v1.9-draft (9 Dec 2026). Target architecture of the rebuild. Every change bumps the
 > version and adds a line to the [Change log](#change-log). Decisions are listed in
 > [Section 13](#13-decisions); items marked **[OPEN]** are settled before the related code is
 > written. What is computed (destinations, travel times, fit, validation) is defined in
@@ -257,7 +257,8 @@ FastAPI, read-only on `current` and `listings`. Planned endpoints (S1.10): `GET 
 (incl. build SHA), `GET /api/destination-types` (with labels and counts, O22),
 `GET /api/campus-sites`, `GET /api/addresses?q=`, `POST /api/fit` (student profile incl.
 programme, degree, semester and chosen labels → ranked areas and cells with reasons),
-`GET /api/cell/{id}` (all trips per mode and window), live route incl. a transit leg (*Check*).
+`GET /api/cell/{id}` (all trips per mode and window), live route incl. a transit leg (*Check*); the live walk/bike route also to a point, an own
+destination of the student (methodology §8.3), never stored.
 Added by the extensions (O23–O25): `GET /api/programmes` (search, degree filter),
 `GET /api/programmes/{id}?semester=` (sites, buildings, weekly hours), `POST /api/place` (one point
 → raw times, live, no cache), `GET /api/listings` (filters), `GET /api/listings/{id}` (detail and
@@ -382,6 +383,7 @@ reach/
 
 | Version | Date | Change | Why |
 |---|---|---|---|
+| v1.9-draft | 2026-12-09 | §9: the live route also to a point (own destinations, time only) | Rico, 9 Dec 2026 (notes N49) |
 | v1.8-draft | 2026-12-08 | O28: LGL 3D map data built on the server and served by the API under `/api/lgl3d/`; §9 static files, §10 basemap | Rico 8 Dec 2026: the full LGL map on the production site (notes N48) |
 | v1.7-draft | 2026-12-07 | O18: the server is a rented netcup VPS Lite 3 G12.5s instead of the home server; §12 server, memory and public-access rows; O19 and O20 wording | The team rented the VPS (Rico, 7 Dec 2026, notes N45); same 16 GB, the tunnel design stays |
 | v1.6-draft | 2026-11-30 | §7 listings job: `listings_acquire` reads every search page, checks the site's count, waits out a block a few times, then writes a partial snapshot, fails and notifies; never bypasses bot protection; daily run at night | Juju 30 Nov 2026: 60 of ~370 ads, a block lost the whole crawl (notes N39); confirmed "wait, retry, partial snapshot" instead of stopping at once |

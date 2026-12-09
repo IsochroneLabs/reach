@@ -4,6 +4,7 @@ All notable changes to this project are documented in this file.
 
 ## [Unreleased]
 
+- Map (N49): 2D shows no elevation (no tint, hill shading, contour lines or surface relief) and the houses as plain footprints; routes are solid lines along the streets, also in *Check*; own destinations: any address in the profile, with walk and bike times and routes from each WG and place (time only, not in the fit; `POST /api/route` takes a `destination` point)
 - LGL 3D map on the production site (O28, N48): after a deploy the server downloads the LGL data of the map area and builds the tiles in the background (`lgl3d` service, resumable); the API serves them under `/api/lgl3d/`; the production build (`VITE_LGL3D=1`) shows the LGL map once they are there and the illustrated map until then
 - Map controls (N47): **2D | 3D** at the top left (with LGL data above Map | Satellite | Topo); Grid, Houses and the LGL layers behind a gear at the top right; in 3D the map turns freely and tilts up to 85° with a sky, buttons turn by 45° and tilt by 15°, and the map zooms closer (18, with LGL data 19.5); 2D stays flat and north up
 - Elevation profile (N47): every walk and bike route of an open WG shows its heights along the way, the climb, the descent and the steepest stretch, from our own terrain tiles (bridges bridged)

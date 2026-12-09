@@ -1277,3 +1277,28 @@ O28.
   site.
 - **Pillow** is a dependency of the pipeline package now (Rico's yes, 9 Dec 2026): the image
   reads and writes the WebP tiles with it, and the script tests no longer skip without it.
+
+## N49. A quiet 2D map, routes along the streets, own destinations
+
+*9 Dec 2026, Rico* ("2D … beim Ranzoomen unübersichtlich, ohne Krickeleien, kein Höhenprofil in
+2D"; "die Routen … gerade Strichellinien"; "Suchleiste … locations hinzufügen", chosen: any
+address as a destination).
+
+- **2D:** the flat map draws no elevation: the tint, hill shading and contour lines of the drawn
+  map and the DOM1 relief (every house and tree a bump) show only in 3D. The houses are plain
+  footprints in 2D (loaded from zoom 13.5; no walls, shadows or tree symbols), and the
+  watercolour textures of the land fade from zoom 14 to 17.
+- **Routes:** the straight dashed lines were the sample data's stand-ins (fixture mode draws an
+  L to each destination); the live API returns Valhalla's line along the streets. Routes are now
+  solid (walk petrol, bike terracotta, wider when zoomed in; design.md updated), and *Check* draws
+  them too, for its newest place: one per destination type, by bike where the profile has it,
+  else on foot. The production database has no listings yet, so without *Check* no route showed.
+  `npm run dev` can send `/api` to the production API (`API_PROXY`) to see real data locally.
+- **Own destinations** (product 3b, methodology §8.3): up to five addresses from the address
+  search in the profile ("Own destinations"), kept in `localStorage`; each WG and place shows the
+  walk and bike time to them from live routes (`POST /api/route` with a `destination` point, data
+  contract v1.9.0) and draws the routes. They cannot enter the fit: there are no times per cell
+  for an arbitrary point. Not yet: transit times and a link that carries them.
+- **Until the next deploy** the production API (v0.1.0) refuses a `destination` point, so a dev
+  server proxied to it shows "–" for own destinations.
+
