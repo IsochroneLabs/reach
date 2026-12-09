@@ -32,6 +32,13 @@ test('with LGL data the map has true terrain, Map | Satellite and a Houses toggl
     getLayer(id: string): unknown
     getLayoutProperty(id: string, p: string): unknown
   }
+  // close to the test houses: a far, tilted view makes a GPU-less runner derive terrain tiles up
+  // to the horizon for minutes before anything else runs
+  await page.waitForFunction(() => !!(globalThis as unknown as { __reachMap?: unknown }).__reachMap)
+  await page.evaluate(({ lng, lat }) => {
+    const m = (globalThis as unknown as { __reachMap: { jumpTo(o: object): void } }).__reachMap
+    m.jumpTo({ center: [lng, lat], zoom: 16, pitch: 45 })
+  }, HOUSE)
   const state = () =>
     page.evaluate(() => {
       const m = (globalThis as unknown as { __reachMap?: M }).__reachMap

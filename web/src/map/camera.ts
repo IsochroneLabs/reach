@@ -46,6 +46,8 @@ export class CameraControl implements IControl {
     this.map = map
     const box = document.createElement('div')
     box.className = 'maplibregl-ctrl maplibregl-ctrl-group map-camera'
+    // hidden until the map knows its view: 2D must never show the turn and tilt buttons
+    box.style.display = 'none'
     box.dataset.testid = 'camera-control'
     const add = (key: keyof CameraText, act: (m: MlMap) => void) => {
       const b = document.createElement('button')
