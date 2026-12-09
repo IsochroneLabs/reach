@@ -1,6 +1,6 @@
 [project]
 name = "reach-pipeline"
-version = "0.1.0"
+version = "0.2.0"
 description = "reach data pipeline: acquire, validate, tiles, travel times, publish, cleanup"
 requires-python = ">=3.12"
 dependencies = [
