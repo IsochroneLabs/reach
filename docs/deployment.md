@@ -466,5 +466,11 @@ and returns bounds, that `/api/programmes`, `/api/campus-sites` and
 Open the live frontend and verify that it renders the map and fit results. Scheduling and
 automated recovery remain part of S3.1 and S3.2.
 
+The first production dataset required more than the default 1 GiB API container limit
+when the API loaded the citywide model. Recreating only `api` on the same release with
+`REACH_MEM_API=3g` restored service. Set that non-secret limit in the server's environment
+for subsequent deployments. A one-off Compose override applies to the recreated container and
+must be supplied again when a later deployment recreates it.
+
 An outage of the VPS (netcup maintenance or failure) takes the API offline. The Worker remains available and
 the application shows that the API is unreachable.
