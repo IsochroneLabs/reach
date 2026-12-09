@@ -539,14 +539,22 @@ export function MapView({
     }
   }, [ready, view])
 
-  // LGL data (N46, local only): manifest and true terrain, once. A build-time constant
-  // (vite.config.ts): without LGL3D_DIR these effects and three.js drop out of the build.
+  // LGL data (N46, N48): the manifest at once, so the LGL controls can show while the map still
+  // loads (slow devices); the true terrain once the map is ready. A build-time constant
+  // (vite.config.ts): without LGL3D_DIR or VITE_LGL3D these effects and three.js drop out.
+  const lglManifest = useRef<Promise<Lgl3dManifest | null> | null>(null)
+  useEffect(() => {
+    if (!__LGL3D__) return
+    const p = loadLgl3dManifest()
+    lglManifest.current = p
+    p.then((manifest) => manifest && onLglRef.current?.())
+  }, [])
   useEffect(() => {
     if (!__LGL3D__ || !ready || !map.current || !ml.current || lgl.current) return
     const m = map.current
     const lib = ml.current
     let stop = false
-    loadLgl3dManifest().then((manifest) => {
+    ;(lglManifest.current ?? loadLgl3dManifest()).then((manifest) => {
       if (stop || map.current !== m) return
       if (!manifest) {
         console.warn('LGL data: no /lgl3d/manifest.json (start the dev server with LGL3D_DIR)')
@@ -563,7 +571,6 @@ export function MapView({
       }
       if (viewRef.current === '3d') m.setTerrain(LGL_TERRAIN)
       setLglReady(true)
-      onLglRef.current?.()
     })
     return () => {
       stop = true
