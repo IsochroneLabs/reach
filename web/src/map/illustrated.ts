@@ -3,7 +3,7 @@
  * wash, houses with lit walls and stepped roofs, tree sprites, and the switch between the 3D view
  * (terrain, pitch) and the flat one. MapView.tsx calls these; they know nothing about Find or Check.
  */
-import type { GeoJSONSource, Map as MlMap, RasterTileSource } from 'maplibre-gl'
+import type { GeoJSONSource, Map as MlMap, RasterTileSource, TerrainSpecification } from 'maplibre-gl'
 
 import { MAP_3D_BEARING, MAP_3D_PITCH, MAP_3D_ZOOM_IN } from '../settings'
 import { fitWash, tree, wash, washTile, type WashCell, type WashField } from './art'
@@ -203,10 +203,13 @@ export function trackZoomClasses(m: MlMap) {
 
 // ---- view ---------------------------------------------------------------------------------------
 
-/** 3D: terrain and an oblique camera; flat: no terrain, seen from above. */
-export function applyView(m: MlMap, view: MapViewMode, animate: boolean) {
+/**
+ * 3D: terrain and an oblique camera; flat: no terrain, seen from above. `terrain` replaces the
+ * illustrated relief (Real 3D: LGL DGM1 at exaggeration 1, lgl3d.ts).
+ */
+export function applyView(m: MlMap, view: MapViewMode, animate: boolean, terrain?: TerrainSpecification) {
   if (!m.getSource('dem')) return // a custom BASEMAP_STYLE without relief stays flat
-  m.setTerrain(view === '3d' ? { source: 'dem', exaggeration: TERRAIN_EXAGGERATION } : null)
+  m.setTerrain(view === '3d' ? (terrain ?? { source: 'dem', exaggeration: TERRAIN_EXAGGERATION }) : null)
   // tilting shows more of the land in the distance, so come closer when tilting, back when flat
   const flatNow = m.getPitch() < 5
   const shift = view === '3d' && flatNow ? MAP_3D_ZOOM_IN : view === 'flat' && !flatNow ? -MAP_3D_ZOOM_IN : 0

@@ -10,3 +10,6 @@ interface ImportMetaEnv {
 interface ImportMeta {
   readonly env: ImportMetaEnv
 }
+
+/** Set by vite.config.ts: the dev/preview server serves LGL data (LGL3D_DIR). */
+declare const __LGL3D__: boolean
