@@ -24,6 +24,10 @@ test.beforeEach(async ({ page }) => {
 })
 
 test('with LGL data the map has true terrain, Map | Satellite and a Houses toggle', async ({ page }) => {
+  const logs: string[] = []
+  page.on('console', (m) => logs.push(`${m.type()}: ${m.text()}`))
+  page.on('pageerror', (e) => logs.push(`pageerror: ${e.message}`))
+  page.on('response', (r) => r.url().includes('/lgl3d/') && logs.push(`${r.status()} ${r.url()}`))
   await page.addInitScript(() => localStorage.setItem('reach.v1.view', '3d'))
   await page.goto('/')
   await expect(page.locator('.maplibregl-canvas')).toBeVisible()
@@ -34,6 +38,13 @@ test('with LGL data the map has true terrain, Map | Satellite and a Houses toggl
     getLayer(id: string): unknown
     getLayoutProperty(id: string, p: string): unknown
   }
+  // close to the test houses: a far, tilted view makes a GPU-less runner derive terrain tiles up
+  // to the horizon for minutes before anything else runs
+  await page.waitForFunction(() => !!(globalThis as unknown as { __reachMap?: unknown }).__reachMap)
+  await page.evaluate(({ lng, lat }) => {
+    const m = (globalThis as unknown as { __reachMap: { jumpTo(o: object): void } }).__reachMap
+    m.jumpTo({ center: [lng, lat], zoom: 16, pitch: 45 })
+  }, HOUSE)
   const state = () =>
     page.evaluate(() => {
       const m = (globalThis as unknown as { __reachMap?: M }).__reachMap
@@ -41,10 +52,30 @@ test('with LGL data the map has true terrain, Map | Satellite and a Houses toggl
       const vis = m.getLayer('lgl3d-buildings') ? (m.getLayoutProperty('lgl3d-buildings', 'visibility') ?? 'visible') : 'none'
       return { terrain: m.getTerrain(), buildings: vis }
     })
-  // true height (exaggeration 1) and the LoD2 buildings in 3D
-  await expect
-    .poll(state, { timeout: 30_000 })
-    .toEqual({ terrain: { source: 'dem-lgl', exaggeration: 1 }, buildings: 'visible' })
+  // true height (exaggeration 1) and the LoD2 buildings in 3D; on failure the browser console and
+  // the LGL requests go to the log (CI runs without a GPU and keeps no trace on a timeout)
+  try {
+    await expect
+      .poll(state, { timeout: 90_000 })
+      .toEqual({ terrain: { source: 'dem-lgl', exaggeration: 1 }, buildings: 'visible' })
+  } catch (e) {
+    const map = await page.evaluate(() => {
+      type D = { getStyle(): { sources: object; layers: { id: string }[] }; getTerrain(): unknown; getZoom(): number; getPitch(): number }
+      const m = (globalThis as unknown as { __reachMap?: D }).__reachMap
+      if (!m) return 'no map'
+      const st = m.getStyle()
+      return JSON.stringify({
+        terrain: m.getTerrain(),
+        zoom: m.getZoom(),
+        pitch: m.getPitch(),
+        sources: Object.keys(st.sources),
+        lglLayers: st.layers.map((l) => l.id).filter((id) => id.includes('lgl')),
+        view: localStorage.getItem('reach.v1.view'),
+      })
+    })
+    console.log(`LGL diagnostics:\n${map}\n${logs.slice(0, 40).join('\n')}`)
+    throw e
+  }
   const map = page.getByRole('button', { name: 'Map', exact: true })
   const satellite = page.getByRole('button', { name: 'Satellite', exact: true })
   await expect(map).toHaveAttribute('aria-pressed', 'true')
@@ -136,7 +167,7 @@ test('a click on an LGL building shows its function and heights', async ({ page 
     }, HOUSE)
     await page.mouse.click(box.x + pt.x, box.y + pt.y)
     await expect(card).toBeVisible({ timeout: 1000 })
-  }).toPass({ timeout: 20_000 })
+  }).toPass({ timeout: 60_000 })
   await expect(card).toContainText('Wohnhaus')
   await expect(card).toContainText('Fürststraße 111')
   await expect(card).toContainText('(measured, LoD2)')
