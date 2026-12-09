@@ -280,6 +280,7 @@ export function MapView({
         // turn and tilt buttons for the 3D view
         const camera = new CameraControl(cameraText, { pitch: MAP_3D_PITCH, bearing: MAP_3D_BEARING })
         m.addControl(camera, 'top-right')
+        camera.show(viewRef.current === '3d')
         cameraCtl.current = camera
         m.getCanvas().setAttribute('aria-label', label)
         m.on('load', () => {
@@ -479,10 +480,11 @@ export function MapView({
   // 3D or flat (map toggle)
   useEffect(() => {
     viewRef.current = view
+    // the turn and tilt buttons follow the chosen view at once, also while the map still loads
+    cameraCtl.current?.show(view === '3d')
     if (!ready || !map.current) return
     const m = map.current
     const still = window.matchMedia('(prefers-reduced-motion: reduce)').matches
-    cameraCtl.current?.show(view === '3d')
     // 3D: open the limits before tilting; 2D: close them once the camera lies flat
     if (view === '3d') applyCameraLimits(m, view)
     applyView(m, view, !still, lgl.current ? LGL_TERRAIN : undefined)

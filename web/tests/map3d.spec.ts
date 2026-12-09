@@ -45,6 +45,8 @@ test('2D | 3D switches the view, is kept after a reload, and 3D turns and tilts'
           else read()
         }),
     )
+  // the buttons show at once; the map behind them may still load
+  await page.waitForFunction(() => !!(globalThis as unknown as { __reachMap?: unknown }).__reachMap, null, { timeout: 60_000 })
   const before = await cam()
   await camera.getByRole('button', { name: 'Turn right' }).click()
   await expect.poll(async () => (await cam()).bearing, { timeout: 10_000 }).toBe(((before.bearing + 45 + 540) % 360) - 180)
