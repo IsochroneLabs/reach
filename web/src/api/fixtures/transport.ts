@@ -470,13 +470,16 @@ export function handle(method: string, path: string, body?: unknown): unknown {
       return { ...detail, trips: withAlternatives(detail.trips), point: b.point }
     }
     if (path === '/route') {
-      const b = body as { origin: LonLat; destination_id: string; mode: 'walk' | 'bike' }
+      const b = body as { origin: LonLat; destination_id?: string; destination?: LonLat; mode: 'walk' | 'bike' }
       // sample line, not routed: to the destination with one bend (east-west, then north-south)
       // so the map can show the route style; the live API returns Valhalla's line
-      const to = D.destinations.find((d) => d.id === b.destination_id)?.point ?? [b.origin[0] + 0.01, b.origin[1] + 0.005]
+      const to = b.destination ?? D.destinations.find((d) => d.id === b.destination_id)?.point ?? [b.origin[0] + 0.01, b.origin[1] + 0.005]
+      // a time from the straight distance, so own destinations (N49) differ by distance and mode
+      const km = Math.hypot((to[0] - b.origin[0]) * 74, (to[1] - b.origin[1]) * 111)
+      const speed = b.mode === 'bike' ? 15 : 4.8
       return {
         type: 'Feature',
-        properties: { time_s: 600, length_m: 1200, mode: b.mode },
+        properties: { time_s: Math.round(((km * 1.3) / speed) * 3600), length_m: Math.round(km * 1300), mode: b.mode },
         geometry: { type: 'LineString', coordinates: [b.origin, [to[0], b.origin[1]], to] },
       }
     }

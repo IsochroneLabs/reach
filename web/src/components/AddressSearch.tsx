@@ -19,7 +19,18 @@ type SearchState =
  * Address search in the header: ARIA 1.2 combobox with a listbox of up to 10 hits. The typed text
  * goes to the API in a POST body (proposed, notes N17), never in a query string.
  */
-export function AddressSearch({ onDone }: { onDone?: () => void }) {
+export function AddressSearch({
+  onDone,
+  onPick,
+  placeholder,
+  label,
+}: {
+  onDone?: () => void
+  /** instead of adding a Check place: hand the hit over (own destinations, N49) */
+  onPick?: (hit: AddressHit) => void
+  placeholder?: string
+  label?: string
+}) {
   const { t } = useI18n()
   const { state, dispatch } = useStore()
   const toast = useToast()
@@ -59,6 +70,12 @@ export function AddressSearch({ onDone }: { onDone?: () => void }) {
           : { kind: 'error' }
 
   const pick = (hit: AddressHit) => {
+    if (onPick) {
+      onPick(hit)
+      setQ('')
+      setOpen(false)
+      return
+    }
     if (state.places.length >= MAX_PLACES) {
       toast(t('check.max'))
       return
@@ -85,7 +102,7 @@ export function AddressSearch({ onDone }: { onDone?: () => void }) {
   return (
     <div className="search">
       <label htmlFor={`${id}-input`} className="visually-hidden">
-        {t('search.label')}
+        {label ?? t('search.label')}
       </label>
       <input
         ref={inputRef}
@@ -97,7 +114,7 @@ export function AddressSearch({ onDone }: { onDone?: () => void }) {
         aria-autocomplete="list"
         aria-activedescendant={open && active >= 0 ? `${id}-opt-${active}` : undefined}
         autoComplete="off"
-        placeholder={t('search.placeholder')}
+        placeholder={placeholder ?? t('search.placeholder')}
         value={q}
         onChange={(e) => {
           setQ(e.target.value)
@@ -125,7 +142,7 @@ export function AddressSearch({ onDone }: { onDone?: () => void }) {
       {open && (statusText || hits.length > 0) && (
         <div className="search-pop">
           {hits.length > 0 && (
-            <ul id={listId} role="listbox" aria-label={t('search.label')} className="search-list">
+            <ul id={listId} role="listbox" aria-label={label ?? t('search.label')} className="search-list">
               {hits.map((h, i) => (
                 <li
                   key={h.label + i}
