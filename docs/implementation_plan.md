@@ -23,7 +23,8 @@ explaining the differences in plain language.
 | **Production data at handoff and recheck (8 Dec 2026)** | `/api/meta`, `/api/programmes`, `/api/campus-sites` and `/api/destination-types` returned HTTP 503 with “no data published yet” at handoff and on recheck. The map needs bounds from `/api/meta` to initialize. The frontend and API still served the verified SHA. |
 | **Refresh gap (8 Dec 2026)** | Fetched `main` matches the deployed SHA. Fetched `dev` at `fab284e5c49d756892383406bf9fa49ab67cc12f` has the same `Makefile` and `compose.prod.yaml`. The local tile and graph builders exist, while production Compose has only the routing servers. The local Makefile Docker targets reject `REACH_ENVIRONMENT=production`. |
 | **S1.11 test clip (8 Dec 2026)** | Run `20261208T151955Z` passed input and result validation and published 53,244 travel-time rows for 87 cells to disposable PostGIS. Result validation warned that cycling was no slower than walking for 93.2% of pairs. Local reference, fit and cell requests returned 200. Validation peaked at 3,097.9 MB RSS and travel times took 369 s at 200.5 MB RSS. The [one-time server procedure](deployment.md#pipeline-on-the-server) is ready for the production run. |
-| **S1.11 production refresh (8 Dec 2026)** | Run `20261208T154419Z` acquired all four sources in 82.91 s at 200.7 MB peak RSS. Input validation was interrupted under the 5 GB container limit. A retry with a 7 GB limit passed for 1,984 origin cells, with one destination-label warning, in 139.38 s at 5,862.2 MB peak RSS. Valhalla verified its tiles and grades, and OTP verified a 21-minute bus trip. Walk and bike completed with 321,408 rows each. Transit completed with 369,024 rows in 10,850 s at 789.1 MB peak RSS. A detached continuation is waiting for bike plus transit to finish before running result validation, publish and cleanup. Live verification is pending. |
+| **S1.11 first production publish (9 Dec 2026)** | Run `20261208T154419Z` switched `current` at 03:32 CET. It published 1,380,864 travel-time rows for 1,984 cells across 31 districts. Input validation passed with one destination-label warning. All seven result checks passed. Valhalla verified its tiles and grades, and OTP verified a 21-minute bus trip. The detached continuation completed through cleanup. |
+| **S1.11 live verification pending (9 Dec 2026)** | After publication the API answered health during idle periods, but a metadata request drove the API container to its 1 GiB memory limit and triggered an OOM kill. The public metadata request returned HTTP 502. A VPS admin restart using a higher API memory limit is pending, followed by the live reference, fit, cell and browser checks. |
 | **Security review (Juju, 7 Dec 2026)** | High and medium findings fixed (`fix/juju-security-hardening`, #134) except M10 (frontend headers, excluded by Juju). See [N44](notes.md#n44-security-review-before-the-first-production-deploy) for the pre-deploy checks. |
 | **Extensions** | [`docs/extension_plan.md`](extension_plan.md), phases F0–F5; what is done is in `dev` (#115 and the merges of 7 Dec), the open parts are under *In progress* |
 | **Deadlines** | naldo GTFS feed ends **12 Dec 2026** (N14): v0.2.0 needs a newer feed · reference trips (S1.0, `docs/reference_trips.md`): collection until **12 Dec 2026** for Tue 15 / Sat 19 Dec · WG-Gesucht permission from SMP (N20, N39): answer needed by **4 Jan 2027**; the request is not sent yet (Juju), although a full crawl ran on 30 Nov 2026 (N39) despite N20's "no crawl until the permission is recorded" |
@@ -311,8 +312,10 @@ Code steps start after T1 and the fit formula are confirmed. Step plan first, wa
 
 ### S1.11 First production data + release v0.2.0 — target 14 Dec · open
 
-- Your human runs the first `make refresh` on the server from the runbook (scheduling follows in
-  S3.1); `current` switches only after validation passes; peak memory recorded.
+- The VPS operator runs the [one-time refresh](deployment.md#pipeline-on-the-server). Scheduling
+  follows in S3.1. Run `20261208T154419Z` passed input validation at 5,862.2 MB peak RSS
+  with a 7 GB container limit. Computing travel times took 36,397 s at 980.5 MB peak RSS,
+  result validation took 8.19 s at 1,013.2 MB, and publish took 93.02 s at 1,053.8 MB.
 - V1 fixtures from S1.0 committed; first V1 numbers in `docs/validation.md`. On 8 Dec the fixture
   contained 30 planned pairs with no measured walk, bike or transit times. The configured
   naldo feed validated for the first refresh's windows and ends on 12 Dec, before the V1 dates
