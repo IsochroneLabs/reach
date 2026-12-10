@@ -7,6 +7,7 @@ All notable changes to this project are documented in this file.
 - Scheduled listings job (F4.9): `infra/deploy/schedule/` with `listings.sh` (same steps as `make listings`, in the release's pipeline image, under `refresh.lock`, failure webhook) and a systemd service and timer for 04:00 Europe/Berlin; installation in `docs/deployment.md` (Scheduled jobs). The timer is installed by hand and stays off until the WG-Gesucht permission request is sent (N20)
 - Weekly source crawls on the server: `infra/deploy/schedule/sources.sh` with `reach-sources.service` and `.timer` (Sunday 01:00 Europe/Berlin) runs `alma crawl`, `uni_buildings crawl` and `alma_courses crawl` (pages on disk are reused, failures go to the webhook); the reviewed tables are still rebuilt by hand
 - Weekly data refresh on the server (S3.1): `infra/deploy/schedule/refresh.sh` with `reach-refresh.service` and `.timer` (Sunday 03:00 Europe/Berlin) runs the runbook's refresh sequence unattended, takes `refresh.lock` and reports failures to the webhook
+- Weekly place details crawl on the server: `infra/deploy/schedule/places.sh` with `reach-places.service` and `.timer` (Monday 02:00 Europe/Berlin) and `config/places-crawl.yaml`, the only config that switches `place_media` on; the data is collected but not published (`config.yaml` keeps it off)
 
 ## [0.2.0] - 2026-12-09
 

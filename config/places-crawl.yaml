@@ -1,0 +1,7 @@
+# Config of the scheduled place crawl on the server (infra/deploy/schedule/places.sh, notes N38/N43).
+# Only this file switches `place_media` on. `publish` and the API read config.yaml (or
+# production.yaml), where it stays off, so the crawled Google data is collected on the server but
+# not published. Publishing it is a separate decision (Google's terms, photos belong to others).
+extends: config.yaml
+place_media:
+  enabled: true

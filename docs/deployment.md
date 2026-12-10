@@ -473,13 +473,14 @@ must be supplied again when a later deployment recreates it.
 
 ### Scheduled jobs (extension plan F4.9, with S3.1)
 
-Three jobs run from systemd timers, in the pipeline image of the verified release and under
+Four jobs run from systemd timers, in the pipeline image of the verified release and under
 the same `/opt/reach/refresh.lock` as the refresh (a job that finds the lock held skips its run):
 
 | Unit | When (Europe/Berlin) | What |
 |---|---|---|
 | `reach-sources` | Sunday 01:00 | `alma crawl`, `uni_buildings crawl`, `alma_courses crawl`: pages already on disk are reused, so a normal week costs a few requests; a new semester starts when `alma.semester` and `alma.reference_week` change in `config/config.yaml` |
 | `reach-refresh` | Sunday 03:00 | `refresh.sh`: the refresh sequence of "Pipeline on the server" (acquire OSM, GTFS and Zensus, validate, tiles, transit, travel times, result validation, `publish`, `cleanup`); `current` only switches after result validation passed, a failed run leaves the live data untouched |
+| `reach-places` | Monday 02:00 | `places.sh`: Google Maps place details of the latest run's destinations (N38, N40) into `data/places/`, with `config/places-crawl.yaml`; places already in the last snapshot are not asked again |
 | `reach-listings` | daily 04:00 | WG-Gesucht crawl and publish, same steps as `make listings` (exit 3 = blocked, partial snapshot published) |
 
 Both scripts report failures through `FAILURE_WEBHOOK_URL`. They are installed by hand, like
@@ -487,14 +488,14 @@ Both scripts report failures through `FAILURE_WEBHOOK_URL`. They are installed b
 
 ```bash
 sudo install -d -o reach-deploy -g reach-deploy /opt/reach/bin
-sudo install -m 0755 -o reach-deploy -g reach-deploy infra/deploy/schedule/listings.sh infra/deploy/schedule/sources.sh infra/deploy/schedule/refresh.sh /opt/reach/bin/
+sudo install -m 0755 -o reach-deploy -g reach-deploy infra/deploy/schedule/listings.sh infra/deploy/schedule/sources.sh infra/deploy/schedule/refresh.sh infra/deploy/schedule/places.sh /opt/reach/bin/
 sudo install -m 0644 infra/deploy/schedule/reach-*.service infra/deploy/schedule/reach-*.timer /etc/systemd/system/
 sudo systemctl daemon-reload
-sudo systemctl enable --now reach-refresh.timer reach-sources.timer reach-listings.timer
+sudo systemctl enable --now reach-refresh.timer reach-sources.timer reach-places.timer reach-listings.timer
 systemctl list-timers 'reach-*'
 ```
 
-Logs: `journalctl -u reach-refresh.service`, `-u reach-sources.service` and `-u reach-listings.service`.
+Logs: `journalctl -u reach-refresh.service`, `-u reach-sources.service`, `-u reach-places.service` and `-u reach-listings.service`.
 
 - **Listings:** enable `reach-listings.timer` only after the permission request to SMP GmbH & Co.
   KG (appendix A of the extension plan, notes N20) has been sent.
@@ -503,8 +504,11 @@ Logs: `journalctl -u reach-refresh.service`, `-u reach-sources.service` and `-u 
   still rebuilt with `programmes build` and `uni_buildings build` and committed after review
   (notes N30, N31). Alma's `robots.txt` disallows crawlers other than Googlebot; the team crawls
   it politely anyway (N24).
-- **Not scheduled:** the Google Maps place crawl (`place_media`, N38/N40/N43): Google's terms
-  forbid it, so it stays off and local.
+- **Places:** the crawl needs `place_media.enabled`, which also controls `publish` and the API. Only
+  `config/places-crawl.yaml` sets it, so the Google data is collected on the server but not
+  published: `config.yaml` and `production.yaml` keep it off. Google's terms forbid the scraping
+  and the photos belong to the people who took them (N38, N43); setting `place_media.enabled` in
+  `config.yaml` to publish them is a separate decision of the team.
 - **Refresh:** the first production run took about 11 hours, so the other jobs skip their run while
   it holds the lock. Keep `refresh.sh` in sync with the runbook sequence above; it is S3.1 and is
   untested on the server until the timer is enabled once by Rico or Socke.

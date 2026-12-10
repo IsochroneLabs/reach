@@ -1,0 +1,10 @@
+# Monday 02:00 Europe/Berlin, after the Sunday refresh has finished (it takes about 11 hours).
+[Unit]
+Description=Run the reach place crawl weekly
+
+[Timer]
+OnCalendar=Mon *-*-* 02:00:00 Europe/Berlin
+Persistent=true
+
+[Install]
+WantedBy=timers.target
