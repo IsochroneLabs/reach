@@ -333,10 +333,9 @@ access when SSH is locked out.
    `target=production` and the full SHA of the last verified S1.5-or-later release.
    If a first release fails, correct the root cause and re-run it. Reboot recovery, scheduled
    refresh and backups follow in S3.1 and S3.2.
-   With the scheduled refresh, the listings job `make listings` runs daily at night (03:30
-   Europe/Berlin, few other visitors on the site) under the same `flock`; a non-zero exit
-   (3 = blocked, partial snapshot published) reaches the team through `FAILURE_WEBHOOK_URL`
-   (notes N39).
+   The listings job runs daily at 04:00 Europe/Berlin under the same `flock` (see Scheduled jobs
+   below); a non-zero exit (3 = blocked, partial snapshot published) reaches the team through
+   `FAILURE_WEBHOOK_URL` (notes N39).
 
 ### Pipeline on the server
 
@@ -471,6 +470,24 @@ when the API loaded the citywide model. Recreating only `api` on the same releas
 `REACH_MEM_API=3g` restored service. Set that non-secret limit in the server's environment
 for subsequent deployments. A one-off Compose override applies to the recreated container and
 must be supplied again when a later deployment recreates it.
+
+### Scheduled jobs (extension plan F4.9, with S3.1)
+
+The listings job is installed by hand, like `backend.sh` and `ssh-gate.sh`, and is not part of the
+deploy checksums:
+
+```bash
+sudo install -m 0755 -o reach-deploy -g reach-deploy infra/deploy/schedule/listings.sh /opt/reach/bin/listings.sh
+sudo install -m 0644 infra/deploy/schedule/reach-listings.service infra/deploy/schedule/reach-listings.timer /etc/systemd/system/
+sudo systemctl daemon-reload
+sudo systemctl enable --now reach-listings.timer
+systemctl list-timers reach-listings.timer
+```
+
+The script runs the pipeline steps of `make listings` in the pipeline image of the verified release
+and takes the same `/opt/reach/refresh.lock` as the refresh. Enable the timer only after the
+permission request to SMP GmbH & Co. KG (appendix A of the extension plan, notes N20) has been sent. Logs: `journalctl -u reach-listings.service`. The weekly `make refresh` timer is part of
+S3.1 and is not installed by these units.
 
 ### LGL 3D map data on the server (architecture O28, notes N48)
 

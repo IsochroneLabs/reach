@@ -4,6 +4,8 @@ All notable changes to this project are documented in this file.
 
 ## [Unreleased]
 
+- Scheduled listings job (F4.9): `infra/deploy/schedule/` with `listings.sh` (same steps as `make listings`, in the release's pipeline image, under `refresh.lock`, failure webhook) and a systemd service and timer for 04:00 Europe/Berlin; installation in `docs/deployment.md` (Scheduled jobs). The timer is installed by hand and stays off until the WG-Gesucht permission request is sent (N20)
+
 ## [0.2.0] - 2026-12-09
 
 - Map (N49): 2D shows no elevation (no tint, hill shading, contour lines or surface relief) and the houses as plain footprints; routes are solid lines along the streets, also in *Check*; own destinations: any address in the profile, with walk and bike times and routes from each WG and place (time only, not in the fit; `POST /api/route` takes a `destination` point)
