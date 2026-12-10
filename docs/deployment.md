@@ -473,21 +473,41 @@ must be supplied again when a later deployment recreates it.
 
 ### Scheduled jobs (extension plan F4.9, with S3.1)
 
-The listings job is installed by hand, like `backend.sh` and `ssh-gate.sh`, and is not part of the
-deploy checksums:
+Three jobs run from systemd timers, in the pipeline image of the verified release and under
+the same `/opt/reach/refresh.lock` as the refresh (a job that finds the lock held skips its run):
+
+| Unit | When (Europe/Berlin) | What |
+|---|---|---|
+| `reach-sources` | Sunday 01:00 | `alma crawl`, `uni_buildings crawl`, `alma_courses crawl`: pages already on disk are reused, so a normal week costs a few requests; a new semester starts when `alma.semester` and `alma.reference_week` change in `config/config.yaml` |
+| `reach-refresh` | Sunday 03:00 | `refresh.sh`: the refresh sequence of "Pipeline on the server" (acquire OSM, GTFS and Zensus, validate, tiles, transit, travel times, result validation, `publish`, `cleanup`); `current` only switches after result validation passed, a failed run leaves the live data untouched |
+| `reach-listings` | daily 04:00 | WG-Gesucht crawl and publish, same steps as `make listings` (exit 3 = blocked, partial snapshot published) |
+
+Both scripts report failures through `FAILURE_WEBHOOK_URL`. They are installed by hand, like
+`backend.sh` and `ssh-gate.sh`, and are not part of the deploy checksums:
 
 ```bash
-sudo install -m 0755 -o reach-deploy -g reach-deploy infra/deploy/schedule/listings.sh /opt/reach/bin/listings.sh
-sudo install -m 0644 infra/deploy/schedule/reach-listings.service infra/deploy/schedule/reach-listings.timer /etc/systemd/system/
+sudo install -d -o reach-deploy -g reach-deploy /opt/reach/bin
+sudo install -m 0755 -o reach-deploy -g reach-deploy infra/deploy/schedule/listings.sh infra/deploy/schedule/sources.sh infra/deploy/schedule/refresh.sh /opt/reach/bin/
+sudo install -m 0644 infra/deploy/schedule/reach-*.service infra/deploy/schedule/reach-*.timer /etc/systemd/system/
 sudo systemctl daemon-reload
-sudo systemctl enable --now reach-listings.timer
-systemctl list-timers reach-listings.timer
+sudo systemctl enable --now reach-refresh.timer reach-sources.timer reach-listings.timer
+systemctl list-timers 'reach-*'
 ```
 
-The script runs the pipeline steps of `make listings` in the pipeline image of the verified release
-and takes the same `/opt/reach/refresh.lock` as the refresh. Enable the timer only after the
-permission request to SMP GmbH & Co. KG (appendix A of the extension plan, notes N20) has been sent. Logs: `journalctl -u reach-listings.service`. The weekly `make refresh` timer is part of
-S3.1 and is not installed by these units.
+Logs: `journalctl -u reach-refresh.service`, `-u reach-sources.service` and `-u reach-listings.service`.
+
+- **Listings:** enable `reach-listings.timer` only after the permission request to SMP GmbH & Co.
+  KG (appendix A of the extension plan, notes N20) has been sent.
+- **Alma and buildings:** the crawls only fetch raw pages into `data/raw/`. The reviewed tables
+  `config/campus_buildings.csv`, `config/programmes.csv` and `config/university_buildings.csv` are
+  still rebuilt with `programmes build` and `uni_buildings build` and committed after review
+  (notes N30, N31). Alma's `robots.txt` disallows crawlers other than Googlebot; the team crawls
+  it politely anyway (N24).
+- **Not scheduled:** the Google Maps place crawl (`place_media`, N38/N40/N43): Google's terms
+  forbid it, so it stays off and local.
+- **Refresh:** the first production run took about 11 hours, so the other jobs skip their run while
+  it holds the lock. Keep `refresh.sh` in sync with the runbook sequence above; it is S3.1 and is
+  untested on the server until the timer is enabled once by Rico or Socke.
 
 ### LGL 3D map data on the server (architecture O28, notes N48)
 
