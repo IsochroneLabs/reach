@@ -1,9 +1,8 @@
 #!/usr/bin/env bash
 # Weekly Google Maps place details crawl on the server (notes N38, N40, N43).
 # Started by reach-places.service (reach-places.timer, Friday 22:00 Europe/Berlin) as reach-deploy.
-# Crawls the destinations of the latest run into data/places/<snapshot>/ with
-# config/places-crawl.yaml, the only config that switches `place_media` on. `publish` and the API
-# keep reading config.yaml/production.yaml where it is off: the data is collected, not published.
+# Crawls the destinations of the latest run into data/places/<snapshot>/. The next Sunday refresh
+# publishes them (`place_media.enabled` in config.yaml, notes N43).
 # Places already in the last snapshot are not asked again, so a normal week asks only about new
 # destinations; a crawl that stopped (block, timeout) continues the next week.
 # Shares /opt/reach/refresh.lock with the other scheduled jobs.
@@ -31,7 +30,7 @@ echo "$(date -Iseconds) place crawl, release $REACH_RELEASE_SHA"
 rc=0
 "${compose[@]}" run --rm --no-deps -T --interactive=false \
   --user "$(id -u):$(id -g)" --entrypoint python pipeline \
-  -m reach_pipeline.places.crawl --config config/places-crawl.yaml || rc=$?
+  -m reach_pipeline.places.crawl --config config/config.yaml || rc=$?
 
 if [[ $rc -ne 0 ]]; then
   # notify never raises; FAILURE_WEBHOOK_URL comes from the server .env via the pipeline service.

@@ -480,7 +480,7 @@ the same `/opt/reach/refresh.lock` as the refresh (a job that finds the lock hel
 |---|---|---|
 | `reach-sources` | Sunday 01:00 | `alma crawl`, `uni_buildings crawl`, `alma_courses crawl`: pages already on disk are reused, so a normal week costs a few requests; a new semester starts when `alma.semester` and `alma.reference_week` change in `config/config.yaml` |
 | `reach-refresh` | Sunday 03:00 | `refresh.sh`: the refresh sequence of "Pipeline on the server" (acquire OSM, GTFS and Zensus, validate, tiles, transit, travel times, result validation, `publish`, `cleanup`); `current` only switches after result validation passed, a failed run leaves the live data untouched |
-| `reach-places` | Friday 22:00 | `places.sh`: Google Maps place details of the latest run's destinations (N38, N40) into `data/places/`, with `config/places-crawl.yaml`; places already in the last snapshot are not asked again |
+| `reach-places` | Friday 22:00 | `places.sh`: Google Maps place details of the latest run's destinations (N38, N40) into `data/places/`. The Sunday refresh publishes them; places already in the last snapshot are not asked again |
 | `reach-listings` | daily 04:00 | WG-Gesucht crawl and publish, same steps as `make listings` (exit 3 = blocked, partial snapshot published) |
 
 All scripts report failures through `FAILURE_WEBHOOK_URL`. They are installed by hand, like
@@ -504,11 +504,11 @@ Logs: `journalctl -u reach-refresh.service`, `-u reach-sources.service`, `-u rea
   still rebuilt with `programmes build` and `uni_buildings build` and committed after review
   (notes N30, N31). Alma's `robots.txt` disallows crawlers other than Googlebot; the team crawls
   it politely anyway (N24).
-- **Places:** the crawl needs `place_media.enabled`, which also controls `publish` and the API. Only
-  `config/places-crawl.yaml` sets it, so the Google data is collected on the server but not
-  published: `config.yaml` and `production.yaml` keep it off. Google's terms forbid the scraping
-  and the photos belong to the people who took them (N38, N43); setting `place_media.enabled` in
-  `config.yaml` to publish them is a separate decision of the team.
+- **Places:** `place_media.enabled` is on in `config.yaml` (12 Dec 2026, notes N43): the crawl runs
+  on Friday night, the Sunday refresh loads the snapshots with `publish`, and the API serves the
+  photos, ratings, opening hours and addresses. Google's terms forbid the scraping and the photos
+  belong to the people who took them (N33, N38). Setting it to `false` stops the crawl, the
+  publication and the API output at once.
 - **Refresh:** the first production run took about 11 hours, so the other jobs skip their run while
   it holds the lock. Keep `refresh.sh` in sync with the runbook sequence above; it is S3.1 and is
   untested on the server until the timer is enabled once by Rico or Socke.
