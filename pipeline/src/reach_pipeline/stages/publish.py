@@ -97,8 +97,8 @@ def report_frame(*reports: dict[str, Any]) -> pd.DataFrame:
 
 
 def media_enabled(cfg: Config) -> bool:
-    """Whether `publish` loads the crawled place details: only with `place_media.enabled`, which
-    stays off in the repository and on the server (notes N43)."""
+    """Whether `publish` loads the crawled place details: only with `place_media.enabled`
+    (on since 12 Dec 2026, notes N43)."""
     return cfg.place_media is not None and cfg.place_media.enabled
 
 

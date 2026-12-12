@@ -983,7 +983,9 @@ sport categories as names without a card).
   `design.md` §6.2 (Rico) does not describe the place pins yet. The canvas pins are not reachable
   by keyboard; the trip markers of the open WG are.
 
-## N43. Google place details stay off in the hosted app
+## N43. Google place details in the hosted app (on since 12 Dec 2026)
+
+**Update 12 Dec 2026:** Juju switched `place_media.enabled` on in `config/config.yaml`; the text below is Rico's decision of 7 Dec that this reverses. Risk accepted by Juju: the repository is public, the app runs under the university's name, Google's terms forbid the scraping and the photos belong to third parties. `enabled: false` is the single switch back.
 
 *7 Dec 2026, Rico's decision when bringing #122 and #125 into `dev` (option b: merge the code,
 no Google data in production).* Before, `place_media.enabled: false` stopped only the crawl:
