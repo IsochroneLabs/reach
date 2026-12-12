@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Weekly Google Maps place details crawl on the server (notes N38, N40, N43).
-# Started by reach-places.service (reach-places.timer, Monday 02:00 Europe/Berlin) as reach-deploy.
+# Started by reach-places.service (reach-places.timer, Friday 22:00 Europe/Berlin) as reach-deploy.
 # Crawls the destinations of the latest run into data/places/<snapshot>/ with
 # config/places-crawl.yaml, the only config that switches `place_media` on. `publish` and the API
 # keep reading config.yaml/production.yaml where it is off: the data is collected, not published.

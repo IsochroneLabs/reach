@@ -480,10 +480,10 @@ the same `/opt/reach/refresh.lock` as the refresh (a job that finds the lock hel
 |---|---|---|
 | `reach-sources` | Sunday 01:00 | `alma crawl`, `uni_buildings crawl`, `alma_courses crawl`: pages already on disk are reused, so a normal week costs a few requests; a new semester starts when `alma.semester` and `alma.reference_week` change in `config/config.yaml` |
 | `reach-refresh` | Sunday 03:00 | `refresh.sh`: the refresh sequence of "Pipeline on the server" (acquire OSM, GTFS and Zensus, validate, tiles, transit, travel times, result validation, `publish`, `cleanup`); `current` only switches after result validation passed, a failed run leaves the live data untouched |
-| `reach-places` | Monday 02:00 | `places.sh`: Google Maps place details of the latest run's destinations (N38, N40) into `data/places/`, with `config/places-crawl.yaml`; places already in the last snapshot are not asked again |
+| `reach-places` | Friday 22:00 | `places.sh`: Google Maps place details of the latest run's destinations (N38, N40) into `data/places/`, with `config/places-crawl.yaml`; places already in the last snapshot are not asked again |
 | `reach-listings` | daily 04:00 | WG-Gesucht crawl and publish, same steps as `make listings` (exit 3 = blocked, partial snapshot published) |
 
-Both scripts report failures through `FAILURE_WEBHOOK_URL`. They are installed by hand, like
+All scripts report failures through `FAILURE_WEBHOOK_URL`. They are installed by hand, like
 `backend.sh` and `ssh-gate.sh`, and are not part of the deploy checksums:
 
 ```bash
