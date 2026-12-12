@@ -405,6 +405,56 @@ dialog.about::backdrop { background: rgb(17 17 17 / 40%); }
 }
 .map-toggle:last-child { border-right: 0; }
 .map-toggle[aria-pressed='true'] { background: var(--ink); color: var(--paper); }
+/* top left: 2D | 3D, below it the base map (Map | Satellite | Topo, local LGL data only) */
+.map-toggles.map-base { top: calc(var(--s-3) + 34px); }
+.map-hint:has(~ .map-base) { top: calc(var(--s-3) + 68px); }
+/* top right: the gear with every layer switch; MapLibre's zoom, compass and camera below it */
+.map-settings { position: absolute; top: var(--s-3); right: var(--s-3); z-index: 8; }
+.map-settings-button {
+  display: grid; place-items: center; width: 30px; height: 30px; padding: 0; cursor: pointer;
+  border: 1px solid var(--ink); background: var(--paper); color: var(--ink);
+}
+.map-settings-button[aria-expanded='true'] { background: var(--ink); color: var(--paper); }
+.map-settings-panel {
+  position: absolute; top: 36px; right: 0; width: 260px; max-height: calc(100vh - 160px); overflow-y: auto;
+  background: var(--paper); border: 1px solid var(--ink); padding: var(--s-1) 0;
+}
+.map-setting {
+  display: flex; align-items: center; gap: var(--s-2); width: 100%; border: 0; background: transparent;
+  padding: 6px var(--s-2); cursor: pointer; color: var(--ink); text-align: left;
+  font-family: var(--f-mono); font-size: var(--t-micro); letter-spacing: var(--track); text-transform: uppercase;
+}
+.map-setting:hover { background: var(--wash); }
+.map-setting-box { width: 12px; height: 12px; border: 1px solid var(--ink); flex: none; }
+.map-setting[aria-pressed='true'] .map-setting-box { background: var(--ink); box-shadow: inset 0 0 0 2px var(--paper); }
+.map-settings-hint { margin: var(--s-1) var(--s-2) 0; color: var(--muted); font-size: 0.72rem; }
+.map .maplibregl-ctrl-top-right { top: 40px; }
+.map-camera button svg { display: block; margin: auto; }
+.map-sun { padding: var(--s-1) var(--s-2) var(--s-2); border-top: 1px solid var(--rule); margin-top: var(--s-1); font-size: var(--t-small); }
+.map-sun-row { display: grid; grid-template-columns: 4.5rem 1fr auto; align-items: center; gap: var(--s-2); margin-bottom: var(--s-1); }
+.map-sun-row input[type='range'] { width: 100%; accent-color: var(--ink); }
+.map-sun-row select { grid-column: 2 / 4; font: inherit; }
+.map-sun-row output { font-family: var(--f-mono); }
+.map-sun-state { margin: var(--s-1) 0 0; font-weight: 600; }
+.map-sun-note { margin: var(--s-1) 0 0; color: var(--muted); font-size: 0.72rem; }
+/* colours as SLOPE_CLASSES in map/lgl3d.ts */
+.map-slope-legend {
+  position: absolute; right: 0.6rem; bottom: 1.8rem; z-index: 5; background: rgb(255 255 255 / 94%);
+  padding: 0.45rem 0.6rem; font-size: 0.78rem; max-width: 230px;
+}
+.map-slope-legend p { margin: 0; }
+.map-slope-title { font-weight: 600; }
+.map-slope-ramp { display: flex; gap: var(--s-2); margin: var(--s-1) 0 !important; font-family: var(--f-mono); font-size: var(--t-micro); }
+.map-slope-ramp i { display: inline-block; width: 14px; height: 4px; vertical-align: middle; }
+.slope-3 { background: #e3b85c; } .slope-6 { background: #d9843e; } .slope-10 { background: #b8432f; }
+.map-slope-note { color: var(--muted); font-size: 0.7rem; }
+.bp-S .map-sun-note { display: none; }
+.bp-S .map-settings-panel { width: min(260px, calc(100vw - 32px)); max-height: 30vh; }
+.bp-S .map-slope-legend { display: none; }
+/* elevation profile of a live route in the WG's trips (N47) */
+.trip-profile td { padding-top: 0; }
+.trip-profile svg { display: block; width: 100%; height: 36px; }
+.trip-profile p { margin: 0; font-family: var(--f-mono); font-size: var(--t-micro); color: var(--muted); }
 .rank-marker { display: grid; place-items: center; width: 28px; height: 28px; background: var(--ink); color: var(--paper); font-family: var(--f-mono); font-weight: 600; border: 2px solid var(--paper); outline: 1px solid var(--ink); cursor: pointer; padding: 0; }
 .pin-wrap { padding: 0; border: 0; background: none; cursor: pointer; width: 30px; height: 36px; }
 .cell-popup p { margin: 0 0 0.4rem; }

@@ -983,7 +983,9 @@ sport categories as names without a card).
   `design.md` §6.2 (Rico) does not describe the place pins yet. The canvas pins are not reachable
   by keyboard; the trip markers of the open WG are.
 
-## N43. Google place details stay off in the hosted app
+## N43. Google place details in the hosted app (on since 12 Dec 2026)
+
+**Update 12 Dec 2026:** Juju switched `place_media.enabled` on in `config/config.yaml`; the text below is Rico's decision of 7 Dec that this reverses. Risk accepted by Juju: the repository is public, the app runs under the university's name, Google's terms forbid the scraping and the photos belong to third parties. `enabled: false` is the single switch back.
 
 *7 Dec 2026, Rico's decision when bringing #122 and #125 into `dev` (option b: merge the code,
 no Google data in production).* Before, `place_media.enabled: false` stopped only the crawl:
@@ -1081,4 +1083,224 @@ Konstantin's home server (O18 before): KVM, 8 vCores, 16 GB RAM, 320 GB SSD (blo
   **[VERIFY]**; the measured memory of the first deploy (architecture §12).
 - Earlier notes that say "ProDesk" or "home server" (N15 and the S1.5 entries) describe the plan
   of their date.
+
+## N46. Real 3D from official LGL data (local only)
+
+*7 Dec 2026, Rico's request* ("lokal läuft die App mit echten Gebäuden aus LoD2 (mit Dächern) auf
+echtem Gelände aus DGM1"). A time-boxed test of how the map looks and how exact it is with the
+state's own 3D data instead of the drawn houses (N37). Local only: nothing of it is deployed.
+
+- **Data:** 18 ZIPs from LGL Open GeoData (9 × LoD2 CityGML 1.0, 9 × DGM1 XYZ, 2 × 2 km tiles
+  E 501–507, N 5372–5378 km; 175 MB, `data/raw/lgl/manifest.json` with SHA-256). 20,866
+  buildings (27,721 buildings and parts), all with roof and ground surfaces (no LoD1-only block);
+  roof form unknown (9999) for 1,783 of 27,721 (6.4 %), drawn from their LoD2 geometry; Z
+  312.9–533.6 m. One ZIP failed twice on SSL timeouts and loaded on the third try.
+- **Height reference:** LoD2 `urn:adv:crs:ETRS89_UTM32*DE_DHHN2016_NH`, DGM1
+  `ETRS89_UTM32` / `DE_DHHN2016_NH` (CSV per tile): one system, no geoid conversion; the script
+  stops on any other value. MapLibre draws terrain heights with one metre scale (the map centre's),
+  so the buildings take their x, y from `MercatorCoordinate.fromLngLat` per vertex and their
+  absolute z in metres through the same matrix as the terrain (`fromLngLat(…, z).z` would scale z
+  by each vertex's latitude: up to ≈ 0.25 m off the terrain 3 km from the centre).
+- **Build** (`web/scripts/make-lgl3d.py build`): 217 s, peak 0.88 GB RAM (DEM 150 s; buildings
+  alone with `--keep-dem` ≈ 40 s). 354 Terrarium tiles z13–16 (56 MB, lossless WebP), 36 building
+  files (25 MB, 815k triangles, 447k vertices; Float32 error < 0.1 mm, lon/lat fit < 0.02 mm);
+  11 of 316,279 polygons degenerate (zero area), skipped.
+- **Accuracy** (`… check`, all numbers against the DGM1):
+  - terrain tiles at 1,000 random points: z16 RMSE **0.010 m** (P95 0.019, max 0.13 m); z15
+    0.048 m; z13 0.23 m (MapLibre uses the coarser tiles only when zoomed out);
+  - building base at all 182,356 footprint corners of 18,915 buildings (bridges and canopies left
+    out): median |Δz| 0.43 m, **P95 3.5 m** (target 0.3 m not met). The cause is the model, not the
+    placement: LoD2 BW has one flat ground polygon at the **lowest** terrain point of the
+    footprint, so on a slope the uphill corners lie inside the hill (56.5 % of the corners
+    more than 0.3 m below the terrain). Against that lowest point the ground height matches:
+    median **0.019 m**, P95 **0.26 m**. 0.41 % of the corners are more than 0.3 m above the
+    terrain; 732 of the 790 buildings with such a corner stand on ground that varies > 0.3 m
+    under them. The largest are ground polygons of building parts high above the terrain
+    (Stiftskirche +44.6 m, Brunnenstraße 3 +17.9 m, Österbergstraße 16 +13.5 m,
+    Collegiumsgasse 5 +13.2 m; not examined further);
+  - five buildings by hand, the card shows the LoD2 values (clicked in the app):
+
+    | Building | LoD2 id | Function | Measured height | Top above ground | Ground (NHN) |
+    |---|---|---|---|---|---|
+    | Stiftskirche | DEBW_001000szxBi | Kirche | 40.8 m | 57.3 m (tower) | 336.4 m |
+    | Schloss Hohentübingen | DEBW_001000szxJu | Schloss | 28.4 m | 28.4 m | 361.9 m |
+    | Neue Aula | DEBW_001000szxJz | Hochschulgebäude | 24.9 m | 24.9 m | 326.6 m |
+    | Hörsaalzentrum Morgenstelle | DEBW_001000szyaq | Hochschulgebäude | 47.9 m | 47.9 m | 451.1 m |
+    | Wohnhaus Fürststraße 101 | DEBW_001000szAfv | Wohnhaus | 9.0 m | 9.0 m | 326.7 m |
+
+    For the Stiftskirche LoD2 gives a measured height of 40.8 m, while its highest LoD2 point
+    (the tower) is 57.3 m above its ground polygon.
+- **Map** (`web/src/map/lgl3d.ts`): a "Real 3D" toggle next to "3D" when `LGL3D_DIR` is set; the
+  LGL tiles drive the terrain at exaggeration 1.0 (outside the area the illustrated map's tiles);
+  a three.js custom layer loads the 1 km building files in view (from zoom 13), cream walls,
+  roofs by ALKIS roof form, fine outlines, soft light from the south-west; the drawn houses inside
+  the area step aside (marked by their first corner; MapLibre's `within` does not take polygons);
+  a click on a building shows function, address, heights, roof form of the clicked part and the
+  LoD2 id. Wash, routes, pins and WG squares lie on the terrain as before. Without `LGL3D_DIR` the
+  build has no three.js (743 kB) and no toggle.
+- **Speed** (Altstadt, 1440 × 900, camera turning for 6 s, Chrome with the laptop GPU, Apple M3
+  Pro): Illustrated 59 fps, Real 3D 60 fps; with 4× CPU throttling 21.6 vs 26.4 fps (one mesh per
+  1 km file is cheaper than thousands of fill-extrusion houses).
+- **Aerial image and LGL look** (Rico, same day, after the LGL's own 3D view): the 9 DOP20 RGB
+  ZIPs (2.2 GB, flight 2025-08-08, TrueDOP, 1 km TIFFs 5000 × 5000, EPSG:25832) become 4,979
+  WebP tiles z12–18 (211 MB; 551 s, peak 1.7 GB; `make-lgl3d.py dop`). In Real 3D the image lies
+  over the drawn land, roads and hillshade inside the area, with the fit wash moved above it;
+  drawn trees step aside like the houses; buildings take the LGL's colours (white walls, red
+  pitched roofs, light grey flat roofs, clear sun). Outside the area the illustrated map stays.
+- **Whole map, Map | Satellite, Houses** (Rico, same evening: "für größere map ebenfalls …,
+  Real 3D ist etwas random", the LGL's DOM page as the look for the drawn map). The data now cover
+  the whole map (E 493–511, N 5366–5382 km, 288 km², 72 LGL tiles): LoD2 195 MB, DGM1 963 MB,
+  DOM1 896 MB (GeoTIFF, read with Pillow) and DOP20 (≈ 17 GB of ZIPs, tiled ZIP by ZIP and deleted
+  afterwards, their SHA-256 kept). Output: 83,384 buildings (2.67 M triangles, 85 MB), terrain
+  2,502 tiles (402 MB), DOM1 relief 2,518 tiles (661 MB); `build` 989 s / peak 2.0 GB, `dom`
+  1,463 s / peak 1.7 GB, one DOP20 ZIP ≈ 60 s / peak 0.7 GB. Accuracy over the whole map: terrain
+  z16 RMSE 0.011 m (P95 0.017, max 0.11); ground height vs the lowest terrain corner median
+  0.017 m, P95 0.19 m; all corners P95 |Δz| 2.6 m (slopes, as above), 0.35 % more than 0.3 m above
+  the terrain. The single "Real 3D" toggle is gone: with LGL data the map always has the true
+  terrain and the LoD2 houses (3D); **Map | Satellite** chooses the DOM1 relief (warm hillshade,
+  trees and gardens as texture, design.md §6.1) or the aerial image; **Houses** switches the houses
+  (drawn or LoD2) off and on in every build. The LoD2 houses take two looks: cream walls and warm
+  roofs in soft light on the map, the LGL's white walls and red roofs in clear sun on the photo,
+  both a little darker near the ground; the drawn trees and houses step aside inside the area.
+- **Bugs found on the way:** lighting flipped with the view (the sign of a 4×4 determinant with
+  entries around 1e8 is not reliable); now every triangle keeps its LoD2 polygon's outward
+  orientation (99.98 % of the roofs face up) and the shader uses that normal.
+- **Open now (declared since N48):** Pillow (WebP tiles) is not a declared dependency, here as for
+  `make-illustrated.py`; the script tests that need it skip without it (a yes for
+  `uv add --dev pillow` lets CI run them). (The "Real 3D" button that touched the "Sample data" badge on
+  phones is gone; Map | Satellite is a second row.) The illustrated contour lines and hillshade still come from the Mapterhorn tiles.
+- **Missing for production:** serving the tiles from the server instead of `npm run dev` (81 MB
+  for 36 km²; Cloudflare's static assets are not the place, D5/A6), the whole city (about three
+  times this area; size not measured), a pipeline stage with manifest instead of a hand-run
+  script, a decision on three.js (+188 kB gzip) in the deployed bundle, memory on phones (every
+  loaded 1 km file is expanded to non-indexed triangles with normals and colours; not measured on
+  a device), and DOP20 aerial images (not loaded in this session).
+
+## N47. More from the LGL data: topo map, trees, street gradients, sun, the WG's house, elevation profiles
+
+*8 Dec 2026, Rico's request* ("mach 1-7" on the seven proposals after N46). Everything except the
+elevation profile is local only, like N46 (`LGL3D_DIR`; nothing in `public/`, no three.js in a
+deployed build).
+
+1. **Elevation profile of a live route** (every build): the WG detail shows under each walk and
+   bike trip a small profile with the climb, descent and steepest stretch over 50 m. Heights come
+   from our own Terrarium tiles (`map/elevation.ts`): with LGL data the DGM1 tiles at z15 (1.6 m
+   per pixel), otherwise the illustrated map's z12 tiles (≈ 20 m per pixel; around Tübingen
+   also from the LGL DGM1 via Mapterhorn). Points every 10 m, averaged over 30 m; the DGM1 is the
+   bare ground, so a dip of at least 2 m and at most 80 m long between two higher points is taken
+   for a bridge and bridged (`logic/profile.ts`, unit tests). Valhalla's own heights for the bike
+   costing are not used here; the profile is display only, the travel times stay Valhalla's.
+2. **Sun and shadows**: **Sun** opens a time of day (05:00–21:45) and a day (today, 21 March,
+   21 June, 23 September, 21 December); the sun position for Tübingen (`map/sun.ts`, the
+   Astronomical Almanac's low-precision formulas, CET/CEST by the EU rule, unit tests: 21 June
+   noon 65°, 21 December 18°) lights the LoD2 houses and trees, turns the relief (DOM1 and the
+   drawn hillshade) to the sun's direction and height, and the houses cast shadows: every wall and
+   roof vertex is moved along the sun's rays to the plane of the building's lowest ground point.
+   The shadows are drawn before the houses without a depth test (MapLibre's terrain mesh is
+   coarser than the DGM1 and hid a plane at ground height) and once per pixel (stencil); so a
+   hill in front of a shadow does not hide it, and on a slope the shadow lies on the ground plane,
+   not on the slope. Hills shade but cast no shadows; trees cast none.
+3. **The open WG's house**: when the ad's address was geocoded to the house
+   (`geocode_precision = house`), the LoD2 building whose ground polygon contains the point turns
+   petrol (the WG pins' colour) and its card opens with "The house of this WG", heights and about
+   how many storeys (3 m each, from the middle between eaves and ridge, flat roofs from the top;
+   none for structures below 2.5 m). Ads geocoded only to the street or district mark nothing.
+4. **Trees from the laser scan** (`make-lgl3d.py trees`): nDOM = DOM1 − DGM1 (both 1 m,
+   DHHN2016); a tree is a crown top (highest point within 7 × 7 m, at least 4 m, vegetation
+   ≥ 3 m) outside the LoD2 ground polygons (+1 m) and outside the basemap's forests (those keep
+   the DOM1 relief); its crown radius is the mean distance in 8 directions to where the nDOM drops
+   below 55 % of the top. 747,789 trees, 15.1 MB in 1 km files (`t/{E}_{N}.bin`), 44 s, peak
+   0.7 GB. Drawn as low-poly crowns (icosahedron) on a trunk in the sage greens of the drawn
+   trees, or deeper greens on the aerial image, from zoom 14.5 (15.5 on phones); **Trees**
+   switches them. Each 2 km ZIP pair is done alone: a crown on its border can be found twice.
+5. **Street gradients** (`make-lgl3d.py slope`): every street of the basemap cut into pieces of
+   ≤ 20 m, heights at both ends from the DGM1, written when ≥ 3 % (59,033 pieces, 17,866
+   written, 2.4 MB; peak 0.5 GB). Pieces within 12 m of rivers, canals, water and rail are left
+   out (1,460: bridges and underpasses read wrongly in a bare-ground model), so are those steeper
+   than 15 % on main roads or 30 % elsewhere (169: overpasses). **Hills** colours them 3–6 %,
+   6–10 %, ≥ 10 % in ochre to brick, with a legend (not on phones).
+6. **Topo** (`make-lgl3d.py topo`): the official DTK10 (1:10,000, 5 × 5 km sheets, 0.5 m per
+   pixel, 20 sheets E 490–510 × N 5365–5380, 210 MB of ZIPs, licence dl-de/by-2-0) as lossless
+   WebP tiles z12–17 (z17 0.40 m per pixel), the third choice next to Map and Satellite.
+   16,641 tiles (12,400 at z17), 767 MB, sheets updated February to September 2026; peak 0.7 GB,
+   17 h wall clock because it ran next to the DOP20 tiling (not measured alone).
+7. **Phones and production**: on touch screens and small screens the layer loads tiles only
+   right around the view, keeps at most 16 tiles (48 on desktop, the oldest far ones are
+   dropped), draws crowns with fewer faces and without antialiasing. Pillow became a dependency of the pipeline package with N48 (Rico's yes, 9 Dec 2026).
+   Serving the tiles from the server (the data are now
+   ≈ 3.5 GB; Cloudflare's static assets are not the place, D5/A6) followed in N48.
+
+DOP20 after N46: all 72 ZIPs of the whole map tiled (one download failed three times with
+"connection reset" and was fetched again): 38,114 tiles z12–18 (28,418 at z18), 1.51 GB, flights
+8–9 August and 8 November 2025; ZIP by ZIP 14,413 s in total (most of it while other jobs ran;
+alone ≈ 60 s per ZIP), pyramid 534 s. The 63 ZIPs outside the core are deleted, their SHA-256
+stay in `data/raw/lgl/manifest.json`.
+
+**Controls and camera** (Rico, 8 Dec 2026: "2D 3D über Map Satellite … die anderen Einstellungen
+… über ein Zahnrad oben rechts … in 3D besser bewegen, in andere Himmelsrichtungen schauen, näher
+ranzoomen, den Winkel besser handeln"). Top left only what the map is: **2D | 3D** and, with LGL
+data, **Map | Satellite | Topo**. Every layer switch (Grid, Houses and, with LGL data, Trees,
+Hills, Sun with its time and day) is behind a **gear** at the top right. In 3D the map turns
+freely and tilts up to 85° (was 72°) with a sky at the horizon; below zoom and compass five
+buttons turn by 45°, tilt by 15° towards the horizon or the top view, and go back to the start
+view; the gear explains right-drag, Ctrl-drag, Shift + arrows and two fingers. 2D stays flat and
+north up (no turning or tilting). Closest zoom 18 (was 17), with LGL data 19.5, where the 20 cm
+aerial image and single houses still hold. The camera can end up inside a house when it is very
+close and low; one zoom step out or the reset button helps.
+
+
+## N48. The LGL 3D map on the production site
+
+*8 Dec 2026, Rico* ("auf main sollen Skripte alle Dateien runterladen, damit die Map vollständig
+lädt auf unserer finalen Webseite"; chosen: "VPS + Tunnel", "three.js in 3D laden"). Architecture
+O28.
+
+- **Where the data come from:** the server builds them itself. `make-lgl3d.py fetch` downloads
+  the sheets of the area in config `lgl3d` (`area_km` E 493–511, N 5366–5382, the same 72 tiles
+  of 2 km and 20 DTK10 sheets as locally) with resume and retries (config `download`) and records
+  URL, size, SHA-256 and time; `all` then runs build, dom, trees, slope, topo and the DOP20 ZIP by
+  ZIP (each ZIP deleted after tiling) and the aerial pyramid, each step once (`.done/<step>`),
+  one run at a time (lock), and writes `.complete`. The pipeline image carries the script and the
+  illustrated map's files it reads (base.geojson for forests and streets, the z8–12 elevation
+  tiles outside the area).
+- **Who starts it:** `backend.sh activate` after a production deploy, in the background, until
+  `.complete` exists; not in the rollback drill (`REACH_LGL3D_BUILD=0`). A deploy during a run
+  starts a second container that exits at the lock.
+- **How the browser gets them:** the API serves `LGL3D_DIR` under `/api/lgl3d/` (Starlette
+  static files: no paths outside the folder, 404 for missing files, `Cache-Control` 1 day for
+  tiles and 5 minutes for `manifest.json` from config `api`), outside the per-route rate limits
+  and through the existing tunnel, so Cloudflare's edge caches the tiles. No new service, image
+  or tunnel route. The frontend build has `VITE_LGL3D=1` (deploy.yml): the data come from
+  `${VITE_API_BASE}/lgl3d/`; the base map, layer switches and LGL attribution show only once the
+  manifest has loaded, so the site stays the illustrated map while the server builds.
+- **Not yet verified:** a run on the VPS (duration, the 100 Mbit/s throttle note of O18 applies
+  only above a 24-hour average), Cloudflare's caching of `.bin`/`.geojson` (by default it caches
+  `.webp` and `.json`; the others go to the server, ≈ 100 MB in total), and phones on the real
+  site.
+- **Pillow** is a dependency of the pipeline package now (Rico's yes, 9 Dec 2026): the image
+  reads and writes the WebP tiles with it, and the script tests no longer skip without it.
+
+## N49. A quiet 2D map, routes along the streets, own destinations
+
+*9 Dec 2026, Rico* ("2D … beim Ranzoomen unübersichtlich, ohne Krickeleien, kein Höhenprofil in
+2D"; "die Routen … gerade Strichellinien"; "Suchleiste … locations hinzufügen", chosen: any
+address as a destination).
+
+- **2D:** the flat map draws no elevation: the tint, hill shading and contour lines of the drawn
+  map and the DOM1 relief (every house and tree a bump) show only in 3D. The houses are plain
+  footprints in 2D (loaded from zoom 13.5; no walls, shadows or tree symbols), and the
+  watercolour textures of the land fade from zoom 14 to 17.
+- **Routes:** the straight dashed lines were the sample data's stand-ins (fixture mode draws an
+  L to each destination); the live API returns Valhalla's line along the streets. Routes are now
+  solid (walk petrol, bike terracotta, wider when zoomed in; design.md updated), and *Check* draws
+  them too, for its newest place: one per destination type, by bike where the profile has it,
+  else on foot. The production database has no listings yet, so without *Check* no route showed.
+  `npm run dev` can send `/api` to the production API (`API_PROXY`) to see real data locally.
+- **Own destinations** (product 3b, methodology §8.3): up to five addresses from the address
+  search in the profile ("Own destinations"), kept in `localStorage`; each WG and place shows the
+  walk and bike time to them from live routes (`POST /api/route` with a `destination` point, data
+  contract v1.9.0) and draws the routes. They cannot enter the fit: there are no times per cell
+  for an arbitrary point. Not yet: transit times and a link that carries them.
+- **Until the next deploy** the production API (v0.1.0) refuses a `destination` point, so a dev
+  server proxied to it shows "–" for own destinations.
 

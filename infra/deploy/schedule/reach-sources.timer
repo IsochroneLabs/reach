@@ -1,0 +1,10 @@
+# Sunday 01:00 Europe/Berlin, before the weekly refresh. Persistent: a missed run runs at boot.
+[Unit]
+Description=Run the reach Alma and building crawls weekly
+
+[Timer]
+OnCalendar=Sun *-*-* 01:00:00 Europe/Berlin
+Persistent=true
+
+[Install]
+WantedBy=timers.target

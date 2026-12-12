@@ -8,19 +8,42 @@ import type { LonLat } from '../api/types'
 import type { Poi, RouteLine } from '../remote/listings'
 import { API_BASE, BASEMAP_STYLE, USE_FIXTURES } from '../config'
 import { cellCentre, cellRing } from '../geo/laea'
-import { loadBuildings, loadLabels, loadMeta, loadTrees } from '../map/data'
+import { loadBuildings, loadLabels, loadMeta, loadTrees, type FC } from '../map/data'
 import {
   addHousesAndTrees,
   addLandLabels,
   addWashLayer,
   applyView,
   provideImages,
+  setHouseView,
   trackZoomClasses,
   updateWash,
   type MapViewMode,
 } from '../map/illustrated'
+
+/** In 2D the house footprints load from this zoom on (they show from 13.5, illustrated.ts). */
+const FOOTPRINT_ZOOM = 13.5
 import { glyphSvg, glyphTypes, pinImage } from '../map/icons'
+import {
+  addLglDem,
+  hideHousesIn,
+  LGL_LAYER,
+  LGL_TERRAIN,
+  LglBuildingsLayer,
+  loadLgl3dManifest,
+  markHousesIn,
+  setLglBase,
+  setLglRelief,
+  setLglSlope,
+  setReliefSun,
+  type LglBase,
+  type LglBuilding,
+  type Lgl3dManifest,
+} from '../map/lgl3d'
+import type { SunPosition } from '../map/sun'
 import { illustratedStyle, type IllustratedMeta } from '../map/style'
+import { applyCameraLimits, CameraControl, MAX_PITCH_3D, MAX_ZOOM, type CameraText } from '../map/camera'
+import { MAP_3D_BEARING, MAP_3D_PITCH } from '../settings'
 
 /** One cell to draw: fit (null = no data) and whether it is highlighted. */
 export interface DrawCell {
@@ -93,6 +116,13 @@ export function MapView({
   cells,
   showCells,
   view,
+  base = 'map',
+  houses: showHouses = true,
+  trees: showTrees = false,
+  slope = false,
+  sun = null,
+  highlight = null,
+  onLgl,
   markers,
   routes,
   pois,
@@ -100,6 +130,8 @@ export function MapView({
   poiText,
   universityShares,
   buildingText,
+  lglText,
+  cameraText,
   focus,
   label,
   popup,
@@ -113,6 +145,21 @@ export function MapView({
   showCells: boolean
   /** illustrated map: 3D (terrain, oblique camera) or flat (design.md §6.1) */
   view: MapViewMode
+  /** with LGL data (notes N46, local only): the drawn map with the DOM1 relief, the aerial image
+   * or the DTK10 topographic map */
+  base?: LglBase
+  /** houses on the map: the drawn ones, with LGL data the LoD2 buildings in 3D */
+  houses?: boolean
+  /** with LGL data, 3D view: single trees from the nDOM (N47) */
+  trees?: boolean
+  /** with LGL data: streets coloured by their gradient (N47) */
+  slope?: boolean
+  /** with LGL data: light and shadows from this sun position, null = the drawn map's light (N47) */
+  sun?: SunPosition | null
+  /** with LGL data, 3D view: the house at this point (the open WG) is marked and its card shown */
+  highlight?: LonLat | null
+  /** the LGL data loaded (their manifest): the LGL controls can show */
+  onLgl?: () => void
   markers: MapMarker[]
   /** live walk/bike routes of the selected listing (F4.5) */
   routes: RouteLine[]
@@ -144,6 +191,21 @@ export function MapView({
     teaching: string
     institutes: string
   }
+  /** words of the LoD2 building card (LGL data) */
+  lglText?: {
+    close: string
+    building: string
+    height: (m: string) => string
+    ridge: (m: string) => string
+    eave: (m: string) => string
+    ground: (m: string) => string
+    roof: string
+    source: string
+    wgHouse: string
+    storeys: (n: number) => string
+  }
+  /** words of the turn and tilt buttons (3D) */
+  cameraText: CameraText
   focus: LonLat | null
   label: string
   popup: { point: LonLat; content: ReactNode; onClose: () => void } | null
@@ -166,6 +228,22 @@ export function MapView({
   const meta = useRef<IllustratedMeta | null>(null)
   const viewRef = useRef(view)
   const housesRequested = useRef(false)
+  const housesData = useRef<FC | null>(null)
+  const trees = useRef<FC | null>(null)
+  const houses = showHouses
+  const [lglReady, setLglReady] = useState(false)
+  const [housesLoaded, setHousesLoaded] = useState(false)
+  const lgl = useRef<{
+    manifest: Lgl3dManifest
+    layer: LglBuildingsLayer | null
+    raycaster: InstanceType<typeof import('three')['Raycaster']> | null
+  } | null>(null)
+  const lglCardRef = useRef<(b: LglBuilding, point: LonLat, wg?: boolean) => void>(() => {})
+  const cameraCtl = useRef<CameraControl | null>(null)
+  const onLglRef = useRef(onLgl)
+  useEffect(() => {
+    onLglRef.current = onLgl
+  }, [onLgl])
   const clickRef = useRef(onMapClick)
   const buildingRef = useRef<(props: Record<string, unknown>, point: LonLat) => void>(() => {})
   const closeRef = useRef<(() => void) | null>(null)
@@ -199,10 +277,10 @@ export function MapView({
             padding: window.innerWidth < 768 ? { top: 56, left: 12, right: 12, bottom: Math.round(window.innerHeight * 0.34) } : 24,
           },
           attributionControl: false,
-          maxPitch: 72,
+          maxPitch: MAX_PITCH_3D,
           // the overview layer covers this much; beyond it the map would be bare
           maxBounds: illustrated?.overview_bbox,
-          maxZoom: 17,
+          maxZoom: MAX_ZOOM,
           minZoom: 11,
           canvasContextAttributes: { antialias: true },
         })
@@ -210,6 +288,11 @@ export function MapView({
         trackZoomClasses(m)
         // the compass turns the 3D view back to its bearing
         m.addControl(new lib.NavigationControl({ visualizePitch: true }), 'top-right')
+        // turn and tilt buttons for the 3D view
+        const camera = new CameraControl(cameraText, { pitch: MAP_3D_PITCH, bearing: MAP_3D_BEARING })
+        m.addControl(camera, 'top-right')
+        camera.show(viewRef.current === '3d')
+        cameraCtl.current = camera
         m.getCanvas().setAttribute('aria-label', label)
         m.on('load', () => {
           // university buildings of the OSM extract, below the cells; the outlines go above
@@ -278,18 +361,23 @@ export function MapView({
             type: 'line',
             source: 'routes',
             layout: { 'line-cap': 'round', 'line-join': 'round' },
-            paint: { 'line-color': '#FBF8F1', 'line-width': 8, 'line-opacity': 0.92 },
+            paint: {
+              'line-color': '#FBF8F1',
+              'line-width': ['interpolate', ['linear'], ['zoom'], 12, 5, 16, 9, 18, 13],
+              'line-opacity': 0.95,
+            },
           })
           m.addLayer({
             id: 'routes-line',
             type: 'line',
             source: 'routes',
             layout: { 'line-cap': 'round', 'line-join': 'round' },
-            // walk dotted in petrol, bike dashed in terracotta (design.md §6.2)
+            // solid lines along the streets (Rico, 9 Dec 2026: no dashes): walk petrol, bike
+            // terracotta (design.md §6.2), wider when zoomed in
             paint: {
               'line-color': ['match', ['get', 'mode'], 'bike', '#B4523A', '#26476B'],
-              'line-width': 3.6,
-              'line-dasharray': ['match', ['get', 'mode'], 'bike', ['literal', [2.2, 1.4]], ['literal', [0.1, 1.9]]],
+              'line-width': ['interpolate', ['linear'], ['zoom'], 12, 2.4, 16, 4.5, 18, 7],
+              'line-opacity': 0.9,
             },
           })
           if (illustrated) {
@@ -339,6 +427,15 @@ export function MapView({
           if (placeKey) {
             setPoiPinned((k) => (k === placeKey ? null : placeKey))
             return
+          }
+          // LGL data: a LoD2 building shows its function and heights (N46)
+          const lg = lgl.current
+          if (lg?.layer && lg.raycaster && m.getLayoutProperty(LGL_LAYER, 'visibility') !== 'none') {
+            const hit = lg.layer.pick(e.point, lg.raycaster)
+            if (hit) {
+              lglCardRef.current(hit, [e.lngLat.lng, e.lngLat.lat])
+              return
+            }
           }
           // a university building shows its card (N35) instead of the cell under it
           const b = m.queryRenderedFeatures(e.point, { layers: ['university-fill'] })[0]
@@ -392,26 +489,153 @@ export function MapView({
     for (const id of ['fitwash', 'cells-fill', 'cells-nodata', 'cells-outline']) {
       if (map.current.getLayer(id)) map.current.setLayoutProperty(id, 'visibility', visibility)
     }
+    // a hidden layer gets no mouseleave: the hand of a cell under the pointer would stay
+    if (!showCells) map.current.getCanvas().style.cursor = ''
   }, [ready, showCells])
 
   // 3D or flat (map toggle)
   useEffect(() => {
     viewRef.current = view
+    // the turn and tilt buttons follow the chosen view at once, also while the map still loads
+    cameraCtl.current?.show(view === '3d')
     if (!ready || !map.current) return
     const m = map.current
     const still = window.matchMedia('(prefers-reduced-motion: reduce)').matches
-    applyView(m, view, !still)
-    // houses and trees (≈ 9 MB, ≈ 0.7 s of map work) only for the 3D view: the flat view is the
-    // light one for weak devices. Loaded once, on the first switch to 3D.
-    if (view === '3d' && meta.current && !housesRequested.current) {
+    // 3D: open the limits before tilting; 2D: close them once the camera lies flat
+    if (view === '3d') applyCameraLimits(m, view)
+    applyView(m, view, !still, lgl.current ? LGL_TERRAIN : undefined)
+    if (view !== '3d') {
+      if (m.isMoving()) m.once('moveend', () => viewRef.current === view && applyCameraLimits(m, view))
+      else applyCameraLimits(m, view)
+    }
+    // houses and trees (≈ 9 MB, ≈ 0.7 s of map work): on the first switch to 3D, or in 2D once
+    // the map is zoomed in far enough for the house footprints (the flat view stays light
+    // for weak devices while zoomed out)
+    const load = () => {
+      if (!meta.current || housesRequested.current) return
       housesRequested.current = true
       Promise.all([loadBuildings(), loadTrees()])
         .then(([b, t]) => {
-          if (map.current === m) addHousesAndTrees(m, b, t)
+          if (map.current !== m) return
+          housesData.current = b
+          trees.current = t
+          if (lgl.current) {
+            markHousesIn(b, lgl.current.manifest.area.lnglat)
+            markHousesIn(t, lgl.current.manifest.area.lnglat)
+          }
+          addHousesAndTrees(m, b, t)
+          setHousesLoaded(true)
         })
         .catch((e) => console.warn('houses and trees not loaded', e))
     }
+    if (view === '3d') load()
+    else {
+      const near = () => m.getZoom() >= FOOTPRINT_ZOOM && load()
+      near()
+      m.on('zoomend', near)
+      return () => {
+        m.off('zoomend', near)
+      }
+    }
   }, [ready, view])
+
+  // LGL data (N46, N48): the manifest at once, so the LGL controls can show while the map still
+  // loads (slow devices); the true terrain once the map is ready. A build-time constant
+  // (vite.config.ts): without LGL3D_DIR or VITE_LGL3D these effects and three.js drop out.
+  const lglManifest = useRef<Promise<Lgl3dManifest | null> | null>(null)
+  useEffect(() => {
+    if (!__LGL3D__) return
+    const p = loadLgl3dManifest()
+    lglManifest.current = p
+    p.then((manifest) => manifest && onLglRef.current?.())
+  }, [])
+  useEffect(() => {
+    if (!__LGL3D__ || !ready || !map.current || !ml.current || lgl.current) return
+    const m = map.current
+    const lib = ml.current
+    let stop = false
+    ;(lglManifest.current ?? loadLgl3dManifest()).then((manifest) => {
+      if (stop || map.current !== m) return
+      if (!manifest) {
+        console.warn('LGL data: no /lgl3d/manifest.json (start the dev server with LGL3D_DIR)')
+        return
+      }
+      addLglDem(lib, m, manifest)
+      lgl.current = { manifest, layer: null, raycaster: null }
+      // houses and trees already on the map: mark the ones the LGL data replace
+      if (housesData.current && trees.current) {
+        markHousesIn(housesData.current, manifest.area.lnglat)
+        markHousesIn(trees.current, manifest.area.lnglat)
+        ;(m.getSource('buildings') as GeoJSONSource | undefined)?.setData(housesData.current as never)
+        ;(m.getSource('trees') as GeoJSONSource | undefined)?.setData(trees.current as never)
+      }
+      if (viewRef.current === '3d') m.setTerrain(LGL_TERRAIN)
+      setLglReady(true)
+    })
+    return () => {
+      stop = true
+    }
+  }, [ready])
+
+  // basemap (map, satellite or topo), houses and trees on or off
+  const [lglLayerReady, setLglLayerReady] = useState(false)
+  useEffect(() => {
+    if (!ready || !map.current) return
+    const m = map.current
+    setHouseView(m, view, houses)
+    const lg = lgl.current
+    if (!__LGL3D__ || !lg) return
+    // inside the LGL area the drawn houses and trees step aside for LoD2, relief, photo or DTK10
+    hideHousesIn(m, true)
+    setLglBase(m, lg.manifest, base)
+    // the surface relief (every house and tree a bump) only in 3D; 2D stays the plain map
+    setLglRelief(m, lg.manifest, base === 'map' && view === '3d')
+    const style = base === 'satellite' ? 'satellite' : 'map'
+    const trees = showTrees && !!lg.manifest.trees
+    const want = (houses || trees) && view === '3d'
+    if (want && !lg.layer && ml.current) {
+      const lib = ml.current
+      import('three').then((three) => {
+        if (map.current !== m || lg.layer) return
+        const layer = new LglBuildingsLayer(lib, three, lg.manifest)
+        m.addLayer(layer)
+        lg.layer = layer
+        lg.raycaster = new three.Raycaster()
+        setLglLayerReady(true)
+      })
+    }
+    if (lg.layer) {
+      m.setLayoutProperty(LGL_LAYER, 'visibility', want ? 'visible' : 'none')
+      lg.layer.setStyle(style)
+      lg.layer.setHouses(houses)
+      lg.layer.setTrees(trees)
+    }
+  }, [ready, lglReady, lglLayerReady, housesLoaded, base, houses, showTrees, view])
+
+  // streets coloured by their gradient
+  useEffect(() => {
+    const lg = lgl.current
+    if (!__LGL3D__ || !ready || !map.current || !lg) return
+    setLglSlope(map.current, lg.manifest, slope)
+  }, [ready, lglReady, slope])
+
+  // sun and shadows: relief and 3D layer lit from the chosen sun position
+  useEffect(() => {
+    const lg = lgl.current
+    if (!__LGL3D__ || !ready || !map.current || !lg) return
+    setReliefSun(map.current, sun)
+    lg.layer?.setSun(sun)
+  }, [ready, lglReady, lglLayerReady, base, sun])
+
+  // the open WG's house: marked in 3D, its card with height and estimated storeys
+  useEffect(() => {
+    const lg = lgl.current
+    if (!__LGL3D__ || !lg?.layer) return
+    const at = highlight
+    lg.layer.setHighlight(at, (b) => {
+      if (b && at) lglCardRef.current(b, at, true)
+    })
+  }, [lglLayerReady, highlight])
 
   // routes of the selected listing
   useEffect(() => {
@@ -792,6 +1016,46 @@ export function MapView({
   useEffect(() => {
     buildingRef.current = showBuildingCard
   }, [showBuildingCard])
+
+  // card of a LoD2 building (LGL data, N46): function, heights and the data source
+  useEffect(() => {
+    lglCardRef.current = (b, point, wg = false) => {
+      const lib = ml.current
+      if (!lib || !map.current || !lglText) return
+      buildingPopup.current?.remove()
+      const m = (x: number) => x.toFixed(1)
+      const box = document.createElement('div')
+      box.className = 'poi-card building-card'
+      box.dataset.testid = wg ? 'lgl-wg-card' : 'lgl-building-card'
+      const add = (cls: string, text: string) => {
+        const el = document.createElement('p')
+        el.className = cls
+        el.textContent = text
+        box.append(el)
+      }
+      if (wg) add('poi-card-detail', lglText.wgHouse)
+      add('poi-card-title', b.functionLabel ?? b.function ?? lglText.building)
+      if (b.address) add('poi-card-detail', b.address)
+      const ground = b.groundZ
+      if (b.measuredHeight != null) add('poi-card-open', lglText.height(m(b.measuredHeight)))
+      if (b.storeys != null) add('poi-card-detail', lglText.storeys(b.storeys))
+      if (ground != null) {
+        add('poi-card-detail', lglText.ridge(m(b.ridgeZ - ground)))
+        add('poi-card-detail', lglText.eave(m(b.eaveZ - ground)))
+        add('poi-card-detail', lglText.ground(m(ground)))
+      }
+      if (b.roofLabel ?? b.roof) add('poi-card-detail', `${lglText.roof}: ${b.roofLabel ?? b.roof}`)
+      add('poi-card-credit', `${lglText.source} · ${b.id}`)
+      const popup = new lib.Popup({ offset: 6, maxWidth: '280px', className: 'poi-popup is-pinned' })
+        .setLngLat(point)
+        .setDOMContent(box)
+        .addTo(map.current)
+      const btn = popup.getElement()?.querySelector('.maplibregl-popup-close-button')
+      btn?.setAttribute('aria-label', lglText.close)
+      btn?.setAttribute('title', lglText.close)
+      buildingPopup.current = popup
+    }
+  }, [lglText])
 
   // hover card of a WG marker (N34), one at a time
   const listingPopup = useRef<Popup | null>(null)

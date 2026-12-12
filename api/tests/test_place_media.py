@@ -114,9 +114,11 @@ def test_an_unnamed_place_gets_the_source_name_a_named_one_keeps_its_own() -> No
     assert "source_name" not in by_id["grocery:n2"]
 
 
-def test_place_media_is_off_in_the_repo_config_and_the_photo_route_says_404() -> None:
+def test_place_media_switched_off_the_photo_route_says_404() -> None:
     """Notes N43: with `place_media.enabled` off no crawled detail or photo leaves the API, even
     if a run has the tables. The fake database has no `fetch`: the route must not query it."""
+    import dataclasses
+
     from fastapi.testclient import TestClient
 
     from reach_api.main import create_app
@@ -124,7 +126,9 @@ def test_place_media_is_off_in_the_repo_config_and_the_photo_route_says_404() ->
     from .conftest import FakeDatabase, make_deps
 
     deps = make_deps(FakeDatabase())
-    assert deps.config.place_media.enabled is False
+    assert deps.config.place_media.enabled is True  # on in the repo config since 12 Dec 2026
+    off = deps.config.place_media.model_copy(update={"enabled": False})
+    deps = dataclasses.replace(deps, config=deps.config.model_copy(update={"place_media": off}))
     with TestClient(create_app(deps)) as client:
         assert client.get("/api/photos/grocery%3An1/0").status_code == 404
 

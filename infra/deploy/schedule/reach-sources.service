@@ -1,0 +1,13 @@
+# Weekly Alma and university building crawls. Installed by hand as /etc/systemd/system/reach-sources.service.
+[Unit]
+Description=reach weekly Alma and university building crawls
+Wants=docker.service
+After=docker.service network-online.target
+Requires=docker.service
+
+[Service]
+Type=oneshot
+User=reach-deploy
+ExecStart=/opt/reach/bin/sources.sh
+# The first run of a semester fetches every course page (3 s apart); later runs only a few requests.
+TimeoutStartSec=8h

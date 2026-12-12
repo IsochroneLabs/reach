@@ -4,11 +4,14 @@ import type { LonLat } from '../api/types'
 import { resolveKey } from '../state/labels'
 import { nearbyCells } from '../logic/nearby'
 import { defaultView, type MapViewMode } from '../map/illustrated'
+import type { LglBase } from '../map/lgl3d'
+import { berlinTime, compass, sunPosition } from '../map/sun'
 import { cellCentre, cellIdAt } from '../geo/laea'
 import { useI18n } from '../i18n/i18n'
 import { useFit } from '../remote/fit'
 import { useListings, type Poi } from '../remote/listings'
 import { useRefs } from '../remote/refs'
+import { LGL3D } from '../config'
 import { MAX_PLACES } from '../settings'
 import { useStore } from '../state/store'
 import { usePanels } from '../state/panels'
@@ -20,6 +23,36 @@ import { usePoiFacts } from './poiFacts'
 const MapView = lazy(() => import('./MapView').then((m) => ({ default: m.MapView })))
 const CELLS_KEY = 'reach.v1.cells'
 const VIEW_KEY = 'reach.v1.view'
+const BASE_KEY = 'reach.v1.base'
+const HOUSES_KEY = 'reach.v1.houses'
+const TREES_KEY = 'reach.v1.trees'
+const SLOPE_KEY = 'reach.v1.slope'
+const SUN_KEY = 'reach.v1.sun'
+const BASES: LglBase[] = ['map', 'satellite', 'topo']
+/** Days of the sun view: today, or the equinoxes and solstices (month 0-based, day). */
+const SUN_DAYS = { today: null, mar: [2, 21], jun: [5, 21], sep: [8, 23], dec: [11, 21] } as const
+type SunDay = keyof typeof SUN_DAYS
+/** Tübingen, Neckarbrücke: the sun is computed for this point (the map spans < 20 km). */
+const SUN_AT = { lat: 48.519, lon: 9.057 }
+
+/** Sun view settings: on/off (kept), time of day and day (not kept). */
+function useSun() {
+  const [on, setOn] = useState(() => LGL3D && storage.get(SUN_KEY) === '1')
+  const now = new Date()
+  const [hour, setHour] = useState(() => Math.min(21, Math.max(5, Math.round((now.getHours() + now.getMinutes() / 60) * 4) / 4)))
+  const [day, setDay] = useState<SunDay>('today')
+  const position = useMemo(() => {
+    if (!on) return null
+    const today = new Date()
+    const [m, d] = SUN_DAYS[day] ?? [today.getMonth(), today.getDate()]
+    return sunPosition(berlinTime(today.getFullYear(), m, d, hour), SUN_AT.lat, SUN_AT.lon)
+  }, [on, hour, day])
+  const toggle = () => {
+    setOn(!on)
+    storage.set(SUN_KEY, on ? '0' : '1')
+  }
+  return { on, toggle, hour, setHour, day, setDay, position }
+}
 
 export function FitLegend() {
   const { t } = useI18n()
@@ -59,11 +92,41 @@ export function MapArea() {
     const saved = storage.get(VIEW_KEY)
     return saved === '3d' || saved === 'flat' ? saved : defaultView()
   })
-  const toggleView = () => {
-    const next = view === '3d' ? 'flat' : '3d'
+  const chooseView = (next: MapViewMode) => {
     setView(next)
     storage.set(VIEW_KEY, next)
   }
+  const [settingsOpen, setSettingsOpen] = useState(false)
+  // with LGL data (N46, local only): the drawn map or the aerial image; houses on or off
+  const [base, setBase] = useState<LglBase>(() => {
+    const saved = storage.get(BASE_KEY) as LglBase | null
+    return LGL3D && saved && BASES.includes(saved) ? saved : 'map'
+  })
+  const chooseBase = (next: LglBase) => {
+    setBase(next)
+    storage.set(BASE_KEY, next)
+  }
+  const [houses, setHouses] = useState(() => storage.get(HOUSES_KEY) !== '0')
+  const toggleHouses = () => {
+    const next = !houses
+    setHouses(next)
+    storage.set(HOUSES_KEY, next ? '1' : '0')
+  }
+  // with LGL data (N47, local only): trees from the laser scan, street gradients, sun and shadows
+  const [trees, setTrees] = useState(() => storage.get(TREES_KEY) !== '0')
+  const toggleTrees = () => {
+    setTrees(!trees)
+    storage.set(TREES_KEY, trees ? '0' : '1')
+  }
+  const [slope, setSlope] = useState(() => LGL3D && storage.get(SLOPE_KEY) === '1')
+  const toggleSlope = () => {
+    setSlope(!slope)
+    storage.set(SLOPE_KEY, slope ? '0' : '1')
+  }
+  const sun = useSun()
+  // with LGL3D builds: true once the data's manifest has loaded (production: while the server
+  // still builds them, the map stays the illustrated one and offers no LGL controls)
+  const [lgl, setLgl] = useState(false)
 
   const toggleCells = () => {
     const next = !showCells
@@ -164,6 +227,32 @@ export function MapArea() {
       institutes: t('map.building.institutes'),
     }),
     [t, state.profile.programme],
+  )
+  const lglText = useMemo(
+    () => ({
+      close: t('poi.close'),
+      building: t('map.lgl.building'),
+      height: (m: string) => t('map.lgl.height', { m }),
+      ridge: (m: string) => t('map.lgl.ridge', { m }),
+      eave: (m: string) => t('map.lgl.eave', { m }),
+      ground: (m: string) => t('map.lgl.ground', { m }),
+      roof: t('map.lgl.roof'),
+      source: t('map.lgl.source'),
+      wgHouse: t('map.lgl.wgHouse'),
+      storeys: (n: number) => t('map.lgl.storeys', { n }),
+    }),
+    [t],
+  )
+
+  const cameraText = useMemo(
+    () => ({
+      left: t('map.camera.left'),
+      right: t('map.camera.right'),
+      up: t('map.camera.up'),
+      down: t('map.camera.down'),
+      north: t('map.camera.north'),
+    }),
+    [t],
   )
 
   // open WG-Gesucht ads in Find (F4.7): one square per listing with a point, all of them (N33);
@@ -300,6 +389,15 @@ export function MapArea() {
             }}
             universityShares={universityShares}
             buildingText={buildingText}
+            base={base}
+            houses={houses}
+            trees={lgl && trees}
+            onLgl={() => setLgl(true)}
+            slope={lgl && slope}
+            sun={lgl ? sun.position : null}
+            highlight={selectedListing?.geocode_precision === 'house' ? (selectedListing.point ?? null) : null}
+            lglText={lglText}
+            cameraText={cameraText}
             focus={selectedListing?.point ?? state.focus}
             label={t('map.label')}
             popup={popup}
@@ -320,28 +418,138 @@ export function MapArea() {
       {loaded && state.mode === 'check' && state.places.length < MAX_PLACES && (
         <p className="map-hint">{t('map.pinHint')}</p>
       )}
-      <div className="map-toggles" role="group" aria-label={t('map.toggles')}>
-        <button
-          type="button"
-          className="map-toggle"
-          aria-pressed={showCells}
-          title={t('map.toggle.cells.title')}
-          onClick={toggleCells}
-        >
-          {t('map.toggle.cells')}
-        </button>
-        <button
-          type="button"
-          className="map-toggle"
-          aria-pressed={view === '3d'}
-          title={t('map.toggle.view.title')}
-          onClick={toggleView}
-        >
-          {t('map.toggle.view')}
-        </button>
+      {/* top left: what the map shows, and how: 2D | 3D, and with LGL data Map | Satellite | Topo */}
+      <div className="map-toggles" role="group" aria-label={t('map.view.label')}>
+        {(['flat', '3d'] as const).map((v) => (
+          <button
+            key={v}
+            type="button"
+            className="map-toggle"
+            aria-pressed={view === v}
+            title={t(v === '3d' ? 'map.toggle.view.title' : 'map.view.flat.title')}
+            onClick={() => chooseView(v)}
+          >
+            {t(v === '3d' ? 'map.toggle.view' : 'map.view.flat')}
+          </button>
+        ))}
       </div>
+      {lgl && (
+        <div className="map-toggles map-base" role="group" aria-label={t('map.base.label')}>
+          {BASES.map((b) => (
+            <button
+              key={b}
+              type="button"
+              className="map-toggle"
+              aria-pressed={base === b}
+              title={t(`map.base.${b}.title`)}
+              onClick={() => chooseBase(b)}
+            >
+              {t(`map.base.${b}`)}
+            </button>
+          ))}
+        </div>
+      )}
+      {/* top right: every layer on or off, behind the gear */}
+      <div className="map-settings">
+        <button
+          type="button"
+          className="map-settings-button"
+          aria-expanded={settingsOpen}
+          aria-controls="map-settings-panel"
+          aria-label={t('map.settings')}
+          title={t('map.settings')}
+          onClick={() => setSettingsOpen(!settingsOpen)}
+        >
+          <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true">
+            <path
+              fill="currentColor"
+              d="M19.4 13a7.6 7.6 0 0 0 0-2l2.1-1.6-2-3.5-2.5 1a7.4 7.4 0 0 0-1.7-1L15 3.3h-4l-.4 2.6a7.4 7.4 0 0 0-1.7 1l-2.5-1-2 3.5L6.6 11a7.6 7.6 0 0 0 0 2l-2.1 1.6 2 3.5 2.5-1a7.4 7.4 0 0 0 1.7 1l.4 2.6h4l.4-2.6a7.4 7.4 0 0 0 1.7-1l2.5 1 2-3.5zM13 15.5a3.5 3.5 0 1 1 0-7 3.5 3.5 0 0 1 0 7z"
+              transform="translate(-1 0)"
+            />
+          </svg>
+        </button>
+        {settingsOpen && (
+          <div className="map-settings-panel" id="map-settings-panel" role="group" aria-label={t('map.settings')}>
+            <SettingRow label={t('map.toggle.cells')} title={t('map.toggle.cells.title')} on={showCells} onClick={toggleCells} />
+            <SettingRow label={t('map.toggle.houses')} title={t('map.toggle.houses.title')} on={houses} onClick={toggleHouses} />
+            {lgl && (
+              <>
+                <SettingRow label={t('map.toggle.trees')} title={t('map.toggle.trees.title')} on={trees} onClick={toggleTrees} />
+                <SettingRow label={t('map.toggle.slope')} title={t('map.toggle.slope.title')} on={slope} onClick={toggleSlope} />
+                <SettingRow label={t('map.toggle.sun')} title={t('map.toggle.sun.title')} on={sun.on} onClick={sun.toggle} />
+                {sun.on && <SunPanel sun={sun} />}
+              </>
+            )}
+            {view === '3d' && <p className="map-settings-hint">{t('map.camera.hint')}</p>}
+          </div>
+        )}
+      </div>
+      {lgl && slope && (
+        <div className="map-slope-legend" data-testid="slope-legend">
+          <p className="map-slope-title">{t('map.slope.label')}</p>
+          <p className="map-slope-ramp">
+            <span><i className="slope-3" /> 3–6 %</span>
+            <span><i className="slope-6" /> 6–10 %</span>
+            <span><i className="slope-10" /> ≥ 10 %</span>
+          </p>
+          <p className="map-slope-note">{t('map.slope.note')}</p>
+        </div>
+      )}
       {showCells && <FitLegend />}
-      <p className="map-attrib">{t('map.attribution')}</p>
+      <p className="map-attrib">
+        {t('map.attribution')}
+        {lgl && ` · ${t('map.attribution.lgl')}`}
+      </p>
+    </div>
+  )
+}
+
+/** One layer switch of the settings panel. */
+function SettingRow({ label, title, on, onClick }: { label: string; title: string; on: boolean; onClick: () => void }) {
+  return (
+    <button type="button" className="map-setting" aria-pressed={on} title={title} onClick={onClick}>
+      <span className="map-setting-box" aria-hidden="true" />
+      {label}
+    </button>
+  )
+}
+
+/** Time of day and day of the sun view, and where the sun stands then. */
+function SunPanel({ sun }: { sun: ReturnType<typeof useSun> }) {
+  const { t } = useI18n()
+  const h = Math.floor(sun.hour)
+  const clock = `${String(h).padStart(2, '0')}:${String(Math.round((sun.hour - h) * 60)).padStart(2, '0')}`
+  const p = sun.position
+  return (
+    <div className="map-sun" role="group" aria-label={t('map.sun.label')} data-testid="sun-panel">
+      <label className="map-sun-row">
+        <span>{t('map.sun.time')}</span>
+        <input
+          type="range"
+          min={5}
+          max={21.75}
+          step={0.25}
+          value={sun.hour}
+          onChange={(e) => sun.setHour(Number(e.target.value))}
+        />
+        <output className="num">{clock}</output>
+      </label>
+      <label className="map-sun-row">
+        <span>{t('map.sun.date')}</span>
+        <select value={sun.day} onChange={(e) => sun.setDay(e.target.value as SunDay)}>
+          {(Object.keys(SUN_DAYS) as SunDay[]).map((d) => (
+            <option key={d} value={d}>
+              {t(`map.sun.${d}`)}
+            </option>
+          ))}
+        </select>
+      </label>
+      <p className="map-sun-state" role="status" data-testid="sun-state">
+        {p && p.altitude > 0
+          ? t('map.sun.state', { alt: Math.round(p.altitude), dir: t(`map.sun.dir.${compass(p.azimuth)}`) })
+          : t('map.sun.below')}
+      </p>
+      <p className="map-sun-note">{t('map.sun.note')}</p>
     </div>
   )
 }

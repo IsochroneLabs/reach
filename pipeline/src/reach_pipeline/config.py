@@ -598,6 +598,8 @@ class Config(_Model):
     place_media: PlaceMedia | None = None
     # Read and validated by reach_api.settings; kept as is here.
     api: dict[str, Any] = Field(default_factory=dict)
+    # Read by web/scripts/make-lgl3d.py (LGL 3D map data, notes N48); kept as is here.
+    lgl3d: dict[str, Any] = Field(default_factory=dict)
 
     @field_validator("routing_profiles", "trip_windows", "destination_types")
     @classmethod

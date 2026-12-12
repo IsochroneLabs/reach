@@ -37,6 +37,76 @@ uv run --package reach-pipeline python web/scripts/make-illustrated.py \
   --pbf data/raw/<run_id>/osm/tuebingen-regbez-latest.osm.pbf
 ```
 
+## LGL 3D, local (`data/lgl3d/`, notes N46)
+
+**Local-only** LGL data for the whole map (UTM E 493–511 km × N 5366–5382 km, 288 km², 72 LGL
+tiles of 2 × 2 km): the official buildings (LoD2, with their roofs) on the official terrain (DGM1,
+1 m) at true height, the relief of the surface model (DOM1, 1 m, with buildings and trees) for the
+drawn map, the aerial image (DOP20, 20 cm) for the satellite view, the topographic map (DTK10),
+single trees from the laser scan and the gradient of the streets (N47). Nothing of it is in
+`public/` or in a deployed build: the data stay in `data/` (git-ignored) and the Vite dev and
+preview servers serve them under `/lgl3d/` when `LGL3D_DIR` is set. The map then uses the true
+terrain and the LoD2 houses and offers **Map | Satellite | Topo** below **2D | 3D**; Trees,
+Hills and Sun join Grid and Houses behind the gear at the top right (N47).
+
+```sh
+# 1. downloads to data/raw/lgl/{lod2,dgm1,dom1,dop20}/, each ZIP checked with `unzip -tq` and
+#    listed in data/raw/lgl/manifest.json (URL, size, SHA-256, time); URL patterns
+#    https://opengeodata.lgl-bw.de/data/lod2/LoD2_32_{E}_{N}_2_bw.zip
+#    https://opengeodata.lgl-bw.de/data/dgm/dgm1_32_{E}_{N}_2_bw.zip
+#    https://opengeodata.lgl-bw.de/data/dom1/dom1_32_{E}_{N}_2_bw.zip
+#    https://opengeodata.lgl-bw.de/data/dop20/dop20rgb_32_{E}_{N}_2_bw.zip
+#    with E 493 495 … 509 and N 5366 5368 … 5380; LoD2 195 MB, DGM1 963 MB, DOM1 896 MB,
+#    DOP20 ≈ 17 GB (tiled ZIP by ZIP with `dop-zip`, then deleted: their SHA-256 stay listed);
+#    the DTK10 in 5 km sheets, data/raw/lgl/dtk10/, 210 MB:
+#    https://opengeodata.lgl-bw.de/data/dtk10/dtk10_32{E}_{N}_5_bw.zip
+#    with E 490 495 … 510 and N 5365 5370 5375 5380
+# (on the server the lgl3d service runs `all`: every step below in order, N48)
+RUN="uv run --package reach-pipeline python web/scripts/make-lgl3d.py"
+# 2. terrain and buildings (whole map ≈ 17 min, peak ≈ 2 GB; --keep-dem: buildings only)
+$RUN build
+# 3. DOM1 relief for the drawn map (≈ 25 min, peak ≈ 1.7 GB)
+$RUN dom
+# 4. aerial image: all ZIPs in dop20/ at once, or ZIP by ZIP and then the lower zooms
+$RUN dop            # or: $RUN dop-zip --zip <zip> … then $RUN dop-pyramid
+# 5. trees from nDOM (≈ 1 min), street gradients (≈ 1–25 min, mostly reading the DGM1),
+#    DTK10 topographic map (N47)
+$RUN trees
+$RUN slope
+$RUN topo
+# 6. accuracy check (numbers in N46)
+$RUN check
+# 7. run the app on it
+cd web && LGL3D_DIR=data/lgl3d npm run dev
+```
+
+| Output | Content | Size (whole map, 7 Dec 2026) |
+|---|---|---|
+| `dem/{z}/{x}/{y}.webp` | Terrarium, 512 px, **lossless** WebP, z13–16 (z16 pixel 0.79 m); sampled at the pixel centres, bilinear between the 1 m DGM1 nodes, no smoothing; outside the area the illustrated map's Mapterhorn tiles | 2,502 tiles, 402 MB |
+| `dom/{z}/{x}/{y}.webp` | the same from DOM1 (surface with buildings and trees), z12–16, for the drawn map's relief (hillshade) | 2,518 tiles, 661 MB |
+| `b/{E}_{N}.bin` | one file per 1 km LoD2 file: wall, roof and ground polygons triangulated with the LoD2 vertices unchanged (EPSG:25832 relative to the 1 km origin as Float32, z absolute; error < 0.1 mm), polygon outlines, per building ID, ALKIS function, roof form, measured height, ground, eave and ridge height, address | 288 files, 85 MB, 83,384 buildings |
+| `dop/{z}/{x}/{y}.webp` | DOP20 aerial image (TrueDOP) as 512 px WebP (quality 82), z18 = 0.198 m per pixel (the DOP's 0.2 m), z12–17 halved from it; bilinear from the 1 km TIFFs, transparent outside the area; `sources.jsonl` lists every ZIP | 38,114 tiles, 1.51 GB |
+| `t/{E}_{N}.bin` | single trees from nDOM = DOM1 − DGM1 per 1 km: position, ground height, height and crown radius (Float32), outside LoD2 buildings and the basemap's forests (N47) | 288 files, 15.1 MB, 747,789 trees |
+| `slope.geojson` | street pieces of ≤ 20 m with their gradient from the DGM1 (`g`, percent), ≥ 3 % only, none near water and rail (N47) | 17,866 pieces, 2.4 MB |
+| `topo/{z}/{x}/{y}.webp` | DTK10 topographic map 1:10,000, 512 px **lossless** WebP, z12–17 (z17 0.40 m per pixel) | 16,641 tiles, 767 MB |
+| `manifest.json` | source ZIPs with SHA-256, data dates, CRS, licence and attribution, tiles, counts, run time and peak memory | ≈ 0.2 MB |
+
+The buildings use a small binary format instead of glTF: typed-array views on the file go straight
+into three.js (no parser, no extra loader), and the per-building attributes the card shows travel
+in the same file.
+
+**Height reference.** LoD2, DGM1 and DOM1 are ETRS89 / UTM 32N with heights in DHHN2016 (LoD2
+`srsName` `urn:adv:crs:ETRS89_UTM32*DE_DHHN2016_NH`, DGM1/DOM1 CSV `DE_DHHN2016_NH`; the script
+stops on any other value); the DOP20 is EPSG:25832. The terrain is drawn at exaggeration 1.0; the buildings are placed with
+`MercatorCoordinate.fromLngLat` and their absolute LoD2 heights go in metres into the same camera
+matrix MapLibre draws the terrain with (`src/map/lgl3d.ts`), so no geoid conversion is involved.
+
+**Sources and licence.** LGL Baden-Württemberg, Open GeoData: *3D-Gebäudemodelle LoD2* (ALKIS LoD2
+as of 1 Apr 2025, delivered Feb 2026), *Digitales Geländemodell DGM1* (2020, accuracy 0.15 m) and
+*Digitale Orthophotos DOP20* RGB (flight of 8 Aug 2025).
+Datenlizenz Deutschland – Namensnennung – Version 2.0; on the map: "Datenquelle: LGL,
+www.lgl-bw.de, dl-de/by-2-0". The data are fetched once by hand, never by the app at runtime.
+
 ## Monochrome basemap (earlier)
 
 `tuebingen.geojson` is a simplified extract of public OpenStreetMap data: roads, water, green

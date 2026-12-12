@@ -25,6 +25,14 @@ test('the open WG shows every fact of the ad', async ({ page }) => {
   await expect(detail.getByRole('link', { name: /Open the ad on WG-Gesucht/ })).toBeVisible()
 })
 
+test('a walk or bike trip of the open WG shows its elevation profile', async ({ page }) => {
+  const profile = page.getByTestId('listing-detail').getByTestId('route-profile').first()
+  await expect(profile).toBeVisible({ timeout: 15_000 })
+  // climb, descent and steepest stretch, from our own terrain tiles
+  await expect(profile).toContainText(/↑ \d+ m · ↓ \d+ m · steepest \d+ %/)
+  await expect(profile.getByRole('img')).toHaveAttribute('aria-label', /Elevation profile, [\d.]+ km/)
+})
+
 test('filters thin out the list and the map, and are kept', async ({ page }) => {
   const count = page.locator('.listing-count')
   await expect(count).toHaveText('4 of 4 listings')

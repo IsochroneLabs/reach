@@ -4,6 +4,20 @@ All notable changes to this project are documented in this file.
 
 ## [Unreleased]
 
+- Scheduled listings job (F4.9): `infra/deploy/schedule/` with `listings.sh` (same steps as `make listings`, in the release's pipeline image, under `refresh.lock`, failure webhook) and a systemd service and timer for 04:00 Europe/Berlin; installation in `docs/deployment.md` (Scheduled jobs). The timer is installed by hand and stays off until the WG-Gesucht permission request is sent (N20)
+- Weekly source crawls on the server: `infra/deploy/schedule/sources.sh` with `reach-sources.service` and `.timer` (Sunday 01:00 Europe/Berlin) runs `alma crawl`, `uni_buildings crawl` and `alma_courses crawl` (pages on disk are reused, failures go to the webhook); the reviewed tables are still rebuilt by hand
+- Weekly data refresh on the server (S3.1): `infra/deploy/schedule/refresh.sh` with `reach-refresh.service` and `.timer` (Sunday 03:00 Europe/Berlin) runs the runbook's refresh sequence unattended, takes `refresh.lock` and reports failures to the webhook
+- Google place details in the app (reverses N43): `place_media.enabled: true` in `config.yaml`, so the weekly crawl (`infra/deploy/schedule/places.sh`, Friday 22:00 Europe/Berlin) is published by the Sunday refresh and the API serves photos, ratings, opening hours and addresses; `enabled: false` switches crawl, publication and API off again
+
+## [0.2.0] - 2026-12-09
+
+- Map (N49): 2D shows no elevation (no tint, hill shading, contour lines or surface relief) and the houses as plain footprints; routes are solid lines along the streets, also in *Check*; own destinations: any address in the profile, with walk and bike times and routes from each WG and place (time only, not in the fit; `POST /api/route` takes a `destination` point)
+- LGL 3D map on the production site (O28, N48): after a deploy the server downloads the LGL data of the map area and builds the tiles in the background (`lgl3d` service, resumable); the API serves them under `/api/lgl3d/`; the production build (`VITE_LGL3D=1`) shows the LGL map once they are there and the illustrated map until then
+- Map controls (N47): **2D | 3D** at the top left (with LGL data above Map | Satellite | Topo); Grid, Houses and the LGL layers behind a gear at the top right; in 3D the map turns freely and tilts up to 85° with a sky, buttons turn by 45° and tilt by 15°, and the map zooms closer (18, with LGL data 19.5); 2D stays flat and north up
+- Elevation profile (N47): every walk and bike route of an open WG shows its heights along the way, the climb, the descent and the steepest stretch, from our own terrain tiles (bridges bridged)
+- LGL map data, local only (N47): a third base map **Topo** (the LGL's DTK10 1:10,000); **Trees** (747,789 single trees from the LGL laser scan as 3D crowns), **Hills** (streets coloured by their gradient from the DGM1, with a legend) and **Sun** (time of day and day: houses and trees lit from the sun, houses cast shadows, the relief follows the sun); the open WG's house is marked in 3D with its card (heights, estimated storeys) when its address is known to the house; on phones fewer tiles and simpler trees
+- LGL map data, local only (N46): `web/scripts/make-lgl3d.py` turns the official LGL LoD2 buildings, DGM1 terrain, DOM1 surface model and DOP20 aerial image of the whole map (288 km², 83,384 buildings) into tiles in `data/lgl3d/`; with `LGL3D_DIR` the dev server serves them and the map uses the true terrain (exaggeration 1) with the LoD2 houses (three.js layer, card with function and heights on click) and offers Map | Satellite (DOM1 relief in the drawn style, or the aerial image with the LGL's white walls and red roofs) and the LGL attribution; a Houses toggle switches the houses in every build; deployed builds are otherwise unchanged and contain no three.js
+
 ## [0.1.0] - 2026-12-07
 
 - Production server is a rented netcup VPS Lite 3 G12.5s (8 vCores, 16 GB RAM) instead of the home server (architecture v1.7-draft O18, N45); the runbook adds the base setup of a public VPS (key-only SSH, host firewall, updates)

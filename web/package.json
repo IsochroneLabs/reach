@@ -1,7 +1,7 @@
 {
   "name": "reach-web",
   "private": true,
-  "version": "0.1.0",
+  "version": "0.2.0",
   "type": "module",
   "engines": {
     "node": ">=22.12"
@@ -33,6 +33,7 @@
   "dependencies": {
     "maplibre-gl": "6.19.0",
     "react": "^19.3.1",
-    "react-dom": "^19.3.1"
+    "react-dom": "^19.3.1",
+    "three": "0.187.0"
   }
 }

@@ -60,6 +60,7 @@ test('the grid toggle hides the fit cells but keeps the WGs', async ({ page, isM
   // an open WG hides the grid; close it so the student's grid choice shows
   await page.getByTestId('listing-detail').getByRole('button', { name: /Back to the list/ }).click()
   await expect(page.locator('.legend')).toBeVisible()
+  await page.getByRole('button', { name: 'Map settings' }).click()
   await page.getByRole('button', { name: 'Grid', exact: true }).click()
   await expect(page.locator('.legend')).toHaveCount(0)
   await expect(page.locator('.listing-card').first()).toBeVisible()

@@ -1,0 +1,13 @@
+# WG-Gesucht listings job (extension plan F4.9). Installed by hand as /etc/systemd/system/reach-listings.service.
+[Unit]
+Description=reach daily WG-Gesucht listings crawl and publish
+Wants=docker.service
+After=docker.service network-online.target
+Requires=docker.service
+
+[Service]
+Type=oneshot
+User=reach-deploy
+ExecStart=/opt/reach/bin/listings.sh
+# A crawl takes about 20 minutes (20 s between requests); give it room, then fail visibly.
+TimeoutStartSec=2h
