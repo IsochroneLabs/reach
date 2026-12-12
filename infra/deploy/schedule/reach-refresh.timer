@@ -1,0 +1,10 @@
+# Sunday 03:00 Europe/Berlin. Persistent: a missed run runs at boot.
+[Unit]
+Description=Run the reach data refresh weekly
+
+[Timer]
+OnCalendar=Sun *-*-* 03:00:00 Europe/Berlin
+Persistent=true
+
+[Install]
+WantedBy=timers.target
