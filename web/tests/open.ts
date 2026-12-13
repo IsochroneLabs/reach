@@ -10,6 +10,15 @@ export async function openPanels(page: Page) {
   for (let n = await folded.count(); n > 0; n--) await folded.first().click()
 }
 
+/**
+ * Wait for the map's `load` event (the sample build exposes the map then). The WG pins, routes and
+ * place pins only come after it; in CI the map draws on software WebGL next to another browser and
+ * this can take a minute.
+ */
+export async function mapLoaded(page: Page, timeout = 90_000) {
+  await page.waitForFunction(() => !!(globalThis as unknown as { __reachMap?: unknown }).__reachMap, null, { timeout })
+}
+
 /** Names of the place pins on the map (N42), read from the map the sample build exposes. */
 export async function placeNames(page: Page): Promise<string[]> {
   return page.evaluate(async () => {

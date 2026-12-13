@@ -1,4 +1,4 @@
-import { expect, test } from './open'
+import { expect, mapLoaded, test } from './open'
 
 // WG search (N34): filters like WG-Gesucht, all facts of the open WG, POI choice, avoided places,
 // WG cards on the map. Desktop: phones show the same content in the bottom sheet.
@@ -37,6 +37,7 @@ test('filters thin out the list and the map, and are kept', async ({ page }) => 
   const count = page.locator('.listing-count')
   await expect(count).toHaveText('4 of 4 listings')
   const markers = page.locator('.listing-marker')
+  await mapLoaded(page) // the list shows before the map; its pins come with the map's load
   await expect(markers).toHaveCount(4)
   await page.getByText('Filter', { exact: true }).click()
   await page.getByTestId('listing-filters').getByRole('button', { name: 'Flat', exact: true }).click()

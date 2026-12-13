@@ -14,7 +14,12 @@ test.beforeEach(async ({ page }) => {
 
 async function openProfile(page: Page) {
   const tab = page.getByRole('tab', { name: 'Profile' })
-  if (await tab.isVisible()) await tab.click()
+  if (await tab.isVisible()) {
+    // phones: opening the best WG on load switches the sheet to Results; on a slow runner that
+    // came after the click below and hid the profile in the middle of the test
+    await expect(page.getByTestId('listing-detail')).toBeVisible()
+    await tab.click()
+  }
   await expect(page.getByTestId('profile-panel')).toBeVisible()
 }
 

@@ -1,4 +1,6 @@
 import { expect, test } from '@playwright/test'
+import { MAP_3D_BEARING } from '../src/settings'
+import { mapLoaded } from './open'
 
 // The illustrated map (design.md §6.1, notes N37): the 3D toggle switches between the oblique
 // view with relief and houses and the flat one, and the choice is kept; 3D turns and tilts.
@@ -46,10 +48,14 @@ test('2D | 3D switches the view, is kept after a reload, and 3D turns and tilts'
         }),
     )
   // the buttons show at once; the map behind them may still load
-  await page.waitForFunction(() => !!(globalThis as unknown as { __reachMap?: unknown }).__reachMap, null, { timeout: 60_000 })
-  const before = await cam()
+  await mapLoaded(page)
+  // the turn counts from the bearing at the click: first let the switch to 3D reach its bearing
+  // (on a slow runner the ease may still run when cam() gives up waiting for its end)
+  const bearing = () =>
+    page.evaluate(() => Math.round((globalThis as unknown as { __reachMap: M }).__reachMap.getBearing()))
+  await expect.poll(bearing, { timeout: 30_000 }).toBe(MAP_3D_BEARING)
   await camera.getByRole('button', { name: 'Turn right' }).click()
-  await expect.poll(async () => (await cam()).bearing, { timeout: 10_000 }).toBe(((before.bearing + 45 + 540) % 360) - 180)
+  await expect.poll(bearing, { timeout: 30_000 }).toBe(MAP_3D_BEARING + 45)
   // the tilt counts from where the camera is now (on a slow runner the 3D switch may still ease);
   // read the pitch directly: without a GPU the map may report "moving" for a long time
   const mid = await cam()
