@@ -15,8 +15,8 @@ test.beforeEach(async ({ page }) => {
 async function openProfile(page: Page) {
   const tab = page.getByRole('tab', { name: 'Profile' })
   if (await tab.isVisible()) {
-    // phones: opening the best WG on load switches the sheet to Results; on a slow runner that
-    // came after the click below and hid the profile in the middle of the test
+    // phones: opening the best WG on load switches the sheet to Results; wait for it, so the
+    // profile changes below always run with an open WG (they must not leave the Profile tab)
     await expect(page.getByTestId('listing-detail')).toBeVisible()
     await tab.click()
   }

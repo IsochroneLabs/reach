@@ -85,12 +85,14 @@ function Shell() {
     }
   }
 
-  // phones: opening a WG (the best one on load) shows the results sheet with its detail
+  // phones: opening a WG (the best one on load) shows the results sheet with its detail. A profile
+  // change empties the list until the new answer is there and then brings the same WG back: that
+  // is no new WG and keeps the student in the Profile tab
   const selectedId = listings.selected?.listing_id ?? null
   const [seenSelected, setSeenSelected] = useState<string | null>(selectedId)
-  if (seenSelected !== selectedId) {
+  if (selectedId && seenSelected !== selectedId) {
     setSeenSelected(selectedId)
-    if (bp === 'S' && selectedId) {
+    if (bp === 'S') {
       setTab('results')
       if (snap === 'peek') setSnap('half')
     }
