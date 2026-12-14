@@ -73,10 +73,14 @@ jobs:
         env:
           REACH_TEST_DATABASE_URL: postgresql://postgres:ci-only@localhost:5432/postgres
 
-  web:
+  web-e2e:
     runs-on: ubuntu-24.04
-    # the 3D map tests run on software WebGL (no GPU on the runner): about 20 minutes in all
+    # The 3D map tests use software WebGL. Give each project its own runner.
     timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        project: [desktop, mobile]
     defaults:
       run:
         working-directory: web
@@ -92,20 +96,36 @@ jobs:
           cache-dependency-path: web/package-lock.json
       - run: npm ci
       - run: npm run lint
+        if: matrix.project == 'desktop'
       - run: npm run build
+        if: matrix.project == 'desktop'
         env:
           VITE_BUILD_SHA: ${{ inputs.ref || github.sha }}
       - run: npx playwright install --with-deps chromium
-      - run: npm run test:e2e
+      - run: npm run test:e2e -- --project="$PLAYWRIGHT_PROJECT"
         env:
           CI: "true"
+          PLAYWRIGHT_PROJECT: ${{ matrix.project }}
       - name: Upload the Playwright report
         if: failure()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: playwright-report
+          name: playwright-report-${{ matrix.project }}
           path: web/playwright-report/
           retention-days: 7
+
+  # Branch protection and preview-build depend on this check name.
+  web:
+    needs: web-e2e
+    if: ${{ always() }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions: {}
+    steps:
+      - name: Require desktop and mobile to pass
+        run: test "$PLAYWRIGHT_RESULT" = success
+        env:
+          PLAYWRIGHT_RESULT: ${{ needs.web-e2e.result }}
 
   docker-build:
     runs-on: ubuntu-24.04
