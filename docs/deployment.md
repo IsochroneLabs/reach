@@ -57,7 +57,8 @@ SHA being deployed). Jobs (names become the required checks):
 |---|---|
 | `python` | installs `osmium-tool`, `uv sync --frozen`, `ruff check`, `ruff format --check`, `pytest` |
 | `db-contract` | `pytest -m db` against a disposable `postgis/postgis:18-3.7` service container (the production image, pinned by digest) |
-| `web` | `npm ci`, `npm run lint`, `npm run build`, Playwright (Chromium desktop + mobile) with API fixtures; report uploaded on failure |
+| `web-e2e (desktop)`, `web-e2e (mobile)` | Playwright with API fixtures in parallel Chromium jobs, with `npm ci` on each runner. The desktop job also runs lint and the regular web build. Each failed project uploads its own report. |
+| `web` | Required check that passes when both `web-e2e` jobs succeed. Preview builds depend on this check, and production depends on the reusable CI workflow passing. |
 | `docker-build (api)`, `docker-build (pipeline)` | build the images without push (GitHub Actions cache) |
 | `preview-build`, `preview` | `preview-build` builds the web app without any secret and uploads `dist/`; `preview` gets only `web/wrangler.jsonc` and that artifact and runs `wrangler preview --name pr-<number>` (PR) or `--name dev` (push to `dev`), so the project's npm packages never run next to the Cloudflare token (security review M6); checks that the URL serves this SHA; URL in the run summary and as deployment URL. Skipped for fork PRs and inside `deploy.yml`; **passes with a warning while `CLOUDFLARE_API_TOKEN` is missing** in the environment `preview` |
 

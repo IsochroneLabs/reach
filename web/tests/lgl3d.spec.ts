@@ -136,8 +136,10 @@ test('with LGL data: Topo, and Trees, Hills and Sun with a time of day', async (
 })
 
 test('a click on an LGL building shows its function and heights', async ({ page }) => {
+  // Frame the fixture house in 2D before drawing terrain and buildings in software WebGL.
+  await page.emulateMedia({ reducedMotion: 'reduce' })
   await page.addInitScript(() => {
-    localStorage.setItem('reach.v1.view', '3d')
+    localStorage.setItem('reach.v1.view', 'flat')
   })
   const tile = page.waitForResponse((r) => r.url().includes('/lgl3d/b/504_5372.bin'))
   await page.goto('/')
@@ -152,20 +154,26 @@ test('a click on an LGL building shows its function and heights', async ({ page 
     const h = m.getCanvas().clientHeight
     m.jumpTo({ center: [lng, lat], zoom: 17, pitch: 0, bearing: 0, padding: { top: 0, bottom: Math.round(h * 0.7), left: 0, right: 0 } })
   }, HOUSE)
+  await page.getByRole('button', { name: '3D', exact: true }).click()
+  await page.evaluate(() => {
+    const m = (globalThis as unknown as { __reachMap: { jumpTo(o: object): void } }).__reachMap
+    m.jumpTo({ pitch: 0, bearing: 0 })
+  })
   expect((await tile).ok()).toBe(true)
   const card = page.getByTestId('lgl-building-card')
-  const canvas = page.locator('.maplibregl-canvas')
   // the map may still settle: click the house until its card opens
   await expect(async () => {
-    const box = (await canvas.boundingBox())!
     const pt = await page.evaluate(({ lng, lat }) => {
-      type M = { project(p: [number, number]): { x: number; y: number }; triggerRepaint(): void }
+      type M = {
+        project(p: [number, number]): { x: number; y: number }
+        getCanvas(): { getBoundingClientRect(): { left: number; top: number } }
+      }
       const m = (globalThis as unknown as { __reachMap: M }).__reachMap
-      m.triggerRepaint()
+      const { left, top } = m.getCanvas().getBoundingClientRect()
       const p = m.project([lng, lat])
-      return { x: p.x, y: p.y }
+      return { x: left + p.x, y: top + p.y }
     }, HOUSE)
-    await page.mouse.click(box.x + pt.x, box.y + pt.y)
+    await page.mouse.click(pt.x, pt.y)
     await expect(card).toBeVisible({ timeout: 1000 })
   }).toPass({ timeout: 60_000 })
   await expect(card).toContainText('Wohnhaus')
