@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass, field
+from pathlib import Path
 from typing import Any
 
 from fastapi import HTTPException, Request
@@ -25,6 +26,8 @@ class Deps:
     build_sha: str = "dev"
     label_names: dict[str, dict[str, str]] = field(default_factory=dict)
     personas: dict[str, Any] = field(default_factory=dict)
+    # LGL 3D map data served under /api/lgl3d/ (tests; the app reads LGL3D_DIR otherwise)
+    lgl3d_dir: Path | None = None
     # Serialized fit answers, keyed by run and weight vector only (AGENTS.md rule 9).
     fit_cache: LRUCache = field(init=False)
     limiter: RateLimiter = field(init=False)

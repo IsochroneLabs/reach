@@ -189,7 +189,7 @@ campus, paper `#FBF8F1`.
 | Destinations of the open WG | a dot (campus terracotta, others petrol ring) with name and minutes on a paper halo, no box |
 | Chosen places (favourite shops, sport) | a small petrol dot with its name |
 | Area names | petrol, semi-bold, with a halo; hidden when far out |
-| Routes | walk dotted petrol, bike dashed terracotta, both on a paper casing |
+| Routes | solid lines along the streets: walk petrol, bike terracotta, both on a paper casing, wider when zoomed in (Rico, 9 Dec 2026) |
 | University buildings | a terracotta tint and hairline; the programme's buildings stronger; faint when far out |
 | Better places nearby | a dashed petrol outline |
 | Cards (POI, building, cell, WG hover) | paper, radius 12 px, soft shadow, no tip; the text inside keeps the Atelier type |

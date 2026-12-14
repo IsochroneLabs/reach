@@ -217,6 +217,29 @@ def test_route_returns_the_geometry_and_mode() -> None:
     assert bad.status_code == 422
 
 
+def test_route_to_an_own_destination_point() -> None:
+    """N49: a point the student chose (an address) instead of a published destination."""
+    client, _, _, _ = _client()
+    r = client.post(
+        "/api/route",
+        json={"origin": [9.05, 48.52], "destination": [9.06, 48.53], "mode": "walk"},
+    )
+    assert r.status_code == 200, r.text
+    assert r.json()["properties"]["mode"] == "walk"
+    # exactly one target, and a valid one
+    for body in (
+        {"origin": [9.05, 48.52], "mode": "walk"},
+        {
+            "origin": [9.05, 48.52],
+            "destination": [9.06, 48.53],
+            "destination_id": "mensa:m1",
+            "mode": "walk",
+        },
+        {"origin": [9.05, 48.52], "destination": [190, 48.53], "mode": "walk"},
+    ):
+        assert client.post("/api/route", json=body).status_code == 422
+
+
 def test_place_routes_only_the_students_campus_sites() -> None:
     client, _, _, _ = _client()
     # biology → Morgenstelle only; Tal is in the fake database but not the student's campus

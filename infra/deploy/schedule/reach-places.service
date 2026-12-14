@@ -1,0 +1,13 @@
+# Weekly Google Maps place details crawl. Installed by hand as /etc/systemd/system/reach-places.service.
+[Unit]
+Description=reach weekly place details crawl
+Wants=docker.service
+After=docker.service network-online.target
+Requires=docker.service
+
+[Service]
+Type=oneshot
+User=reach-deploy
+ExecStart=/opt/reach/bin/places.sh
+# One request every few seconds; the first crawl of all destinations takes hours.
+TimeoutStartSec=12h

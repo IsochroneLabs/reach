@@ -11,6 +11,7 @@ import { useStore } from '../state/store'
 import { TripWindowText } from './Minutes'
 import { ProgrammePicker } from './ProgrammePicker'
 import { useToast } from './Toast'
+import { OwnPlacesEditor } from './OwnPlaces'
 
 const IMPORTANCE: Importance[] = [0, 1, 2, 3]
 const FINE_MIN = 5
@@ -410,6 +411,7 @@ export function ProfilePanel({ onClose }: { onClose?: () => void }) {
             </ul>
             <AddDestination refs={refs} />
           </div>
+          <OwnPlacesEditor />
           <AvoidedPlaces />
           <ExampleProfiles refs={refs} />
         </>

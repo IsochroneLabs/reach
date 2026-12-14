@@ -1,0 +1,10 @@
+# Daily at 04:00 Europe/Berlin (few other visitors). Persistent: a missed run after a reboot runs at boot.
+[Unit]
+Description=Run the reach listings job daily
+
+[Timer]
+OnCalendar=*-*-* 04:00:00 Europe/Berlin
+Persistent=true
+
+[Install]
+WantedBy=timers.target

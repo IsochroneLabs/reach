@@ -15,7 +15,7 @@ from typing import Annotated, Any, Literal
 from fastapi import APIRouter, Depends, HTTPException
 from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import Response
-from pydantic import BaseModel, ConfigDict, Field, field_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 from reach_api import db as q
 from reach_api.deps import Deps, deps, place_rate_limited, rate_limited
@@ -102,20 +102,37 @@ class PlaceRequest(_Body):
         return value
 
 
+def _lonlat(value: tuple[float, float], name: str) -> tuple[float, float]:
+    lon, lat = value
+    if not (-180 <= lon <= 180 and -90 <= lat <= 90):
+        raise ValueError(f"{name} must be [lon, lat] in EPSG:4326")
+    return value
+
+
 class RouteRequest(_Body):
-    """F4.5: one walk or bike route from a point to a published destination."""
+    """F4.5: one walk or bike route from a point to a published destination, or (N49) to a point
+    the student chose (an own destination: an address, kept only in the browser)."""
 
     origin: tuple[float, float]
-    destination_id: str = Field(max_length=100)
+    destination_id: str | None = Field(default=None, max_length=100)
+    destination: tuple[float, float] | None = None
     mode: Literal["walk", "bike"]
 
     @field_validator("origin")
     @classmethod
     def _origin(cls, value: tuple[float, float]) -> tuple[float, float]:
-        lon, lat = value
-        if not (-180 <= lon <= 180 and -90 <= lat <= 90):
-            raise ValueError("origin must be [lon, lat] in EPSG:4326")
-        return value
+        return _lonlat(value, "origin")
+
+    @field_validator("destination")
+    @classmethod
+    def _destination(cls, value: tuple[float, float] | None) -> tuple[float, float] | None:
+        return None if value is None else _lonlat(value, "destination")
+
+    @model_validator(mode="after")
+    def _one_target(self) -> RouteRequest:
+        if (self.destination_id is None) == (self.destination is None):
+            raise ValueError("give either destination_id or destination")
+        return self
 
 
 async def _model(d: Deps) -> Model:
@@ -438,16 +455,20 @@ async def photo(destination_id: str, photo_index: int, d: D) -> Response:
 @router.post("/route", dependencies=[Depends(rate_limited)])
 async def route(body: RouteRequest, d: D) -> dict[str, Any]:
     """Geometry of one walk or bike route (F4.5); transit has no geometry in the API yet."""
-    rows = await d.db.fetch(
-        q.Q_DESTINATION_POINT, [body.destination_id, body.destination_id, body.destination_id]
-    )
-    if not rows:
-        raise HTTPException(404, f"destination {body.destination_id} not found")
+    if body.destination is not None:
+        target = body.destination
+    else:
+        rows = await d.db.fetch(
+            q.Q_DESTINATION_POINT, [body.destination_id, body.destination_id, body.destination_id]
+        )
+        if not rows:
+            raise HTTPException(404, f"destination {body.destination_id} not found")
+        target = (float(rows[0]["lon"]), float(rows[0]["lat"]))
     profile = d.config.routing_profiles[body.mode]
     try:
         feature = await d.valhalla.route(
             body.origin,
-            (float(rows[0]["lon"]), float(rows[0]["lat"])),
+            target,
             profile.costing or "",
             costing_options(profile),
         )

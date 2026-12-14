@@ -58,6 +58,12 @@ services:
       # The API refuses to start without trusted proxies (rate limits per client, review M3).
       REACH_ENVIRONMENT: production
       CORS_ORIGIN_REGEX: ${CORS_ORIGIN_REGEX:-}
+      # LGL 3D map files under /api/lgl3d/, built by the lgl3d service (notes N48). The data
+      # folder is mounted read-only as a whole: a missing lgl3d/ subfolder must not be created
+      # by Docker as root before the lgl3d service (user reach) writes it.
+      LGL3D_DIR: /app/data/lgl3d
+    volumes:
+      - ${REACH_DATA_DIR:-/opt/reach/data}:/app/data:ro
     depends_on:
       db:
         condition: service_healthy
@@ -103,6 +109,19 @@ services:
     depends_on:
       db:
         condition: service_healthy
+
+  # LGL 3D map data (notes N48): downloads LoD2, DGM1, DOM1, DOP20 and DTK10 of the area in
+  # config `lgl3d` from LGL Open GeoData and builds the tiles into data/lgl3d (≈ 4 GB; the DOP20
+  # ZIPs are deleted after tiling). Resumable; started by infra/deploy/backend.sh until
+  # data/lgl3d/.complete exists. Peak ≈ 2 GB (terrain and buildings).
+  lgl3d:
+    <<: *pipeline-image
+    mem_limit: ${REACH_MEM_LGL3D:-3g}
+    memswap_limit: ${REACH_MEM_LGL3D:-3g}
+    entrypoint: ["python", "web/scripts/make-lgl3d.py"]
+    command: ["all", "--lgl", "/app/data/raw/lgl", "--out", "/app/data/lgl3d"]
+    volumes:
+      - ${REACH_DATA_DIR:-/opt/reach/data}:/app/data
 
   valhalla:
     <<: *hardening

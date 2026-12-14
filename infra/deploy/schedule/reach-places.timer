@@ -1,0 +1,11 @@
+# Friday 22:00 Europe/Berlin: the crawl finishes before the Sunday 03:00 refresh, which publishes it.
+# Places already in the last snapshot are not asked again, so only the first crawl takes long.
+[Unit]
+Description=Run the reach place crawl weekly
+
+[Timer]
+OnCalendar=Fri *-*-* 22:00:00 Europe/Berlin
+Persistent=true
+
+[Install]
+WantedBy=timers.target

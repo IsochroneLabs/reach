@@ -9,4 +9,6 @@
 !pipeline/src/
 !config/
 !infra/db/
+!web/scripts/make-lgl3d.py
+!web/public/basemap/illustrated/
 **/__pycache__

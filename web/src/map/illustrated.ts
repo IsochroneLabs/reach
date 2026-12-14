@@ -3,7 +3,7 @@
  * wash, houses with lit walls and stepped roofs, tree sprites, and the switch between the 3D view
  * (terrain, pitch) and the flat one. MapView.tsx calls these; they know nothing about Find or Check.
  */
-import type { GeoJSONSource, Map as MlMap, RasterTileSource } from 'maplibre-gl'
+import type { GeoJSONSource, Map as MlMap, RasterTileSource, TerrainSpecification } from 'maplibre-gl'
 
 import { MAP_3D_BEARING, MAP_3D_PITCH, MAP_3D_ZOOM_IN } from '../settings'
 import { fitWash, tree, wash, washTile, type WashCell, type WashField } from './art'
@@ -100,6 +100,23 @@ export function addHousesAndTrees(m: MlMap, buildings: FC, trees: FC) {
     return
   }
   m.addSource('buildings', { type: 'geojson', data: buildings as never })
+  // 2D: the houses as plain footprints (setHouseView), no walls, shadows or trees
+  m.addLayer(
+    {
+      id: 'footprints',
+      type: 'fill',
+      source: 'buildings',
+      minzoom: 13.5,
+      filter: ['==', ['get', 'part'], 'wall'],
+      layout: { visibility: 'none' },
+      paint: {
+        'fill-color': ['case', ['==', ['get', 'landmark'], 1], '#E4D6BD', '#E9E2D6'],
+        'fill-outline-color': '#C2B7A5',
+        'fill-opacity': ['interpolate', ['linear'], ['zoom'], 13.5, 0, 14.5, 1],
+      },
+    },
+    m.getLayer('university-fill') ? 'university-fill' : undefined,
+  )
   // soft ground shadow of every house, away from the light (south-west → north-east); draped, so
   // it sits below the routes and outlines that MapView adds before it
   const below = m.getLayer('university-fill') ? 'university-fill' : undefined
@@ -167,6 +184,19 @@ export function addHousesAndTrees(m: MlMap, buildings: FC, trees: FC) {
   m.addLayer({ id: 'trees', type: 'symbol', source: 'trees', minzoom: 14.8, layout: layout(1) })
 }
 
+/** Houses and trees drawn in 3D (walls, roofs, their shadow, tree sprites). */
+const HOUSES_3D = ['walls', 'roofs', 'house-shadow', 'trees', 'trees-sparse']
+
+/**
+ * 3D: the houses with walls, roofs and shadow, and the trees; 2D: only the house footprints,
+ * so the plain map stays quiet when zoomed in. `houses` = the Houses switch.
+ */
+export function setHouseView(m: MlMap, view: MapViewMode, houses: boolean) {
+  const show = (id: string, on: boolean) => m.getLayer(id) && m.setLayoutProperty(id, 'visibility', on ? 'visible' : 'none')
+  for (const id of HOUSES_3D) show(id, view === '3d' && (houses || id.startsWith('trees')))
+  show('footprints', view !== '3d' && houses)
+}
+
 // ---- names of hills and rivers ------------------------------------------------------------------
 
 export interface LandLabel {
@@ -203,10 +233,26 @@ export function trackZoomClasses(m: MlMap) {
 
 // ---- view ---------------------------------------------------------------------------------------
 
-/** 3D: terrain and an oblique camera; flat: no terrain, seen from above. */
-export function applyView(m: MlMap, view: MapViewMode, animate: boolean) {
+/**
+ * 3D: terrain and an oblique camera; flat: no terrain, seen from above. `terrain` replaces the
+ * illustrated relief (Real 3D: LGL DGM1 at exaggeration 1, lgl3d.ts).
+ */
+/** The drawn map's elevation layers: tint, hill shading and contour lines (3D only). */
+const RELIEF_LAYERS = ['relief-tint', 'hillshade', 'contour', 'contour-index']
+/** The city's land cover fills (style.ts `land('base')`). */
+const LAND_LAYERS = ['farmland', 'meadow', 'orchard', 'park', 'residential', 'forest']
+
+export function applyView(m: MlMap, view: MapViewMode, animate: boolean, terrain?: TerrainSpecification) {
   if (!m.getSource('dem')) return // a custom BASEMAP_STYLE without relief stays flat
-  m.setTerrain(view === '3d' ? { source: 'dem', exaggeration: TERRAIN_EXAGGERATION } : null)
+  // 2D is the plain map: no elevation drawn into it (Rico, 9 Dec 2026: "ohne Krickeleien")
+  for (const id of RELIEF_LAYERS) {
+    if (m.getLayer(id)) m.setLayoutProperty(id, 'visibility', view === '3d' ? 'visible' : 'none')
+  }
+  // the watercolour textures of the land fade when zoomed in on the flat map
+  const fade = view === '3d' ? 1 : ['interpolate', ['linear'], ['zoom'], 14, 1, 17, 0.4]
+  for (const id of LAND_LAYERS) if (m.getLayer(id)) m.setPaintProperty(id, 'fill-opacity', fade as never)
+  if (m.getLayer('paper')) m.setPaintProperty('paper', 'background-opacity', fade as never)
+  m.setTerrain(view === '3d' ? (terrain ?? { source: 'dem', exaggeration: TERRAIN_EXAGGERATION }) : null)
   // tilting shows more of the land in the distance, so come closer when tilting, back when flat
   const flatNow = m.getPitch() < 5
   const shift = view === '3d' && flatNow ? MAP_3D_ZOOM_IN : view === 'flat' && !flatNow ? -MAP_3D_ZOOM_IN : 0

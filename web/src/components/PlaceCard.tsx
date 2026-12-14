@@ -10,6 +10,8 @@ import type { Place } from '../state/profile'
 import { useAvoided } from '../state/avoid'
 import { useStore } from '../state/store'
 import { DataNote } from './DataNote'
+import { OwnTrips } from './OwnPlaces'
+import { useOwnTrips } from '../remote/ownTrips'
 import { FitBadge } from './FindResults'
 import { TripWindowText } from './Minutes'
 import { Reasons } from './Reasons'
@@ -224,6 +226,7 @@ export function PlaceCard({ place, cell }: { place: Place; cell: CellState }) {
   const rank = useRank(detail?.fit)
   const modes: Mode[] = refs.kind === 'ok' ? refs.refs.meta.modes : ['walk', 'bike', 'transit']
   const name = placeName(place, t)
+  const own = useOwnTrips(place.point)
 
   return (
     <article className={`card place-card${cell.kind === 'ok' && cell.stale ? ' dim' : ''}`} data-testid="place" aria-busy={cell.kind === 'loading'}>
@@ -280,6 +283,7 @@ export function PlaceCard({ place, cell }: { place: Place; cell: CellState }) {
           {detail.reasons && detail.reasons.length > 0 && <Reasons reasons={detail.reasons} />}
           <RentInput place={place} />
           <TripsTable detail={detail} modes={modes} />
+          <OwnTrips trips={own.trips} />
           <div className="place-actions">
             <button
               type="button"

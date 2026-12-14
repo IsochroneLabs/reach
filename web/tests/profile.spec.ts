@@ -120,3 +120,23 @@ test('favourite supermarkets and a sport category: reasons, map and link', async
   await expect(page.getByTestId('dest-sport:tennis')).toBeVisible()
   await expect(page.getByTestId('dest-grocery').getByText('Lidl', { exact: true }).first()).toBeVisible()
 })
+
+test('an own destination (any address) shows its walk and bike times for the open WG', async ({ page }) => {
+  await openProfile(page)
+  const own = page.getByTestId('own-places')
+  await own.getByRole('combobox').fill('hechinger')
+  await own.getByRole('option', { name: 'Hechinger Straße 12, Tübingen' }).click()
+  await expect(own.getByRole('listitem')).toHaveText(/Hechinger Straße 12/)
+  // the open WG lists it with a time on foot and by bike (live routes, not in the fit)
+  const detail = page.getByTestId('listing-detail')
+  if (!(await detail.isVisible())) await page.getByRole('tab', { name: 'Results' }).click()
+  const trips = detail.getByTestId('own-trips')
+  await expect(trips).toContainText('Hechinger Straße 12')
+  await expect(trips).toContainText(/\d+ min/)
+  await expect(trips).toContainText('time only, not part of the fit')
+  // kept after a reload, removed with its button
+  await page.reload()
+  await openProfile(page)
+  await page.getByTestId('own-places').getByRole('button', { name: 'Remove Hechinger Straße 12' }).click()
+  await expect(page.getByTestId('own-places').getByRole('listitem')).toHaveCount(0)
+})

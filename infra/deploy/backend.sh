@@ -57,6 +57,13 @@ case "$command" in
       "${compose[@]}" run --rm --no-deps --pull never migrate
     fi
     "${compose[@]}" up -d --no-deps --pull never --wait --wait-timeout 180 api "${routers[@]}"
+    # LGL 3D map data (notes N48): built once in the background (hours; resumable, one run at a
+    # time); the map uses it as soon as parts are there and works without it
+    # (the rollback drill sets REACH_LGL3D_BUILD=0: it must not download 19 GB)
+    if [[ $command == activate && ${REACH_LGL3D_BUILD:-1} == 1 && ! -f $REACH_DATA_DIR/lgl3d/.complete ]]; then
+      "${compose[@]}" run -d --rm --no-deps --pull never --name "$project-lgl3d-$(date +%s)" lgl3d \
+        || echo "LGL 3D data job not started (it may already run)." >&2
+    fi
     ;;
   stop-api)
     "${compose[@]}" stop api

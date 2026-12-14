@@ -333,10 +333,9 @@ access when SSH is locked out.
    `target=production` and the full SHA of the last verified S1.5-or-later release.
    If a first release fails, correct the root cause and re-run it. Reboot recovery, scheduled
    refresh and backups follow in S3.1 and S3.2.
-   With the scheduled refresh, the listings job `make listings` runs daily at night (03:30
-   Europe/Berlin, few other visitors on the site) under the same `flock`; a non-zero exit
-   (3 = blocked, partial snapshot published) reaches the team through `FAILURE_WEBHOOK_URL`
-   (notes N39).
+   The listings job runs daily at 04:00 Europe/Berlin under the same `flock` (see Scheduled jobs
+   below); a non-zero exit (3 = blocked, partial snapshot published) reaches the team through
+   `FAILURE_WEBHOOK_URL` (notes N39).
 
 ### Pipeline on the server
 
@@ -349,10 +348,195 @@ REACH_RELEASE_SHA=$sha docker compose --project-name reach --env-file /opt/reach
   -f "/opt/reach/releases/$sha/compose.prod.yaml" --profile pipeline run --rm pipeline <stage>
 ```
 
-The Makefile's Docker targets (`up`, `refresh`, the tile and graph builds) drive `compose.yaml`
-and refuse to run with `REACH_ENVIRONMENT=production` (security review M9). The tile and graph
-builds have no production service yet, so the scheduled refresh (S3.1) needs a `refresh` on
-`compose.prod.yaml` before it can run here (notes N44).
+The Makefile's Docker targets drive `compose.yaml` and refuse to run with
+`REACH_ENVIRONMENT=production` (security review M9). For the first refresh, the VPS operator
+runs the sequence below over admin SSH as `reach-deploy` (`sudo -iu reach-deploy`).
+Keep the deployment idle for the duration of the refresh. The builders use the same pinned
+images as the running release and write into staging directories. Only the routing services
+are recreated. The pipeline uses the existing `pipeline_write` role and `publish` switches
+`current` after result validation succeeds. The citywide input validation in the first
+production run reached 5,862 MB peak RSS, so the sequence gives that stage a 7 GB container
+limit using the existing Compose override.
+
+Run this in Bash from a persistent server-side session with output redirected to a log. The
+citywide routing computation can take several hours. Keep the UTC run ID printed at the start.
+If the SSH session drops, check the one-off pipeline container and wait for any active stage to
+finish. When `travel_times/manifest.json` reports `ok`, continue with `validate_results`,
+the routing-service restarts, `publish`, and `cleanup` for that run ID. For an earlier
+interruption, set `REACH_RUN_ID` to the original ID before rerunning the sequence. The pipeline
+reuses completed stages when their inputs match.
+
+```bash
+set -euo pipefail
+test "$(id -un)" = reach-deploy
+root=/opt/reach
+cd "$root"
+export REACH_DATA_DIR="$root/data"
+read -r REACH_RELEASE_SHA _ < "$root/verified-release"
+[[ $REACH_RELEASE_SHA =~ ^[0-9a-f]{40}$ ]]
+export REACH_RELEASE_SHA
+release="$root/releases/$REACH_RELEASE_SHA"
+compose=(docker compose --project-name reach --env-file "$root/.env"
+  -f "$release/compose.prod.yaml" --profile pipeline --profile routing)
+exec 9>"$root/refresh.lock"
+flock -n 9
+
+run_id=${REACH_RUN_ID:-$(date -u +%Y%m%dT%H%M%SZ)}
+[[ $run_id =~ ^[0-9]{8}T[0-9]{6}Z$ ]]
+run_dir="$REACH_DATA_DIR/runs/$run_id"
+printf 'Refresh run %s, release %s\n' "$run_id" "$REACH_RELEASE_SHA"
+stage() {
+  # Match the host owner's UID so the same files are writable by the operator and the pipeline.
+  "${compose[@]}" run --rm --no-deps -T --interactive=false \
+    --user "$(id -u):$(id -g)" pipeline "$@" --run-id "$run_id"
+}
+stage acquire
+REACH_MEM_PIPELINE=7g stage validate
+stage tiles check
+valhalla_dir="$REACH_DATA_DIR/valhalla"
+flag="$run_dir/tiles/rebuild_needed"
+if [[ -f $flag ]]; then
+  # Read only the fields needed by the host. PBF in the flag is relative to the pipeline container.
+  bbox=$(sed -n 's/^BBOX=//p' "$flag")
+  elevation=$(sed -n 's/^ELEVATION=//p' "$flag")
+  fingerprint=$(sed -n 's/^SHA256=//p' "$flag")
+  [[ $fingerprint =~ ^[0-9a-f]{64}$ ]]
+  [[ $elevation == true && -n $bbox ]]
+  valhalla_image=$("${compose[@]}" config --images valhalla)
+  mkdir -p "$valhalla_dir/build" "$valhalla_dir/elevation"
+  ln -f "$run_dir/validate/routing.osm.pbf" "$valhalla_dir/build/routing.osm.pbf"
+  time docker run --rm --memory 5g --memory-swap 5g \
+    -v "$release/config:/valhalla/config:ro" \
+    -v "$valhalla_dir/build:/data/valhalla" \
+    -v "$valhalla_dir/elevation:/data/valhalla/elevation" \
+    --entrypoint sh "$valhalla_image" -euc '
+      valhalla_build_elevation -b "$1" -o /data/valhalla/elevation -p 2
+      rm -rf /data/valhalla/tiles
+      valhalla_build_tiles -c /valhalla/config/valhalla.json /data/valhalla/routing.osm.pbf
+      valhalla_build_extract -c /valhalla/config/valhalla.json -O
+      rm -rf /data/valhalla/tiles
+      printf "Tile builder peak bytes: "
+      cat /sys/fs/cgroup/memory.peak 2>/dev/null || echo unavailable
+    ' sh "$bbox"
+  test -s "$valhalla_dir/build/valhalla_tiles.tar"
+  if [[ -f $valhalla_dir/valhalla_tiles.tar ]]; then
+    cp -p "$valhalla_dir/valhalla_tiles.tar" "$valhalla_dir/valhalla_tiles.prev.tar"
+  fi
+  mv -f "$valhalla_dir/build/valhalla_tiles.tar" "$valhalla_dir/valhalla_tiles.tar"
+  "${compose[@]}" up -d --no-deps --force-recreate --wait valhalla
+  printf '%s\n' "$fingerprint" > "$valhalla_dir/tiles_source.sha256"
+else
+  "${compose[@]}" up -d --no-deps --wait valhalla
+fi
+stage tiles verify
+
+stage transit prepare
+otp_dir="$REACH_DATA_DIR/otp"
+otp_build="$run_dir/transit"
+otp_image=$("${compose[@]}" config --images otp)
+mkdir -p "$otp_dir"
+time docker run --rm --network none --memory 4g --memory-swap 4g \
+  -e JAVA_OPTS=-Xmx3g -v "$otp_build:/var/opentripplanner" "$otp_image" --build --save
+test -s "$otp_build/graph.obj"
+if [[ -f $otp_dir/graph.obj ]]; then
+  cp -p "$otp_dir/graph.obj" "$otp_dir/graph.prev.obj"
+  cp "$otp_dir/router-config.json" "$otp_dir/router-config.prev.json"
+fi
+cp "$otp_build/router-config.json" "$otp_dir/router-config.json"
+mv -f "$otp_build/graph.obj" "$otp_dir/graph.obj"
+"${compose[@]}" up -d --no-deps --force-recreate --wait otp
+stage transit verify
+stage travel_times
+stage validate_results
+
+# Reset routing worker memory before loading PostGIS; the routing artifacts stay mounted.
+"${compose[@]}" restart valhalla otp
+"${compose[@]}" up -d --no-deps --wait valhalla otp
+read -r verified_sha _ < "$root/verified-release"
+[[ $verified_sha == "$REACH_RELEASE_SHA" ]]
+stage publish
+stage cleanup
+```
+
+Keep the manifests and both validation reports under
+`/opt/reach/data/runs/<run_id>/`. Verify that the public `/api/meta` reports that run ID
+and returns bounds, that `/api/programmes`, `/api/campus-sites` and
+`/api/destination-types` return 200, and that a real fit and cell request succeed.
+Open the live frontend and verify that it renders the map and fit results. Scheduling and
+automated recovery remain part of S3.1 and S3.2.
+
+The first production dataset required more than the default 1 GiB API container limit
+when the API loaded the citywide model. Recreating only `api` on the same release with
+`REACH_MEM_API=3g` restored service. Set that non-secret limit in the server's environment
+for subsequent deployments. A one-off Compose override applies to the recreated container and
+must be supplied again when a later deployment recreates it.
+
+### Scheduled jobs (extension plan F4.9, with S3.1)
+
+Four jobs run from systemd timers, in the pipeline image of the verified release and under
+the same `/opt/reach/refresh.lock` as the refresh (a job that finds the lock held skips its run):
+
+| Unit | When (Europe/Berlin) | What |
+|---|---|---|
+| `reach-sources` | Sunday 01:00 | `alma crawl`, `uni_buildings crawl`, `alma_courses crawl`: pages already on disk are reused, so a normal week costs a few requests; a new semester starts when `alma.semester` and `alma.reference_week` change in `config/config.yaml` |
+| `reach-refresh` | Sunday 03:00 | `refresh.sh`: the refresh sequence of "Pipeline on the server" (acquire OSM, GTFS and Zensus, validate, tiles, transit, travel times, result validation, `publish`, `cleanup`); `current` only switches after result validation passed, a failed run leaves the live data untouched |
+| `reach-places` | Friday 22:00 | `places.sh`: Google Maps place details of the latest run's destinations (N38, N40) into `data/places/`. The Sunday refresh publishes them; places already in the last snapshot are not asked again |
+| `reach-listings` | daily 04:00 | WG-Gesucht crawl and publish, same steps as `make listings` (exit 3 = blocked, partial snapshot published) |
+
+All scripts report failures through `FAILURE_WEBHOOK_URL`. They are installed by hand, like
+`backend.sh` and `ssh-gate.sh`, and are not part of the deploy checksums:
+
+```bash
+sudo install -d -o reach-deploy -g reach-deploy /opt/reach/bin
+sudo install -m 0755 -o reach-deploy -g reach-deploy infra/deploy/schedule/listings.sh infra/deploy/schedule/sources.sh infra/deploy/schedule/refresh.sh infra/deploy/schedule/places.sh /opt/reach/bin/
+sudo install -m 0644 infra/deploy/schedule/reach-*.service infra/deploy/schedule/reach-*.timer /etc/systemd/system/
+sudo systemctl daemon-reload
+sudo systemctl enable --now reach-refresh.timer reach-sources.timer reach-places.timer reach-listings.timer
+systemctl list-timers 'reach-*'
+```
+
+Logs: `journalctl -u reach-refresh.service`, `-u reach-sources.service`, `-u reach-places.service` and `-u reach-listings.service`.
+
+- **Listings:** enable `reach-listings.timer` only after the permission request to SMP GmbH & Co.
+  KG (appendix A of the extension plan, notes N20) has been sent.
+- **Alma and buildings:** the crawls only fetch raw pages into `data/raw/`. The reviewed tables
+  `config/campus_buildings.csv`, `config/programmes.csv` and `config/university_buildings.csv` are
+  still rebuilt with `programmes build` and `uni_buildings build` and committed after review
+  (notes N30, N31). Alma's `robots.txt` disallows crawlers other than Googlebot; the team crawls
+  it politely anyway (N24).
+- **Places:** `place_media.enabled` is on in `config.yaml` (12 Dec 2026, notes N43): the crawl runs
+  on Friday night, the Sunday refresh loads the snapshots with `publish`, and the API serves the
+  photos, ratings, opening hours and addresses. Google's terms forbid the scraping and the photos
+  belong to the people who took them (N33, N38). Setting it to `false` stops the crawl, the
+  publication and the API output at once.
+- **Refresh:** the first production run took about 11 hours, so the other jobs skip their run while
+  it holds the lock. Keep `refresh.sh` in sync with the runbook sequence above; it is S3.1 and is
+  untested on the server until the timer is enabled once by Rico or Socke.
+
+### LGL 3D map data on the server (architecture O28, notes N48)
+
+After each production deploy `backend.sh activate` starts the `lgl3d` service in the background
+until `/opt/reach/data/lgl3d/.complete` exists. It downloads LoD2, DGM1, DOM1, DTK10 and, ZIP by
+ZIP, the DOP20 of the area in config `lgl3d` from opengeodata.lgl-bw.de into
+`/opt/reach/data/raw/lgl/` (≈ 19 GB in total, the DOP20 ZIPs deleted after tiling, every SHA-256
+kept in `raw/lgl/manifest.json`) and builds the tiles into `/opt/reach/data/lgl3d/` (≈ 4 GB). It
+takes a few hours (measured on a laptop: terrain and buildings 17 min, DOM1 25 min, DOP20 ≈ 1 min
+per ZIP, DTK10 and trees a few minutes; not measured on the VPS) and peaks at ≈ 2 GB. It is
+resumable: a finished step leaves `lgl3d/.done/<step>`, a second run waits for none and exits
+while one runs (lock file). The API serves the folder under `/api/lgl3d/` as it grows; the map
+shows the LGL layers once `manifest.json` is there and stays the illustrated map until then.
+
+```sh
+# progress
+docker ps --filter name=reach-lgl3d; ls /opt/reach/data/lgl3d/.done
+docker logs --tail 20 "$(docker ps -q --filter name=reach-lgl3d | head -1)"
+# start it by hand (same as the deploy does), or again after a failure
+sha=$(cut -d' ' -f1 /opt/reach/verified-release)
+REACH_RELEASE_SHA=$sha REACH_DATA_DIR=/opt/reach/data docker compose --project-name reach \
+  --env-file /opt/reach/.env -f "/opt/reach/releases/$sha/compose.prod.yaml" \
+  --profile pipeline run -d --rm --no-deps lgl3d
+# rebuild from scratch: delete /opt/reach/data/lgl3d (keeps the downloads in raw/lgl)
+```
 
 An outage of the VPS (netcup maintenance or failure) takes the API offline. The Worker remains available and
 the application shows that the API is unreachable.

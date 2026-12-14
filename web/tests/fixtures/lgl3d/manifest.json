@@ -1,0 +1,211 @@
+{
+ "generated_by": "web/scripts/make-lgl3d.py",
+ "generated_at": "2026-12-07T18:04:01Z",
+ "licence": "Datenlizenz Deutschland – Namensnennung – Version 2.0",
+ "attribution": "Datenquelle: LGL, www.lgl-bw.de, dl-de/by-2-0",
+ "licence_files": [],
+ "crs": {
+  "position": "EPSG:25832 (ETRS89 / UTM 32N)",
+  "height": "DHHN2016 (NHN)",
+  "lod2_srsName": "urn:adv:crs:ETRS89_UTM32*DE_DHHN2016_NH",
+  "dgm1": "ETRS89_UTM32/DE_DHHN2016_NH"
+ },
+ "data_date": {
+  "lod2_delivery": [],
+  "dgm1_aktualitaet": [
+   "2020-01-16"
+  ],
+  "dgm1_genauigkeit_m": [
+   "0.15"
+  ]
+ },
+ "sources": [
+  {
+   "file": "lod2/LoD2_32_503_5372_2_bw.zip",
+   "url": "fixture",
+   "bytes": 68552,
+   "sha256": "af125edd954759bee96f7339645e3043ed5015672c9cbeb0dbc478d951f14561",
+   "fetched_at": "fixture"
+  },
+  {
+   "file": "dgm1/dgm1_32_503_5372_2_bw.zip",
+   "url": "fixture",
+   "bytes": 35460,
+   "sha256": "a13170ab8a564619fe0bd528ab5210a181ee52e7095f365263fe10548fbee6de",
+   "fetched_at": "fixture"
+  }
+ ],
+ "area": {
+  "utm": [
+   504180.0,
+   5372740.0,
+   504220.0,
+   5372770.0
+  ],
+  "lnglat": [
+   [
+    9.0565931,
+    48.5077628
+   ],
+   [
+    9.0571347,
+    48.5077625
+   ],
+   [
+    9.057135,
+    48.5080324
+   ],
+   [
+    9.0565934,
+    48.5080327
+   ]
+  ]
+ },
+ "origin_lnglat": [
+  9.0565931,
+  48.5077628
+ ],
+ "dem": {
+  "tileSize": 512,
+  "encoding": "terrarium",
+  "minzoom": 13,
+  "maxzoom": 12,
+  "ranges": {},
+  "bbox": [
+   9.056593,
+   48.507763,
+   9.057135,
+   48.508033
+  ],
+  "tiles": 0,
+  "bytes": 0,
+  "fallback_pixels": 0
+ },
+ "tiles": [
+  {
+   "file": "b/504_5372.bin",
+   "origin": [
+    504000.0,
+    5372000.0
+   ],
+   "bbox": [
+    9.056744,
+    48.507843,
+    9.056988,
+    48.507958
+   ],
+   "buildings": 3,
+   "triangles": 136,
+   "bytes": 4736,
+   "float32_max_error_m": 2.9296614229679108e-05,
+   "lnglat_fit_max_error_m": 1.4915363759526875e-05
+  }
+ ],
+ "labels": {
+  "function": {
+   "31001_1000": "Wohngebäude",
+   "31001_1010": "Wohnhaus",
+   "31001_1020": "Wohnheim",
+   "31001_1024": "Studenten-, Schülerwohnheim",
+   "31001_1100": "Gemischt genutztes Gebäude mit Wohnen",
+   "31001_1120": "Wohngebäude mit Handel und Dienstleistungen",
+   "31001_1121": "Wohn- und Verwaltungsgebäude",
+   "31001_1122": "Wohn- und Bürogebäude",
+   "31001_1123": "Wohn- und Geschäftsgebäude",
+   "31001_1130": "Wohngebäude mit Gewerbe und Industrie",
+   "31001_1131": "Wohn- und Betriebsgebäude",
+   "31001_1210": "Land- und forstwirtschaftliches Wohngebäude",
+   "31001_1220": "Land- und forstwirtschaftliches Wohn- und Betriebsgebäude",
+   "31001_1313": "Gartenhaus",
+   "31001_2000": "Gebäude für Wirtschaft oder Gewerbe",
+   "31001_2010": "Gebäude für Handel und Dienstleistungen",
+   "31001_2020": "Bürogebäude",
+   "31001_2030": "Kreditinstitut",
+   "31001_2050": "Geschäftsgebäude",
+   "31001_2071": "Hotel, Motel, Pension",
+   "31001_2081": "Gaststätte, Restaurant",
+   "31001_2100": "Gebäude für Produktion",
+   "31001_2112": "Betriebsgebäude",
+   "31001_2120": "Gebäude für Handwerk",
+   "31001_2140": "Gebäude für Vorratshaltung",
+   "31001_2143": "Lagerhalle, Lagerschuppen, Lagerhaus",
+   "31001_2460": "Gebäude zum Parken",
+   "31001_2461": "Parkhaus",
+   "31001_2463": "Garage",
+   "31001_2500": "Gebäude zur Versorgung",
+   "31001_2523": "Umformer",
+   "31001_2700": "Gebäude für Land- und Forstwirtschaft",
+   "31001_2720": "Land- und forstwirtschaftliches Betriebsgebäude",
+   "31001_2721": "Scheune",
+   "31001_2723": "Schuppen",
+   "31001_2724": "Stall",
+   "31001_2740": "Treibhaus, Gewächshaus",
+   "31001_3000": "Gebäude für öffentliche Zwecke",
+   "31001_3010": "Verwaltungsgebäude",
+   "31001_3020": "Gebäude für Bildung und Forschung",
+   "31001_3021": "Allgemein bildende Schule",
+   "31001_3022": "Berufsbildende Schule",
+   "31001_3023": "Hochschulgebäude (Fachhochschule, Universität)",
+   "31001_3024": "Forschungsinstitut",
+   "31001_3030": "Gebäude für kulturelle Zwecke",
+   "31001_3031": "Schloss",
+   "31001_3032": "Theater, Oper",
+   "31001_3034": "Museum",
+   "31001_3037": "Bibliothek, Bücherei",
+   "31001_3038": "Burg, Festung",
+   "31001_3040": "Gebäude für religiöse Zwecke",
+   "31001_3041": "Kirche",
+   "31001_3043": "Kapelle",
+   "31001_3044": "Gemeindehaus",
+   "31001_3048": "Kloster",
+   "31001_3050": "Gebäude für Gesundheitswesen",
+   "31001_3051": "Krankenhaus",
+   "31001_3053": "Ärztehaus, Poliklinik",
+   "31001_3060": "Gebäude für soziale Zwecke",
+   "31001_3065": "Kinderkrippe, Kindergarten, Kindertagesstätte",
+   "31001_3071": "Polizei",
+   "31001_3072": "Feuerwehr",
+   "31001_3091": "Bahnhofsgebäude",
+   "31001_3200": "Gebäude für Erholungszwecke",
+   "31001_3210": "Gebäude für Sportzwecke",
+   "31001_3211": "Sport-, Turnhalle",
+   "31001_3221": "Hallenbad",
+   "51009_1610": "Überdachung",
+   "53001_1800": "Brücke"
+  },
+  "roof": {
+   "1000": "Flachdach",
+   "2100": "Pultdach",
+   "2200": "Versetztes Pultdach",
+   "3100": "Satteldach",
+   "3200": "Walmdach",
+   "3300": "Krüppelwalmdach",
+   "3400": "Mansardendach",
+   "3500": "Zeltdach",
+   "3600": "Kegeldach",
+   "3700": "Kuppeldach",
+   "3800": "Sheddach",
+   "3900": "Bogendach",
+   "4000": "Turmdach",
+   "5000": "Mischform",
+   "9999": "Sonstiges (unbekannt)"
+  }
+ },
+ "counts": {
+  "buildings": 3,
+  "units": 3,
+  "units_roof_9999": 1,
+  "polygons": 52,
+  "triangles": 136,
+  "vertices": 72
+ },
+ "bytes": {
+  "dem": 0,
+  "buildings": 4736
+ },
+ "run": {
+  "seconds": 0.4,
+  "dem_seconds": 0.3,
+  "peak_rss_mb": 134
+ }
+}

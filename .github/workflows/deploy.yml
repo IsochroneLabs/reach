@@ -138,6 +138,8 @@ jobs:
         env:
           VITE_BUILD_SHA: ${{ needs.resolve.outputs.sha }}
           VITE_API_BASE: ${{ vars.PREVIEW_API_BASE }}
+          # the LGL 3D map from the API's /api/lgl3d/ (architecture O28)
+          VITE_LGL3D: "1"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: web-preview-dist
@@ -239,6 +241,8 @@ jobs:
         env:
           VITE_BUILD_SHA: ${{ needs.resolve.outputs.sha }}
           VITE_API_BASE: ${{ vars.API_BASE }}
+          # the LGL 3D map from the API's /api/lgl3d/ (architecture O28)
+          VITE_LGL3D: "1"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: web-dist

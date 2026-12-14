@@ -75,7 +75,8 @@ jobs:
 
   web:
     runs-on: ubuntu-24.04
-    timeout-minutes: 15
+    # the 3D map tests run on software WebGL (no GPU on the runner): about 20 minutes in all
+    timeout-minutes: 30
     defaults:
       run:
         working-directory: web

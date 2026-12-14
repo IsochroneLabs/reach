@@ -1,6 +1,6 @@
 # Methodology — reach
 
-> **Status:** v1.6-draft (27 Nov 2026). Binding definition of **what** is computed: origins,
+> **Status:** v1.7-draft (9 Dec 2026). Binding definition of **what** is computed: origins,
 > destinations, modes, trip windows, travel times, the fit, explanations and validation.
 > [`architecture.md`](architecture.md) describes **how**. Every change bumps the version and adds
 > a line to the [Change log](#change-log). **[OPEN]** items are decided before the related code;
@@ -253,6 +253,15 @@ fact; a missing value stays as a visible gap in brackets; mention only hobbies t
 the text is generated in the browser and never sent to the server. An LLM-generated variant is a
 plan, not part of this methodology until it is decided.
 
+## 8.3 Own destinations
+
+The student may add up to five own destinations: any address of the address search (work,
+friends, a club). There are no times per cell for them, so they **do not enter the fit** (like
+the rent, M4). For a listing and for a place in *Check* the app shows the walk and bike time to
+each of them from one live Valhalla route per mode (the same profiles as §4, no trip window, no
+transit yet) and draws the routes. They are kept only in the browser (`localStorage`); the
+address leaves it only as the target point of the live route request, which is not logged.
+
 ## 9. Relation to classic accessibility measures
 
 Cumulative-opportunity measures count destinations within a fixed time (e.g. the "15-minute
@@ -307,6 +316,7 @@ Settled:
 
 | Version | Date | Change | Why |
 |---|---|---|---|
+| v1.7-draft | 2026-12-09 | §8.3 own destinations: any address, walk and bike time by live route, not in the fit, browser only | Rico, 9 Dec 2026: "Suchleiste … locations hinzufügen", chosen "any address as a destination" knowing it cannot enter the fit (notes N49) |
 | v1.6-draft | 2026-11-27 | §3.2 rewritten: campus sites are teaching buildings (official buildings within 60 m merged) grouped into areas; programmes are Alma's real programmes (degree + subject); compulsory courses from each course's modules and programmes (detail page), hours per parallel group; no semester (Alma gives none); default mix split over an area's buildings by hours; overrides in `programme_overrides` | Juju, 27 Nov 2026: "WiWi is Mohlstraße, Nauklerstraße, Kupferbau, Neue Aula, not the whole Tal"; module-prefix patterns and 14 programme groups gave wrong buildings (notes N31) |
 | v1.5-draft | 2026-11-27 | Weekly travel time and trips per week removed (§3 table, §6 step 4, worked example, §8.1); §3.2 step 2: Alma buildings are mapped to the university's official address list and from there to the nearest campus site; new sites Altstadt and Cyber Valley | Juju, 27 Nov 2026: the weekly time was "a pointless feature"; students were sent to the Tal although Medicine, Data Science and parts of Computer Science teach elsewhere (notes N30) |
 | v1.4-draft | 2026-11-27 | §6 settled (M1): formula as proposed with *a* = 1.25, *p* = 4 from config, unreachable = 0, worked example with two cells | Juju confirmed the proposal on 27 Nov 2026 so that the fit API (S1.10) can be built |
