@@ -1,6 +1,6 @@
 [project]
 name = "reach"
-version = "0.2.0"
+version = "0.2.1"
 description = "reach: where to live in Tübingen as a student, by own everyday trips (DS500 course project) — uv workspace root"
 readme = "README.md"
 requires-python = ">=3.12"
