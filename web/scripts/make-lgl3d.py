@@ -1813,6 +1813,15 @@ def run_all(args: argparse.Namespace) -> None:
     done = out / ".done"
     done.mkdir(exist_ok=True)
     t0 = time.time()
+    # a new area (config `lgl3d`) redoes every step; downloads already there are kept (N50)
+    cfg, _ = lgl_config(Path(args.config))
+    area = done / "area.json"
+    if area.exists() and json.loads(area.read_text()) != cfg["area_km"]:
+        log.info("area changed from %s to %s: building again", area.read_text(), cfg["area_km"])
+        for marker in done.iterdir():
+            marker.unlink()
+        (out / ".complete").unlink(missing_ok=True)
+    area.write_text(json.dumps(cfg["area_km"]))
 
     def step(name: str, fn) -> None:
         if (done / name).exists():

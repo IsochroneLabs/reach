@@ -365,11 +365,12 @@ download:
 
 # 3D map data from LGL Open GeoData (notes N46-N48): LoD2, DGM1, DOM1, DOP20 and DTK10 of this
 # area, built by web/scripts/make-lgl3d.py (`all` on the server) and served by the API under
-# /api/lgl3d/. area_km: E0 N0 E1 N1 in EPSG:25832 kilometres (the illustrated map's bbox);
+# /api/lgl3d/. area_km: E0 N0 E1 N1 in EPSG:25832 kilometres;
 # licence dl-de/by-2-0, attribution "Datenquelle: LGL, www.lgl-bw.de".
 lgl3d:
   base_url: https://opengeodata.lgl-bw.de/data
-  area_km: [493, 5366, 511, 5382]
+  # the illustrated map's bbox plus one 2 km tile all round, so its edges have data (N50)
+  area_km: [491, 5364, 513, 5384]
 
 # Valhalla tile build and `tiles verify` (archive): golden pair Marktplatz → Schloss Hohentübingen.
 tiles:
