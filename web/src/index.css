@@ -42,6 +42,8 @@
   --motion-fade: 220ms;
   --motion-pulse: 380ms;
   --motion-rubber: 420ms;
+  --motion-pop: 260ms;
+  --motion-zoom: 650ms;
   --header-h: 56px;
   /* aliases kept for components written before F1.2 */
   --bg: var(--paper);
@@ -802,7 +804,7 @@ dialog.about::backdrop { background: rgb(17 17 17 / 40%); }
 @media (prefers-reduced-motion: reduce) {
   :root {
     --motion: 0ms; --motion-press: 0ms; --motion-expand: 0ms; --motion-flip: 0ms; --motion-slide: 0ms;
-    --motion-fade: 0ms; --motion-pulse: 0ms; --motion-rubber: 0ms;
+    --motion-fade: 0ms; --motion-pulse: 0ms; --motion-rubber: 0ms; --motion-pop: 0ms; --motion-zoom: 0ms;
   }
   *, *::before, *::after {
     animation-duration: 0.01ms !important; animation-iteration-count: 1 !important;
@@ -980,3 +982,24 @@ dialog.about[open]::backdrop { opacity: 1; }
 
 /* the importance is named by the group the row sits in; the dots keep their names for screen readers */
 .importance-text { display: none; }
+
+/* map cards unfold out of their pin and fold back into it (the pin is the popup's anchor corner) */
+.poi-popup .maplibregl-popup-content {
+  transform-origin: 50% 0; opacity: 1; transform: none;
+  transition: transform var(--motion-pop) var(--ease-spring), opacity var(--motion-pop) var(--ease-out);
+}
+.poi-popup.maplibregl-popup-anchor-bottom .maplibregl-popup-content { transform-origin: 50% 100%; }
+.poi-popup.maplibregl-popup-anchor-top-left .maplibregl-popup-content { transform-origin: 0 0; }
+.poi-popup.maplibregl-popup-anchor-top-right .maplibregl-popup-content { transform-origin: 100% 0; }
+.poi-popup.maplibregl-popup-anchor-bottom-left .maplibregl-popup-content { transform-origin: 0 100%; }
+.poi-popup.maplibregl-popup-anchor-bottom-right .maplibregl-popup-content { transform-origin: 100% 100%; }
+@starting-style { .poi-popup .maplibregl-popup-content { transform: scale(0.12); opacity: 0; } }
+.poi-popup.is-leaving .maplibregl-popup-content { transform: scale(0.12); opacity: 0; }
+.poi-popup.is-instant .maplibregl-popup-content { transition: none; }
+.poi-popup.is-leaving { pointer-events: none; }
+/* the pin's symbol in the card's top left corner */
+.poi-card-logo {
+  float: left; display: grid; place-items: center; width: 28px; height: 28px; margin: 0 var(--s-2) var(--s-1) 0;
+  background: var(--m-petrol-2, #2f7f8a); color: #fff;
+}
+.poi-card-logo svg { width: 20px; height: 20px; stroke: currentColor; fill: none; }
