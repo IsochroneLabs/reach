@@ -479,7 +479,7 @@ the same `/opt/reach/refresh.lock` as the refresh (a job that finds the lock hel
 
 | Unit | When (Europe/Berlin) | What |
 |---|---|---|
-| `reach-sources` | Sunday 01:00 | `alma crawl`, `uni_buildings crawl`, `alma_courses crawl`: pages already on disk are reused, so a normal week costs a few requests; a new semester starts when `alma.semester` and `alma.reference_week` change in `config/config.yaml` |
+| `reach-sources` | 15 March and 15 September, 01:00 | `alma crawl`, `uni_buildings crawl`, `alma_courses crawl` once per semester, about a month before it starts (the timetable hardly changes): set `alma.semester` and `alma.reference_week` in `config/config.yaml` first; pages already on disk are reused. Run it by hand with `sudo systemctl start reach-sources.service` |
 | `reach-refresh` | Sunday 03:00 | `refresh.sh`: the refresh sequence of "Pipeline on the server" (acquire OSM, GTFS and Zensus, validate, tiles, transit, travel times, result validation, `publish`, `cleanup`); `current` only switches after result validation passed, a failed run leaves the live data untouched |
 | `reach-places` | Friday 22:00 | `places.sh`: Google Maps place details of the latest run's destinations (N38, N40) into `data/places/`. The Sunday refresh publishes them; places already in the last snapshot are not asked again |
 | `reach-listings` | daily 04:00 | WG-Gesucht crawl and publish, same steps as `make listings` (exit 3 = blocked, partial snapshot published) |
