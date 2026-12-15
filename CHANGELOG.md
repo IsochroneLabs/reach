@@ -4,6 +4,7 @@ All notable changes to this project are documented in this file.
 
 ## [Unreleased]
 
+- Entry of Find: the profile is open until a programme is chosen, with a question on top and a profile chip on the map; the three best areas come first and are numbered on the map, the WG list follows and nothing opens by itself (`docs/product.md` v1.5, notes N51)
 - Listing geocoding no longer averages the same street name over several towns: candidates are limited to the ad's city, ambiguous streets are resolved by the ad's own map marker, and a point more than 1 km from that marker falls back to the marker (methodology v1.8; listings no longer land in forests)
 - Source crawls once per semester: `reach-sources.timer` runs on 15 March and 15 September (01:00 Europe/Berlin) instead of every Sunday, about a month before the semesters start; set `alma.semester` and `alma.reference_week` first; the timer on the server must be reinstalled (`docs/deployment.md`, Scheduled jobs)
 

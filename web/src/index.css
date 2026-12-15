@@ -297,6 +297,26 @@ dialog.about::backdrop { background: rgb(17 17 17 / 40%); }
 }
 
 
+/* profile chip: the profile in one line on the map of Find */
+.profile-chip {
+  position: absolute; z-index: 7; top: var(--s-3); left: 50%; transform: translateX(-50%); max-width: calc(100% - 13rem);
+  display: flex; align-items: center; gap: var(--s-2); padding: var(--s-1) var(--s-3); cursor: pointer;
+  background: var(--paper); color: var(--ink); border: 1px solid var(--ink); font-size: var(--t-small); font-weight: 600;
+}
+.profile-chip.is-empty { background: var(--ink); color: var(--paper); }
+.profile-chip-text { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.profile-chip-mark {
+  display: inline-grid; place-items: center; padding: 0 var(--s-1); border: 1px solid currentColor;
+  font-family: var(--f-mono); font-size: var(--t-micro); flex: none;
+}
+.profile-chip-edit { flex: none; font-family: var(--f-mono); font-size: var(--t-micro); text-transform: uppercase; letter-spacing: var(--track); text-decoration: underline; text-underline-offset: 3px; }
+.bp-S .profile-chip { top: auto; bottom: calc(32vh + 0.6rem); max-width: calc(100% - 1.2rem); }
+.profile-lede { margin: 0 0 var(--s-4); }
+.profile-lede-title { margin: 0 0 var(--s-1); font-size: 1.15rem; font-weight: 600; line-height: 1.25; }
+.profile-lede p:last-child { margin: 0; font-size: var(--t-small); }
+.show-areas { margin: 0 0 var(--s-4); }
+.results-head-sub { margin-top: var(--s-5); padding-top: var(--s-3); border-top: 1px solid var(--ink); }
+
 /* profile panel */
 .field { border: 0; margin: 0 0 1rem; padding: 0; min-width: 0; }
 .field-label {
@@ -466,7 +486,7 @@ dialog.about::backdrop { background: rgb(17 17 17 / 40%); }
 .skeleton { height: 140px; background: var(--wash); border: 0; margin-top: var(--s-3); }
 .area-head { display: flex; align-items: baseline; gap: var(--s-3); }
 .area-rank { font-family: var(--f-mono); font-size: var(--t-small); color: var(--grey-1); flex: none; width: 1.6rem; }
-.area-name { flex: 1; font-size: var(--t-title); line-height: 1.17; font-weight: 600; margin: 0; }
+.area-name { flex: 1; min-width: 0; overflow-wrap: anywhere; font-size: var(--t-title); line-height: 1.17; font-weight: 600; margin: 0; }
 .area-foot { display: flex; align-items: center; justify-content: space-between; margin-top: var(--s-3); gap: var(--s-2); }
 
 /* listings (F4.7): photo-first cards, parameters in micro type, no rounded corners */
@@ -542,12 +562,6 @@ dialog.about::backdrop { background: rgb(17 17 17 / 40%); }
 .poi-card ul.poi-card-choices { margin: var(--s-1) 0 0; padding: 0; list-style: none; }
 .poi-card ul.poi-card-choices li { border: 0; padding: 0; }
 .avoided li { display: flex; justify-content: space-between; gap: var(--s-2); align-items: baseline; font-size: var(--t-small); padding: 2px 0; }
-.areas-secondary { margin-top: var(--s-5); border-top: 1px solid var(--ink); padding-top: var(--s-3); }
-.areas-secondary > summary {
-  cursor: pointer; font-weight: 600; font-size: var(--t-body); min-height: 40px;
-  display: flex; align-items: center;
-}
-.areas-secondary[open] > summary { margin-bottom: var(--s-2); }
 .listing-marker {
   width: 26px; height: 26px; padding: 0; border: 2px solid var(--paper); outline: 1px solid var(--ink);
   background: var(--paper); color: var(--ink); font-family: var(--f-mono); font-weight: 600;

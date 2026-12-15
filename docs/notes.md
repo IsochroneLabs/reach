@@ -659,7 +659,8 @@ number stays free so later references keep their meaning. Also known: N23a stand
 
 ## N33. The map first: folded columns, every WG on the map, POI cards with photo, rating and hours
 
-*29 Nov 2026, Juju's request.* Three changes to *Find*, web only:
+*29 Nov 2026, Juju's request.* **Partly superseded by N51 (15 Dec 2026):** the columns no longer start
+folded and the best WG no longer opens by itself. Three changes to *Find*, web only:
 
 - **The app opens on the map alone.** Both side columns start folded on every visit; only the
   width of the results column is remembered (`reach.v1.panels`). The best WG opens only once the
@@ -1328,3 +1329,27 @@ anliegende Kacheln, damit Zoomen und Ränder sauber sind … auf main pushen, Se
   run takes hours. Progress: `ls /opt/reach/data/lgl3d/.done`; the site shows the LGL layers as
   soon as `manifest.json` is there (after the terrain and buildings step).
 
+## N51. The entry of Find: profile open, the answer is the three best areas
+
+**Status:** 15 Dec 2026 · **Related:** N33, `docs/product.md` v1.5 (Entry)
+
+*Juju's review of the user flow.* On a first visit the map stood alone (N33) with nothing that said
+what it shows or what to do; after choosing a programme the results column unfolded and the first
+WG opened by itself, the map flew to it and the three best areas sat below the list in a folded
+block. Three things were wrong at once: the question was missing, the profile hid behind a small
+edge button, and the answer of *Find* (the areas) was not the first thing.
+
+What changed (web only, no data or API change):
+
+- **The profile opens first.** Desktop: the profile column opens until a programme is chosen, the
+  results column is open at the start; tablets: the drawer; phones: the sheet on the profile tab.
+  The profile starts with the question and one sentence (`profile.lede.*`).
+- **A profile chip** on the map of *Find* keeps the profile in one line and opens it.
+- **The answer first:** the results column shows the three best areas first (numbered 1–3 on the
+  map; a click on a number shows its card), then the WG list. A WG opens on a click only; the
+  automatic opening of the best WG (N33) is gone, so the map stays on the whole city.
+- **Phones:** after the programme a button ("Show the best areas") switches the sheet to the
+  results.
+
+Tests: `tests/entry.spec.ts`; `openFirstListing` in `tests/open.ts` for the tests that need an
+open WG. Not part of this change: the fold animations of the columns (a separate task).

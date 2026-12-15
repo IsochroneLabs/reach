@@ -5,6 +5,7 @@ import { CheckResults } from './components/CheckResults'
 import { FindResults } from './components/FindResults'
 import { Header } from './components/Header'
 import { MapArea } from './components/MapArea'
+import { ProfileChip } from './components/ProfileChip'
 import { ProfilePanel, ProgrammeHint } from './components/ProfilePanel'
 import { PanelEdges, useSidePanels } from './components/SidePanels'
 import { PanelsContext } from './state/panels'
@@ -52,17 +53,19 @@ function Shell() {
   const { t } = useI18n()
   const { state } = useStore()
   const listings = useListings()
-  const [drawer, setDrawer] = useState(false)
-  const [tab, setTab] = useState<SheetTab>('results')
-  const [snap, setSnap] = useState<Snap>('peek')
+  // the profile is where a new student starts: open until a programme is chosen (N51)
+  const noProgramme = !state.profile.programme
+  const [drawer, setDrawer] = useState(noProgramme)
+  const [tab, setTab] = useState<SheetTab>(noProgramme ? 'profile' : 'results')
+  const [snap, setSnap] = useState<Snap>(noProgramme ? 'half' : 'peek')
   useLoadChecks()
 
   const results = state.mode === 'find' ? <FindResults /> : <CheckResults />
   const wide = state.mode === 'check' && state.places.length > 1
   const hasLeft = bp === 'L'
-  const panels = useSidePanels(bp === 'M' ? 340 : wide ? 680 : state.mode === 'check' ? 440 : 360, hasLeft)
+  const panels = useSidePanels(bp === 'M' ? 340 : wide ? 680 : state.mode === 'check' ? 440 : 360, hasLeft, noProgramme)
   // a click on a WG marker opens its detail: the results column, on phones the sheet at half height
-  const { showRight } = panels
+  const { showRight, showLeft } = panels
   const panelControl = useMemo(
     () => ({
       showResults: () => {
@@ -70,8 +73,18 @@ function Shell() {
         setTab('results')
         setSnap((s) => (s === 'peek' ? 'half' : s))
       },
+      showProfile: () => {
+        if (bp === 'L') showLeft()
+        else if (bp === 'M') setDrawer(true)
+        else {
+          setTab('profile')
+          setSnap((s) => (s === 'full' ? s : 'half'))
+        }
+        // an empty programme field takes the focus: one click from the chip to typing
+        window.setTimeout(() => document.querySelector<HTMLInputElement>('[data-testid="profile-panel"] input[role="combobox"]')?.focus(), 80)
+      },
     }),
-    [bp, showRight],
+    [bp, showRight, showLeft],
   )
 
   // Check on mobile: show the place card at half height when a place is added (state adjusted
@@ -117,6 +130,7 @@ function Shell() {
         )}
         <main className="col-map">
           <MapArea />
+          <ProfileChip />
         </main>
         {bp !== 'S' && (
           <section id="results" className={`col-results${wide ? ' wide' : ''}`} hidden={!panels.right}>
@@ -144,7 +158,7 @@ function Shell() {
           hint={tab === 'results' ? <ProgrammeHint compact onOpen={() => { setTab('profile'); setSnap('full') }} /> : null}
           profileDot={!state.profile.programme}
           results={<div id="results">{results}</div>}
-          profile={<ProfilePanel />}
+          profile={<ProfilePanel onShowResults={() => { setTab('results'); setSnap('half') }} />}
         />
       )}
     </div>

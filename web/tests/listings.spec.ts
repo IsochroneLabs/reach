@@ -1,4 +1,4 @@
-import { expect, test } from './open'
+import { expect, openFirstListing, test } from './open'
 
 // WG search (N34): filters like WG-Gesucht, all facts of the open WG, POI choice, avoided places,
 // WG cards on the map. Desktop: phones show the same content in the bottom sheet.
@@ -12,7 +12,7 @@ test.beforeEach(async ({ page, isMobile }) => {
   }
   await page.setViewportSize({ width: 1400, height: 900 })
   await page.goto('/')
-  await expect(page.getByTestId('listing-detail')).toBeVisible()
+  await openFirstListing(page)
 })
 
 test('the open WG shows every fact of the ad', async ({ page }) => {

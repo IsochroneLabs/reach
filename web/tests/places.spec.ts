@@ -1,4 +1,4 @@
-import { expect, test } from './open'
+import { expect, openFirstListing, test } from './open'
 
 // Place pins (N42): every place of the student's types and categories, with its type's symbol,
 // from the district zoom on; hover shows the place card, a click pins it. Desktop only: on phones
@@ -47,6 +47,7 @@ test('supermarkets are pins from the district zoom; hover shows the card, a clic
 })
 
 test('a card at the bottom and the top edge stays inside the map', async ({ page }) => {
+  await openFirstListing(page) // the map looks at a WG, where the places are
   expect(await groceryPin(page, 14.5)).not.toBeNull()
   const canvas = (await page.locator('.map canvas').first().boundingBox())!
   // just above the attribution at the bottom, just below the top edge
@@ -74,7 +75,7 @@ test('a card at the bottom and the top edge stays inside the map', async ({ page
 })
 
 test('the trip markers of an open WG carry their type symbol', async ({ page }) => {
-  await expect(page.getByTestId('listing-detail')).toBeVisible()
+  await openFirstListing(page)
   const marker = page.locator('.poi-marker').filter({ hasText: 'Supermarket' }).first()
   await expect(marker.locator('.poi-icon svg path')).toHaveAttribute('d', /^M4\.5 10h15/)
 })

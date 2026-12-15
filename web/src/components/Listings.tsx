@@ -578,38 +578,22 @@ function Detail({ listing }: { listing: Listing }) {
 
 /**
  * Find: the WG-Gesucht ads, filtered and sorted by the student (N34). An opened WG shows all its
- * details on top, the other ads follow below. The first one opens once the list is on screen: the
- * app starts on the map alone (N33), so a folded results column opens nothing by itself.
+ * details on top, the other ads follow below. A WG opens on a click only (N51): the answer of Find
+ * is the three best areas, so nothing opens by itself and the map stays on the whole city.
  */
 export function Listings() {
   const box = useRef<HTMLDivElement>(null)
-  const [visible, setVisible] = useState(false)
-  useEffect(() => {
-    const el = box.current
-    if (!el) return
-    // a folded column is display: none, so the list has no size until it is unfolded
-    const obs = new ResizeObserver(([e]) => setVisible(e.contentRect.width > 0))
-    obs.observe(el)
-    return () => obs.disconnect()
-  }, [])
   return (
     <div ref={box} className="listings-box">
-      <ListingList visible={visible} top={box} />
+      <ListingList top={box} />
     </div>
   )
 }
 
-function ListingList({ visible, top }: { visible: boolean; top: RefObject<HTMLDivElement | null> }) {
+function ListingList({ top }: { top: RefObject<HTMLDivElement | null> }) {
   const { t } = useI18n()
-  const { data, shown, updating, error, selected, select, retry } = useListings()
+  const { data, shown, updating, error, selected, retry } = useListings()
   const [all, setAll] = useState(false)
-  const auto = useRef(false)
-
-  useEffect(() => {
-    if (auto.current || !shown?.length || !visible) return
-    auto.current = true
-    if (!selected) select(shown[0].listing_id)
-  }, [shown, select, selected, visible])
 
   // an opened WG (from the list or the map) shows its details at the top of the column
   const selectedId = selected?.listing_id ?? null
