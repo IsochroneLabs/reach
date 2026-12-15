@@ -293,7 +293,13 @@ def run(cfg: Config, max_pages: int | None = None, client: httpx.Client | None =
     vdir = latest_run(cfg)
     addresses = gpd.read_parquet(vdir / "addresses.parquet")
     cells = pd.read_parquet(vdir / "cells.parquet", columns=["cell_id"])
-    geo = geocode(table.reset_index(drop=True), addresses)
+    geo = geocode(
+        table.reset_index(drop=True),
+        addresses,
+        cluster_m=lc.geocode_cluster_m,
+        max_marker_m=lc.geocode_max_marker_m,
+        default_city=lc.geocode_default_city,
+    )
     geo["cell_id"] = assign_cells(geo, cells)
     out_dir = root / snapshot_id
     out_dir.mkdir(parents=True, exist_ok=True)
