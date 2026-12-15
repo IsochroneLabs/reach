@@ -219,7 +219,11 @@ mode icon + window are never missing), `<ModeIcon>`, `<Importance>`, `<VisuallyH
 From `docs/product.md` and `GET /api/destination-types`: programme none (default campus mix);
 modes walk, bike, bus; destinations campus (very important), Mensa, supermarket, main station
 (important); trips per week and fine time from the destination type. The panel lists the chosen
-destinations first; **Add destination** offers the others from `GET /api/destination-types`.
+destinations in four groups by importance (very important, important, nice, not important); a
+destination moves between groups by its dots or by dragging its handle, and **Remove** leaves an
+undo line for 4 s. **Add destination** opens clusters (Study, Daily life, Free time, Sport, Hobby,
+More; one open at a time) and a search over the others from `GET /api/destination-types`.
+Motion rules: `design.md` §10.
 
 ## 3. State model
 

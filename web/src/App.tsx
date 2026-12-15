@@ -15,6 +15,7 @@ import { FitProvider } from './remote/fit'
 import { ListingsProvider, useListings } from './remote/listings'
 import { RefsProvider, useRefs } from './remote/refs'
 import { useBreakpoint } from './hooks'
+import { useRubberBand } from './ui/rubberBand'
 import { I18nProvider, useI18n } from './i18n/i18n'
 import { sanitize } from './state/profile'
 import { StoreProvider, useStore } from './state/store'
@@ -59,6 +60,7 @@ function Shell() {
   const [tab, setTab] = useState<SheetTab>(noProgramme ? 'profile' : 'results')
   const [snap, setSnap] = useState<Snap>(noProgramme ? 'half' : 'peek')
   useLoadChecks()
+  useRubberBand()
 
   const results = state.mode === 'find' ? <FindResults /> : <CheckResults />
   const wide = state.mode === 'check' && state.places.length > 1

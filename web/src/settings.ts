@@ -25,3 +25,15 @@ export const MAP_3D_PITCH = 62
 export const MAP_3D_BEARING = -24
 /** Illustrated map: zoom steps closer when the view tilts to 3D (and back when it turns flat). */
 export const MAP_3D_ZOOM_IN = 0.7
+/** Undo window after removing a destination from the profile, ms (design.md §10). */
+export const UNDO_MS = 4000
+/**
+ * Clusters of the "Add destination" menu (Hick's law): plain destination types grouped by purpose,
+ * so a student opens one cluster instead of scanning one long list. Container types (sport, hobby)
+ * are clusters of their own; a type that is in no cluster goes to `more`.
+ */
+export const DESTINATION_CLUSTERS: { id: string; types: string[] }[] = [
+  { id: 'study', types: ['campus_site', 'mensa', 'library', 'university_sports'] },
+  { id: 'daily', types: ['grocery', 'pharmacy', 'doctor', 'main_station'] },
+  { id: 'free', types: ['park', 'nightlife', 'cinema_theatre', 'place_of_worship'] },
+]

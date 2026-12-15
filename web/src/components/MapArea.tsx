@@ -469,7 +469,7 @@ export function MapArea() {
       <div className="map-settings">
         <button
           type="button"
-          className="map-settings-button"
+          className="map-settings-button expand"
           aria-expanded={settingsOpen}
           aria-controls="map-settings-panel"
           aria-label={t('map.settings')}
@@ -483,6 +483,7 @@ export function MapArea() {
               transform="translate(-1 0)"
             />
           </svg>
+          <span className="expand-extra" aria-hidden="true">{t('map.settings.more')}</span>
         </button>
         {settingsOpen && (
           <div className="map-settings-panel" id="map-settings-panel" role="group" aria-label={t('map.settings')}>
