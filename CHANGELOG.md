@@ -4,6 +4,8 @@ All notable changes to this project are documented in this file.
 
 ## [Unreleased]
 
+- Listing geocoding no longer averages the same street name over several towns: candidates are limited to the ad's city, ambiguous streets are resolved by the ad's own map marker, and a point more than 1 km from that marker falls back to the marker (methodology v1.8; listings no longer land in forests)
+
 ## [0.2.2] - 2026-12-15
 
 - LGL map on the server (N50): the data job runs as the owner of the data folder after every deploy, the API serves its folder (404 instead of 500 while it is built), and the area reaches one 2 km tile beyond the map with the aerial image and DTK10 down to zoom 10, so the map's edges and zooming out stay clean
