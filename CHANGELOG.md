@@ -4,9 +4,12 @@ All notable changes to this project are documented in this file.
 
 ## [Unreleased]
 
+- Source crawls once per semester: `reach-sources.timer` runs on 15 March and 15 September (01:00 Europe/Berlin) instead of every Sunday, about a month before the semesters start; set `alma.semester` and `alma.reference_week` first; the timer on the server must be reinstalled (`docs/deployment.md`, Scheduled jobs)
+
 ## [0.2.2] - 2026-12-15
 
 - LGL map on the server (N50): the data job runs as the owner of the data folder after every deploy, the API serves its folder (404 instead of 500 while it is built), and the area reaches one 2 km tile beyond the map with the aerial image and DTK10 down to zoom 10, so the map's edges and zooming out stay clean
+
 ## [0.2.1] - 2026-12-12
 
 - Scheduled listings job (F4.9): `infra/deploy/schedule/` with `listings.sh` (same steps as `make listings`, in the release's pipeline image, under `refresh.lock`, failure webhook) and a systemd service and timer for 04:00 Europe/Berlin; installation in `docs/deployment.md` (Scheduled jobs). The timer is installed by hand and stays off until the WG-Gesucht permission request is sent (N20)
