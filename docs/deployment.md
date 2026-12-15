@@ -516,8 +516,9 @@ Logs: `journalctl -u reach-refresh.service`, `-u reach-sources.service`, `-u rea
 
 ### LGL 3D map data on the server (architecture O28, notes N48)
 
-After each production deploy `backend.sh activate` starts the `lgl3d` service in the background
-until `/opt/reach/data/lgl3d/.complete` exists. It downloads LoD2, DGM1, DOM1, DTK10 and, ZIP by
+After each production deploy `backend.sh activate` starts the `lgl3d` service in the background,
+as the deploy user (`--user`, like the pipeline stages: the data folder is theirs). It skips
+every step already done for the configured area and exits at once when all is done. It downloads LoD2, DGM1, DOM1, DTK10 and, ZIP by
 ZIP, the DOP20 of the area in config `lgl3d` from opengeodata.lgl-bw.de into
 `/opt/reach/data/raw/lgl/` (≈ 19 GB in total, the DOP20 ZIPs deleted after tiling, every SHA-256
 kept in `raw/lgl/manifest.json`) and builds the tiles into `/opt/reach/data/lgl3d/` (≈ 4 GB). It
@@ -535,7 +536,7 @@ docker logs --tail 20 "$(docker ps -q --filter name=reach-lgl3d | head -1)"
 sha=$(cut -d' ' -f1 /opt/reach/verified-release)
 REACH_RELEASE_SHA=$sha REACH_DATA_DIR=/opt/reach/data docker compose --project-name reach \
   --env-file /opt/reach/.env -f "/opt/reach/releases/$sha/compose.prod.yaml" \
-  --profile pipeline run -d --rm --no-deps lgl3d
+  --profile pipeline run -d --rm --no-deps --user "$(id -u):$(id -g)" lgl3d
 # rebuild from scratch: delete /opt/reach/data/lgl3d (keeps the downloads in raw/lgl)
 ```
 
