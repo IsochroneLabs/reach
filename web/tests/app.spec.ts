@@ -1,4 +1,4 @@
-import { expect, test } from './open'
+import { expect, openFirstListing, test } from './open'
 
 // The app itself. Locally the build runs in fixture mode (playwright.config.ts); against a
 // deployed site without a backend the app also runs on sample data, so these tests run there too.
@@ -15,7 +15,7 @@ test('the app opens on Find with the best WGs and the areas behind a summary', a
   await page.goto('/')
   await expect(page.getByRole('button', { name: 'Find', pressed: true })).toBeVisible()
   await expect(page.getByTestId('sample-badge')).toHaveText('Sample data')
-  await expect(page.locator('.listing-card').first()).toBeVisible()
+  await expect(page.locator('.listing-card:visible').first()).toBeVisible()
   await expect(page.getByTestId('area').first()).toBeVisible()
 })
 
@@ -36,20 +36,19 @@ test('Find opens the best WG immediately and expands the others', async ({ page,
   // On phones the list sits in the bottom sheet, so this flow is desktop-only.
   test.skip(!!isMobile, 'bottom sheet peek hides the listing list')
   await page.goto('/')
-  await expect(page.locator('.listing-card').first()).toBeVisible()
-  await expect(page.getByTestId('listing-detail')).toBeVisible()
+  await expect(page.locator('.listing-card:visible').first()).toBeVisible()
+  await openFirstListing(page)
   await expect(page.getByRole('link', { name: 'Open the ad on WG-Gesucht' })).toHaveAttribute(
     'href',
     /wg-gesucht\.de/,
   )
-  // the open WG is on top with all its facts, the other ads follow below (N34)
+  // the open WG unfolds where its card is, with all its facts; its card folds away (N34)
   const detail = page.getByTestId('listing-detail')
   const first = await detail.locator('h3').innerText()
-  await expect(page.getByRole('heading', { name: 'More listings' })).toBeVisible()
-  await expect(page.locator('.listing-card', { hasText: first })).toHaveCount(0)
-  await page.locator('.listing-card').first().click()
+  await expect(page.locator('.listing-card', { hasText: first })).toBeHidden()
+  await page.locator('.listing-card:visible').first().click()
   await expect(detail.locator('h3')).not.toHaveText(first)
-  await expect(page.locator('.listing-card', { hasText: first })).toHaveCount(1) // back in the list
+  await expect(page.locator('.listing-card', { hasText: first })).toBeVisible() // back as a card
   await detail.getByRole('button', { name: /Back to the list/ }).click()
   await expect(detail).toHaveCount(0)
 })
@@ -57,13 +56,14 @@ test('Find opens the best WG immediately and expands the others', async ({ page,
 test('the grid toggle hides the fit cells but keeps the WGs', async ({ page, isMobile }) => {
   test.skip(!!isMobile, 'the bottom sheet peek hides the listing list')
   await page.goto('/')
-  // an open WG hides the grid; close it so the student's grid choice shows
+  // an open WG hides the grid; open one and close it so the student's grid choice shows
+  await openFirstListing(page)
   await page.getByTestId('listing-detail').getByRole('button', { name: /Back to the list/ }).click()
   await expect(page.locator('.legend')).toBeVisible()
   await page.getByRole('button', { name: 'Map settings' }).click()
   await page.getByRole('button', { name: 'Grid', exact: true }).click()
   await expect(page.locator('.legend')).toHaveCount(0)
-  await expect(page.locator('.listing-card').first()).toBeVisible()
+  await expect(page.locator('.listing-card:visible').first()).toBeVisible()
 })
 
 test('the trips of a WG are labelled on the map; hover shows details, a click pins them', async ({
@@ -72,7 +72,7 @@ test('the trips of a WG are labelled on the map; hover shows details, a click pi
 }) => {
   test.skip(!!isMobile, 'bottom sheet covers the map; covered on desktop')
   await page.goto('/')
-  await expect(page.getByTestId('listing-detail')).toBeVisible()
+  await openFirstListing(page)
   const pois = page.locator('.poi-marker')
   await expect(pois.first()).toBeVisible({ timeout: process.env.CI ? 45_000 : 15_000 }) // after the place request and the map
   const grocery = pois.filter({ hasText: 'Supermarket' }).first()

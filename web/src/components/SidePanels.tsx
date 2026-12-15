@@ -25,17 +25,20 @@ interface PanelState {
   width: number | null
 }
 
-/** The app opens on the map alone: both columns start folded, only the width is remembered. */
-function load(): PanelState {
+/**
+ * The app opens with the results column (the best areas are the answer of Find) and, until a
+ * programme is chosen, with the profile (N51). Only the width is remembered.
+ */
+function load(profileOpen: boolean): PanelState {
   try {
     const v = JSON.parse(storage.get(KEY) ?? '{}') as { width?: unknown }
     return {
-      left: false,
-      right: false,
+      left: profileOpen,
+      right: true,
       width: typeof v.width === 'number' && v.width >= RIGHT_MIN ? v.width : null,
     }
   } catch {
-    return { left: false, right: false, width: null }
+    return { left: profileOpen, right: true, width: null }
   }
 }
 
@@ -45,11 +48,12 @@ function load(): PanelState {
  * kept in localStorage, never in the link.
  */
 // eslint-disable-next-line react-refresh/only-export-components
-export function useSidePanels(defaultWidth: number, hasLeft: boolean) {
-  const [s, setS] = useState(load)
+export function useSidePanels(defaultWidth: number, hasLeft: boolean, profileOpen: boolean) {
+  const [s, setS] = useState(() => load(profileOpen))
   useEffect(() => storage.set(KEY, JSON.stringify({ width: s.width })), [s.width])
   const width = s.width ?? defaultWidth
   const showRight = useCallback(() => setS((x) => (x.right ? x : { ...x, right: true })), [])
+  const showLeft = useCallback(() => setS((x) => (x.left ? x : { ...x, left: true })), [])
   const style = {
     '--left-w': hasLeft && s.left ? `${LEFT_W}px` : '0px',
     '--right-w': s.right ? `${width}px` : '0px',
@@ -61,6 +65,7 @@ export function useSidePanels(defaultWidth: number, hasLeft: boolean) {
     toggleLeft: () => setS((x) => ({ ...x, left: !x.left })),
     toggleRight: () => setS((x) => ({ ...x, right: !x.right })),
     showRight,
+    showLeft,
     setWidth: (w: number | null) => setS((x) => ({ ...x, width: w, right: true })),
   }
 }

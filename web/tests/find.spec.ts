@@ -1,4 +1,4 @@
-import { expect, test } from './open'
+import { expect, openFirstListing, test } from './open'
 
 // Find (S2.4) on sample data: map, legend, best areas with reasons, Find → Check.
 
@@ -24,8 +24,8 @@ test('three best areas with 2–4 reasons and the data date', async ({ page }) =
 
 test('the map draws and shows the legend', async ({ page }) => {
   await expect(page.locator('.maplibregl-canvas')).toBeVisible()
-  // wait for the best WG to open (it hides the grid), then the toggle brings the legend back
-  await expect(page.getByTestId('listing-detail')).toBeVisible()
+  // open a WG (it hides the grid), then the toggle brings the legend back
+  await openFirstListing(page)
   await page.getByRole('button', { name: 'Map settings' }).click()
   await page.getByRole('button', { name: 'Grid', exact: true }).click()
   await expect(page.getByText('Fit for you')).toBeVisible()

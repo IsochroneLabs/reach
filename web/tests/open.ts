@@ -1,13 +1,24 @@
-import { test as base, type Page } from '@playwright/test'
+import { expect, test as base, type Page } from '@playwright/test'
 
-export { expect } from '@playwright/test'
+export { expect }
 
 /** Unfold every folded side column (desktop; phones have none). */
 export async function openPanels(page: Page) {
   await page.locator('.layout').waitFor()
+  // phones start on the profile tab (N51); most tests are about the results
+  const results = page.getByRole('tab', { name: 'Results' })
+  if (await results.isVisible()) await results.click()
   const folded = page.locator('.panel-fold[aria-expanded="false"]')
   // a click changes the set, so always take the first still-folded one
   for (let n = await folded.count(); n > 0; n--) await folded.first().click()
+}
+
+/** A WG opens on a click only (N51): open the first card of the list, on phones via the results tab. */
+export async function openFirstListing(page: Page) {
+  const tab = page.getByRole('tab', { name: 'Results' })
+  if (await tab.isVisible()) await tab.click()
+  await page.locator('.listing-card').first().click()
+  await expect(page.getByTestId('listing-detail')).toBeVisible()
 }
 
 /** Names of the place pins on the map (N42), read from the map the sample build exposes. */

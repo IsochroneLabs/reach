@@ -21,7 +21,7 @@ function AreaCard({ area, rank }: { area: Area; rank: number }) {
     if (point) dispatch({ type: 'focus', point })
   }
   return (
-    <li className="card area-card" data-testid="area">
+    <li className="card area-card" data-testid="area" id={`area-${area.area_id}`}>
       <div className="area-head">
         <span className="area-rank" aria-hidden="true">{String(rank).padStart(2, '0')}</span>
         <h3 className="area-name">
@@ -69,36 +69,33 @@ export function FindResults() {
   const fit = useFit()
   const listings = useListings()
   return (
-    <section
-      className="results"
-      aria-labelledby="find-title"
-      aria-busy={listings.updating || fit.updating}
-    >
+    <section className="results" aria-labelledby="find-title" aria-busy={listings.updating || fit.updating}>
       <div className="results-head">
-        <h2 id="find-title">{t('find.listings')}</h2>
+        <h2 id="find-title">{t('find.results')}</h2>
+        <span className="muted small">{t('find.results.onMap')}</span>
+      </div>
+      <NearbyNote />
+      {fit.noWeight && <p className="note note-sample">{t('find.noneImportant')}</p>}
+      {!fit.noWeight && !fit.data && !fit.error && (
+        <ol className="plain">
+          {[1, 2, 3].map((i) => (
+            <li key={i} className="card skeleton" aria-hidden="true" />
+          ))}
+          <li className="visually-hidden">{t('status.loading')}</li>
+        </ol>
+      )}
+      {!fit.noWeight && fit.data && (
+        <ol className={`plain areas${fit.updating ? ' dim' : ''}`}>
+          {fit.data.areas.slice(0, 3).map((a, i) => (
+            <AreaCard key={a.area_id} area={a} rank={i + 1} />
+          ))}
+        </ol>
+      )}
+      <div className="results-head results-head-sub">
+        <h2>{t('find.listings')}</h2>
         <span className="muted small">{t('listings.best')}</span>
       </div>
       <Listings />
-      <details className="areas-secondary" open>
-        <summary>{t('find.results')}</summary>
-        <NearbyNote />
-        {fit.noWeight && <p className="note note-sample">{t('find.noneImportant')}</p>}
-        {!fit.noWeight && !fit.data && !fit.error && (
-          <ol className="plain">
-            {[1, 2, 3].map((i) => (
-              <li key={i} className="card skeleton" aria-hidden="true" />
-            ))}
-            <li className="visually-hidden">{t('status.loading')}</li>
-          </ol>
-        )}
-        {!fit.noWeight && fit.data && (
-          <ol className={`plain areas${fit.updating ? ' dim' : ''}`}>
-            {fit.data.areas.slice(0, 3).map((a, i) => (
-              <AreaCard key={a.area_id} area={a} rank={i + 1} />
-            ))}
-          </ol>
-        )}
-      </details>
       <DataNote />
     </section>
   )

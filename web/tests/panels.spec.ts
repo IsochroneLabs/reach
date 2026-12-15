@@ -16,14 +16,21 @@ test.beforeEach(async ({ page, isMobile }) => {
   await page.goto('/')
 })
 
-/** the tests below start with both columns open */
+/** the tests below start with both columns open: unfold whichever is folded */
 async function unfold(page: import('@playwright/test').Page) {
-  await page.getByRole('button', { name: 'Show profile' }).click()
-  await page.getByRole('button', { name: 'Show results' }).click()
+  for (const name of ['Show profile', 'Show results']) {
+    const button = page.getByRole('button', { name })
+    if (await button.count()) await button.click()
+  }
 }
 
-test('the app starts on the map alone, the columns fold away and come back', async ({ page }) => {
+test('the app starts with the profile and the best areas, the columns fold away and come back', async ({ page }) => {
   const map = page.locator('.col-map')
+  // a new student has no programme yet: the profile is open, next to the results (N51)
+  await expect(page.getByTestId('profile-panel')).toBeVisible()
+  await expect(page.locator('#results')).toBeVisible()
+  await page.getByRole('button', { name: 'Hide profile' }).click()
+  await page.getByRole('button', { name: 'Hide results' }).click()
   await expect(page.getByTestId('profile-panel')).toBeHidden()
   await expect(page.locator('#results')).toBeHidden()
   await expect.poll(async () => Math.round((await map.boundingBox())!.width)).toBe(1400)
@@ -31,11 +38,6 @@ test('the app starts on the map alone, the columns fold away and come back', asy
   await page.getByRole('button', { name: 'Show results' }).click()
   await expect(page.getByTestId('profile-panel')).toBeVisible()
   await expect(page.locator('#results')).toBeVisible()
-  await page.getByRole('button', { name: 'Hide profile' }).click()
-  await expect(page.getByTestId('profile-panel')).toBeHidden()
-  await page.reload()
-  await expect(page.locator('#results')).toBeHidden() // every start is the map alone
-  await expect(page.getByTestId('profile-panel')).toBeHidden()
 })
 
 test('every WG is on the map; a click opens its detail in the results column', async ({ page }) => {
@@ -44,7 +46,6 @@ test('every WG is on the map; a click opens its detail in the results column', a
   // software GL of CI, with a second browser on the runner, that can take longer than 15 s
   await expect.poll(() => markers.count(), { timeout: process.env.CI ? 45_000 : 15_000 }).toBeGreaterThan(2) // every sample WG with a point
   const n = await markers.count()
-  await expect(page.locator('#results')).toBeHidden()
   await expect(page.locator('.listing-marker.is-selected')).toHaveCount(0) // nothing opens by itself
   await markers.nth(n - 1).click()
   await expect(page.locator('#results')).toBeVisible()
@@ -105,9 +106,10 @@ test('the map fills the space of every folded column, each column unfolds on its
 
 test('medium screens: the same tab opens the profile as a drawer', async ({ page }) => {
   await page.setViewportSize({ width: 1000, height: 800 })
+  await page.reload()
+  await expect(page.getByTestId('profile-panel')).toBeVisible() // open until a programme is chosen
+  await page.getByRole('button', { name: 'Hide profile' }).click()
   await expect(page.getByTestId('profile-panel')).toBeHidden()
   await page.getByRole('button', { name: 'Show profile' }).click()
   await expect(page.getByTestId('profile-panel')).toBeVisible()
-  await page.getByRole('button', { name: 'Hide profile' }).click()
-  await expect(page.getByTestId('profile-panel')).toBeHidden()
 })

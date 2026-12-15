@@ -313,9 +313,25 @@ export function MapArea() {
         kind: 'pin' as const,
         title: `${t('check.place', { id: p.id })}: ${p.label ?? t('check.pin')}`,
       }))
-    const labels: MapMarker[] = (fit.data?.areas ?? []).flatMap((a) => {
+    // the answer of Find: the three best areas are numbered like their cards, a click shows the card
+    const labels: MapMarker[] = (fit.data?.areas ?? []).flatMap((a, i) => {
       const c = cellCentre(a.best_cell_id)
-      return c ? [{ key: `label-${a.area_id}`, point: c, text: a.name, kind: 'label' as const, title: a.name }] : []
+      if (!c) return []
+      if (i >= 3) return [{ key: `label-${a.area_id}`, point: c, text: a.name, kind: 'label' as const, title: a.name }]
+      return [
+        {
+          key: `rank-${a.area_id}`,
+          point: c,
+          text: String(i + 1),
+          kind: 'rank' as const,
+          title: `${i + 1}. ${a.name}`,
+          onClick: () => {
+            showResults()
+            window.setTimeout(() => document.getElementById(`area-${a.area_id}`)?.scrollIntoView({ block: 'nearest', behavior: 'smooth' }), 120)
+          },
+        },
+        { key: `label-${a.area_id}`, point: c, text: a.name, kind: 'label' as const, title: a.name },
+      ]
     })
     if (state.mode === 'find') return [...listingPins, ...labels, ...pins]
     return state.places.map((p) => ({
@@ -325,7 +341,7 @@ export function MapArea() {
       kind: 'pin' as const,
       title: `${t('check.place', { id: p.id })}: ${p.label ?? t('check.pin')}`,
     }))
-  }, [state.mode, state.places, state.nearbyOf, fit.data, t, listingPins])
+  }, [state.mode, state.places, state.nearbyOf, fit.data, t, listingPins, showResults])
 
   const popupData = popupCell && fit.data?.cells[popupCell]
   const popup =
@@ -453,7 +469,7 @@ export function MapArea() {
       <div className="map-settings">
         <button
           type="button"
-          className="map-settings-button"
+          className="map-settings-button expand"
           aria-expanded={settingsOpen}
           aria-controls="map-settings-panel"
           aria-label={t('map.settings')}
@@ -467,6 +483,7 @@ export function MapArea() {
               transform="translate(-1 0)"
             />
           </svg>
+          <span className="expand-extra" aria-hidden="true">{t('map.settings.more')}</span>
         </button>
         {settingsOpen && (
           <div className="map-settings-panel" id="map-settings-panel" role="group" aria-label={t('map.settings')}>

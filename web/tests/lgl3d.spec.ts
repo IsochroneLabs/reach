@@ -140,6 +140,8 @@ test('a click on an LGL building shows its function and heights', async ({ page 
   await page.emulateMedia({ reducedMotion: 'reduce' })
   await page.addInitScript(() => {
     localStorage.setItem('reach.v1.view', 'flat')
+    // no WG opens by itself any more (N51), so the fit grid is on: switch it off, the click is the house's
+    localStorage.setItem('reach.v1.cells', '0')
   })
   const tile = page.waitForResponse((r) => r.url().includes('/lgl3d/b/504_5372.bin'))
   await page.goto('/')

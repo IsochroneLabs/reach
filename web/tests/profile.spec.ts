@@ -1,5 +1,5 @@
 import type { Page } from '@playwright/test'
-import { expect, placeNames, test } from './open'
+import { expect, openFirstListing, placeNames, test } from './open'
 
 // Profile panel (S2.3) on sample data. On phones the panel is the "Profile" tab of the sheet.
 
@@ -96,7 +96,11 @@ test('favourite supermarkets and a sport category: reasons, map and link', async
   await expect(favourites.getByRole('button', { name: 'Lidl', exact: true })).toHaveAttribute('aria-pressed', 'true')
   await expect(page.getByTestId('dest-grocery').getByText('Lidl', { exact: true }).first()).toBeVisible()
 
-  await page.getByLabel('Add destination').selectOption('sport:tennis')
+  // the add menu opens clusters, not one long list: Sport first, then Tennis
+  await page.getByRole('button', { name: 'Add destination' }).click()
+  await expect(page.getByRole('button', { name: 'Tennis', exact: true })).toBeHidden()
+  await page.getByRole('button', { name: /^Sport/ }).click()
+  await page.getByRole('button', { name: 'Tennis', exact: true }).click()
   const tennis = page.getByTestId('dest-sport:tennis')
   await expect(tennis).toBeVisible()
   await page.getByRole('button', { name: 'Details for Tennis' }).click()
@@ -128,8 +132,8 @@ test('an own destination (any address) shows its walk and bike times for the ope
   await own.getByRole('option', { name: 'Hechinger Straße 12, Tübingen' }).click()
   await expect(own.getByRole('listitem')).toHaveText(/Hechinger Straße 12/)
   // the open WG lists it with a time on foot and by bike (live routes, not in the fit)
+  await openFirstListing(page)
   const detail = page.getByTestId('listing-detail')
-  if (!(await detail.isVisible())) await page.getByRole('tab', { name: 'Results' }).click()
   const trips = detail.getByTestId('own-trips')
   await expect(trips).toContainText('Hechinger Straße 12')
   await expect(trips).toContainText(/\d+ min/)

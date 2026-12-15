@@ -24,6 +24,7 @@ import {
 /** In 2D the house footprints load from this zoom on (they show from 13.5, illustrated.ts). */
 const FOOTPRINT_ZOOM = 13.5
 import { glyphSvg, glyphTypes, pinImage } from '../map/icons'
+import { reducedMotion, tokenMs } from '../ui/motion'
 import {
   addLglDem,
   hideHousesIn,
@@ -67,9 +68,24 @@ export interface MapMarker {
 
 const HATCH_INK = '#666666'
 /** place pins appear from about the zoom of a district (N42) */
-// the POI card: distance from its pin and width (px)
-const POPUP_OFFSET = 14
+// the POI card: width (px)
+/** The pin's symbol sits this far (px) from the card's corner, centre of the symbol: inset 8 + half of 28. */
+const LOGO_CENTRE = 22
 const POPUP_WIDTH = 280
+/** The map zooms at least this close to a pinned place before its card unfolds. */
+const POI_ZOOM = 16
+
+/** Folds a card back into its pin, then removes it (at once under reduced motion). */
+function retirePopup(p: Popup | null): void {
+  if (!p) return
+  const el = p.getElement()
+  if (!el || reducedMotion()) {
+    p.remove()
+    return
+  }
+  el.classList.add('is-leaving')
+  setTimeout(() => p.remove(), tokenMs('--motion-pop', 260))
+}
 const PLACES_MIN_ZOOM = 13
 
 /** 6 px tile with one 45° line: cells without a fit are hatched, not coloured. */
@@ -220,6 +236,9 @@ export function MapView({
   const poiObjs = useRef<Marker[]>([])
   const resizeObs = useRef<ResizeObserver | null>(null)
   const poiPopup = useRef<Popup | null>(null)
+  const pendingOpen = useRef<(() => void) | null>(null)
+  const lastPoi = useRef<string | null>(null)
+  const lastPinned = useRef(false)
   const [poiHover, setPoiHover] = useState<string | null>(null)
   const [poiPinned, setPoiPinned] = useState<string | null>(null)
   const popupObj = useRef<Popup | null>(null)
@@ -716,7 +735,18 @@ export function MapView({
     // forget the old card before removing it, so its close event does not unpin the new one
     const old = poiPopup.current
     poiPopup.current = null
-    old?.remove()
+    if (pendingOpen.current) map.current?.off('moveend', pendingOpen.current)
+    pendingOpen.current = null
+    // a pinned card folds the old one back into its pin, lets the map move, and unfolds out of the
+    // pin. A rebuild of the card that is already there (new data for the same place) changes
+    // nothing on screen; only hover -> pinned animates
+    const samePlace = !!activePoi && lastPoi.current === activePoi.key
+    const becomesPinned = pinned && !lastPinned.current
+    const instant = samePlace && !becomesPinned
+    lastPinned.current = pinned
+    lastPoi.current = activePoi?.key ?? null
+    if (instant) old?.remove()
+    else retirePopup(old)
     if (!ready || !map.current || !lib || !activePoi) return
     const box = document.createElement('div')
     box.className = 'poi-card'
@@ -767,6 +797,13 @@ export function MapView({
     const body = document.createElement('div')
     body.className = 'poi-card-body'
     box.append(body)
+    // the pin's symbol sits in the card's top left corner, exactly where the pin is: the card
+    // grows out of it and folds back into it
+    const logo = document.createElement('span')
+    logo.className = 'poi-card-logo'
+    logo.setAttribute('aria-hidden', 'true')
+    logo.append(glyphSvg(activePoi.campus ? 'campus_site' : (activePoi.icon ?? '')))
+    box.prepend(logo)
     const title = document.createElement('p')
     title.className = 'poi-card-title'
     title.textContent = activePoi.name
@@ -894,32 +931,66 @@ export function MapView({
     // open the card on the side of the pin with more room, shifted sideways near an edge, and
     // no taller than that room (the rest scrolls inside the card): never cut off by the map edge
     const m = map.current
-    const at = m.project(activePoi.point)
-    const { clientWidth: w, clientHeight: h } = m.getContainer()
-    const gap = POPUP_OFFSET + 12
-    const below = h - at.y - gap
-    const above = at.y - gap
-    const side = at.x < POPUP_WIDTH / 2 + 12 ? '-left' : at.x > w - POPUP_WIDTH / 2 - 12 ? '-right' : ''
-    box.style.maxHeight = `${Math.max(120, Math.floor(Math.max(below, above)))}px`
-    const popup = new lib.Popup({
-      closeButton: pinned,
-      closeOnClick: false,
-      closeOnMove: false,
-      anchor: `${below >= above ? 'top' : 'bottom'}${side}` as PositionAnchor,
-      offset: POPUP_OFFSET,
-      maxWidth: `${POPUP_WIDTH}px`,
-      className: pinned ? 'poi-popup is-pinned' : 'poi-popup',
-    })
-      .setLngLat(activePoi.point)
-      .setDOMContent(box)
-      .addTo(map.current)
-    const btn = popup.getElement()?.querySelector('.maplibregl-popup-close-button')
-    btn?.setAttribute('aria-label', poiText.close)
-    btn?.setAttribute('title', poiText.close)
-    popup.on('close', () => {
-      if (poiPopup.current === popup) setPoiPinned(null)
-    })
-    poiPopup.current = popup
+    const open = () => {
+      pendingOpen.current = null
+      const at = m.project(activePoi.point)
+      const { clientWidth: w, clientHeight: h } = m.getContainer()
+      const gap = 12
+      const below = h - at.y - gap - 40 // the attribution sits at the bottom edge
+      const above = at.y - gap
+      // the corner of the card sits on the pin: down and to the right if there is room, else mirrored
+      const right = w - at.x < POPUP_WIDTH + gap && at.x > w - at.x
+      const bottom = below < Math.min(above, 320)
+      box.style.maxHeight = `${Math.max(120, Math.floor(bottom ? above : below))}px`
+      const popup = new lib.Popup({
+        closeButton: pinned,
+        closeOnClick: false,
+        closeOnMove: false,
+        anchor: `${bottom ? 'bottom' : 'top'}-${right ? 'right' : 'left'}` as PositionAnchor,
+        offset: [right ? LOGO_CENTRE : -LOGO_CENTRE, bottom ? LOGO_CENTRE : -LOGO_CENTRE],
+        maxWidth: `${POPUP_WIDTH}px`,
+        className: `${pinned ? 'poi-popup is-pinned' : 'poi-popup'}${instant ? ' is-instant' : ''}`,
+      })
+        .setLngLat(activePoi.point)
+        .setDOMContent(box)
+        .addTo(m)
+      const btn = popup.getElement()?.querySelector('.maplibregl-popup-close-button')
+      btn?.setAttribute('aria-label', poiText.close)
+      btn?.setAttribute('title', poiText.close)
+      // the close button folds the card back into its pin instead of removing it at once
+      btn?.addEventListener(
+        'click',
+        (e) => {
+          e.stopImmediatePropagation()
+          e.preventDefault()
+          setPoiPinned(null)
+          setPoiHover(null)
+        },
+        true,
+      )
+      popup.on('close', () => {
+        if (poiPopup.current === popup) setPoiPinned(null)
+      })
+      poiPopup.current = popup
+    }
+    // a pinned card opens after the map has moved to its pin: zoom in, then the card unfolds
+    if (pinned && !instant && !reducedMotion()) {
+      pendingOpen.current = open
+      m.once('moveend', open)
+      m.easeTo({
+        center: activePoi.point,
+        // the pin settles up and to the left of the middle: the card grows to the right and down
+        offset: [-Math.round(m.getContainer().clientWidth * 0.18), -Math.round(m.getContainer().clientHeight * 0.2)],
+        zoom: Math.max(m.getZoom(), POI_ZOOM),
+        duration: tokenMs('--motion-zoom', 650),
+        essential: true,
+      })
+      // a map that is already there does not fire moveend
+      if (!m.isMoving()) {
+        m.off('moveend', open)
+        open()
+      }
+    } else open()
     // poiText is static per language
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [ready, activePoi, pinned])

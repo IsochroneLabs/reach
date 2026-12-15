@@ -144,7 +144,7 @@ with the place names as sticky column headers, scrolled horizontally, inside the
 
 - The picker above the table lists the current WGs (after the student's filter, best fit first) with a toggle each; the ticked ones are the columns. An own address (header search or map tap) joins as an extra column. Up to four; a fifth is refused with a message, never silently dropped. A WG already in the comparison is not added twice.
 - The rent comes from the ad (editable per place); size, flatmates, available-from and the link to the ad are rows when the ad is still current. Each own destination of the profile is a row with walk and bike minutes (live routes, not in the fit).
-- Areas of *Find* are not columns (v1.5).
+- Areas of *Find* are not columns (v1.6).
 - "In short" is generated in the browser from the numbers (§6, keys `compare.*`): fit, weekly
   time, rent vs. weekly time (only when both rents are set), the 1–2 largest per-destination
   differences.
@@ -226,7 +226,11 @@ mode icon + window are never missing), `<ModeIcon>`, `<Importance>`, `<VisuallyH
 From `docs/product.md` and `GET /api/destination-types`: programme none (default campus mix);
 modes walk, bike, bus; destinations campus (very important), Mensa, supermarket, main station
 (important); trips per week and fine time from the destination type. The panel lists the chosen
-destinations first; **Add destination** offers the others from `GET /api/destination-types`.
+destinations in four groups by importance (very important, important, nice, not important); a
+destination moves between groups by its dots or by dragging its handle, and **Remove** leaves an
+undo line for 4 s. **Add destination** opens clusters (Study, Daily life, Free time, Sport, Hobby,
+More; one open at a time) and a search over the others from `GET /api/destination-types`.
+Motion rules: `design.md` §10.
 
 ## 3. State model
 
@@ -597,6 +601,6 @@ Questions for the team were marked **Q**:
 
 | Version | Date | Change | Why |
 |---|---|---|---|
-| v0.3 draft | 2026-12-15 | §1.4: *Check* compares WGs picked from the list (up to four), listing facts and own destinations as rows; areas are no longer places; the listing id is the fourth part of a place in the link | product v1.5, Juju |
+| v0.3 draft | 2026-12-15 | §1.4: *Check* compares WGs picked from the list (up to four), listing facts and own destinations as rows; areas are no longer places; the listing id is the fourth part of a place in the link | product v1.6, Juju |
 | v0.2 draft | 2026-11-24 | Decisions Q1–Q4 recorded; plural keys as `.one`/`.other`; compare texts take a formatted `{time}` | Rico's yes to S2.1; built in S2.2–S2.6 |
 | v0.1 draft | 2026-11-24 | First screen plan: screens, components, state model, request flow, texts EN/DE, D5 comparison, default campus mix, dependencies | Plan S2.1, product v1.1 |
