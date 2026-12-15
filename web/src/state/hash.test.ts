@@ -33,6 +33,15 @@ test('profile and places survive a round trip', () => {
   assert.equal(back.places?.[1].label, null)
 })
 
+test('a WG from the list keeps its listing id in the link', () => {
+  const wg: Place = { ...places[1], listingId: 'wg_gesucht:42', label: 'Zimmer, Südstadt' }
+  const back = decodeHash(encodeHash(profile, [places[0], wg], false), cellIdAt)
+  assert.equal(back.bad, false)
+  assert.equal(back.places?.[0].listingId, undefined)
+  assert.equal(back.places?.[1].listingId, 'wg_gesucht:42')
+  assert.equal(back.places?.[1].label, 'Zimmer, Südstadt')
+})
+
 test('rents are in the link only when asked', () => {
   const back = decodeHash(encodeHash(profile, places, true), cellIdAt)
   assert.equal(back.places?.[0].rentEur, 450)

@@ -2,7 +2,6 @@ import { Fragment, useEffect, useMemo, useRef, useState, type ReactNode, type Re
 
 import { getApi } from '../api/client'
 import type { CellDetail, Listing, Trip } from '../api/types'
-import { cellIdAt } from '../geo/laea'
 import { useFeatureName } from '../i18n/features'
 import { useI18n } from '../i18n/i18n'
 import { useDestName, useRefs } from '../remote/refs'
@@ -10,21 +9,18 @@ import { useListings, type RouteLine } from '../remote/listings'
 import { ratingText } from '../logic/hours'
 import { routeProfile, type Profile } from '../map/elevation'
 import { alternatives, chooseTrips } from '../logic/trips'
+import { listingPlace } from '../state/listingPlace'
 import { normalise } from '../state/profile'
 import { avoidPlace, restorePlace, useAvoided } from '../state/avoid'
 import { useStore } from '../state/store'
+import { CompareToggle } from './CompareToggle'
 import { FitBadge } from './FitBadge'
+import { KIND_KEY } from './listingKind'
 import { ListingFilters } from './ListingFilters'
 import { useToast } from './Toast'
 import { OwnTrips } from './OwnPlaces'
 import { useOwnTrips } from '../remote/ownTrips'
 import { usePoiFacts } from './poiFacts'
-
-const KIND_KEY = {
-  wg_room: 'listings.kind.wg_room',
-  studio: 'listings.kind.studio',
-  flat: 'listings.kind.flat',
-} as const
 
 function Kind({ kind }: { kind: Listing['kind'] }) {
   const { t } = useI18n()
@@ -458,14 +454,8 @@ function Detail({ listing }: { listing: Listing }) {
   }, [detail, listing.point, setRoutes, shownKey])
   const check = () => {
     if (!listing.point) return
-    dispatch({
-      type: 'addPlace',
-      place: {
-        point: listing.point,
-        cellId: listing.cell_id ?? cellIdAt(listing.point),
-        label: listing.title ?? listing.district ?? t(KIND_KEY[listing.kind]),
-      },
-    })
+    const place = listingPlace(listing, t(KIND_KEY[listing.kind]))
+    if (place) dispatch({ type: 'addPlace', place })
   }
   const warm = listing.rent_total_eur
   const cold = listing.rent_cold_eur
@@ -564,6 +554,7 @@ function Detail({ listing }: { listing: Listing }) {
         <a className="btn btn-small" href={listing.source_url} target="_blank" rel="noopener noreferrer">
           {t('listings.open')} ↗
         </a>
+        <CompareToggle listing={listing} />
         <button type="button" className="btn-link small" onClick={check} disabled={!listing.point}>
           {t('listings.check')}
         </button>
@@ -660,6 +651,7 @@ function ListingList({ visible, top }: { visible: boolean; top: RefObject<HTMLDi
         {visibleOthers.map((l) => (
           <li key={l.listing_id} className="listing">
             <Card listing={l} />
+            <CompareToggle listing={l} className="btn-link small listing-compare" />
           </li>
         ))}
       </ul>

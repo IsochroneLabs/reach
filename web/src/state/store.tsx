@@ -26,9 +26,10 @@ export interface AppState {
 export type Action =
   | { type: 'profile'; profile: StudentProfile }
   | { type: 'mode'; mode: AppMode }
-  | { type: 'addPlace'; place: Omit<Place, 'id' | 'rentEur'>; replace?: PlaceId }
+  | { type: 'addPlace'; place: Omit<Place, 'id' | 'rentEur'> & { rentEur?: number | null }; replace?: PlaceId; openCheck?: boolean }
   | { type: 'updatePlace'; id: PlaceId; patch: Partial<Pick<Place, 'label' | 'rentEur'>> }
   | { type: 'removePlace'; id: PlaceId }
+  | { type: 'removeListing'; listingId: string }
   | { type: 'nearby'; id: PlaceId | null }
   | { type: 'focus'; point: [number, number] | null }
   | { type: 'shareRents'; on: boolean }
@@ -96,14 +97,20 @@ function reducer(s: AppState, a: Action): AppState {
           focus: a.place.point,
         }
       }
+      // a WG already in the comparison is not added twice
+      const same = a.place.listingId ? s.places.find((p) => p.listingId === a.place.listingId) : undefined
+      if (same) return a.openCheck === false ? s : { ...s, mode: 'check', focus: same.point }
       if (s.places.length >= MAX_PLACES) return s
-      const place: Place = { ...a.place, id: PLACE_IDS[s.places.length], rentEur: null }
+      const place: Place = { ...a.place, id: PLACE_IDS[s.places.length], rentEur: a.place.rentEur ?? null }
+      if (a.openCheck === false) return { ...s, places: [...s.places, place] }
       return { ...s, places: [...s.places, place], mode: 'check', focus: a.place.point }
     }
     case 'updatePlace':
       return { ...s, places: s.places.map((p) => (p.id === a.id ? { ...p, ...a.patch } : p)) }
     case 'removePlace':
       return { ...s, places: relabel(s.places.filter((p) => p.id !== a.id)), nearbyOf: null }
+    case 'removeListing':
+      return { ...s, places: relabel(s.places.filter((p) => p.listingId !== a.listingId)), nearbyOf: null }
     case 'nearby':
       return { ...s, nearbyOf: a.id, mode: a.id ? 'find' : s.mode }
     case 'focus':

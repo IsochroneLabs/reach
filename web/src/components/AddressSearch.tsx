@@ -77,7 +77,7 @@ export function AddressSearch({
       return
     }
     if (state.places.length >= MAX_PLACES) {
-      toast(t('check.max'))
+      toast(t('check.max', { n: MAX_PLACES }))
       return
     }
     dispatch({ type: 'addPlace', place: { point: hit.point, cellId: hit.cell_id, label: hit.label } })

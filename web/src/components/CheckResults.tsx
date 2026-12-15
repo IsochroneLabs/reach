@@ -10,7 +10,9 @@ import type { Place } from '../state/profile'
 import { MAX_PLACES } from '../settings'
 import { PLACE_IDS } from '../state/profile'
 import { useStore } from '../state/store'
+import { AddressSearch } from './AddressSearch'
 import { CompareView } from './CompareView'
+import { ListingPicker } from './ListingPicker'
 import { PlaceCard } from './PlaceCard'
 
 /** Check: one card per place; from two places the comparison on top (docs/app_screens.md §1.3–1.4). */
@@ -23,6 +25,7 @@ export function CheckResults() {
   return (
     <section className="results" aria-labelledby="check-title">
       <h2 id="check-title">{t('check.title')}</h2>
+      <ListingPicker />
       {!state.places.length && <p className="empty">{t('check.empty')}</p>}
       {state.places.length > 1 && <CompareView places={state.places} cells={cells} />}
       <div className={state.places.length > 1 ? 'place-grid' : undefined}>
@@ -33,6 +36,12 @@ export function CheckResults() {
       {state.places.length > 0 && state.places.length < MAX_PLACES && (
         <p className="muted small add-hint">{t('check.add.hint', { id: PLACE_IDS[state.places.length] })}</p>
       )}
+      <section className="own-address" aria-labelledby="own-address-title">
+        <h3 id="own-address-title">{t('compare.own.title')}</h3>
+        <p className="muted small">{t('compare.own.hint')}</p>
+        <AddressSearch label={t('compare.own.title')} placeholder={t('own.placeholder')} />
+      </section>
+      <p className="muted small">{t('compare.own.destinations')}</p>
     </section>
   )
 }

@@ -4,8 +4,8 @@ import { groceryLabels, resolveKey } from './labels.ts'
 /** The student profile is exactly the body of POST /api/fit (docs/app_screens.md §3.1). */
 export type StudentProfile = FitRequest & { programme: string | null }
 
-export type PlaceId = 'A' | 'B' | 'C'
-export const PLACE_IDS: PlaceId[] = ['A', 'B', 'C']
+export type PlaceId = 'A' | 'B' | 'C' | 'D'
+export const PLACE_IDS: PlaceId[] = ['A', 'B', 'C', 'D']
 
 export interface Place {
   id: PlaceId
@@ -15,6 +15,8 @@ export interface Place {
   label: string | null
   /** listing rent per month in euros; browser only, never sent to the API */
   rentEur: number | null
+  /** the WG-Gesucht ad this place is, if it came from the list (Check compares WGs first) */
+  listingId?: string
 }
 
 export const ALL_MODES: Mode[] = ['walk', 'bike', 'transit', 'bike_transit']

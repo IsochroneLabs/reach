@@ -6,8 +6,11 @@ import { compareTwo, type Fact, type PlaceFacts } from '../logic/compare'
 import { cityRank } from '../logic/rank'
 import type { CellState } from '../remote/cells'
 import { useFit } from '../remote/fit'
+import { useListings } from '../remote/listings'
+import { useOwnTripsMany } from '../remote/ownTripsMany'
 import { useDestName } from '../remote/refs'
 import { FIT_EQUAL_DELTA } from '../settings'
+import { useOwnPlaces } from '../state/ownPlaces'
 import type { Place } from '../state/profile'
 import { useStore } from '../state/store'
 import { FitBadge } from './FindResults'
@@ -30,8 +33,13 @@ function factText(f: Fact, t: ReturnType<typeof useI18n>['t'], duration: (m: num
 
 /** Two or three places side by side, the differences in plain language, a shareable link (§1.4). */
 export function CompareView({ places, cells }: { places: Place[]; cells: Record<string, CellState> }) {
-  const { t, duration } = useI18n()
+  const { t, duration, date } = useI18n()
   const fit = useFit()
+  const { data: listings } = useListings()
+  const own = useOwnPlaces()
+  const ownTimes = useOwnTripsMany(places.map((p) => p.point))
+  const listingOf = (p: Place) => (p.listingId ? listings?.find((l) => l.listing_id === p.listingId) : undefined)
+  const anyListing = places.some((p) => listingOf(p))
   const { state, dispatch } = useStore()
   const toast = useToast()
 
@@ -123,6 +131,22 @@ export function CompareView({ places, cells }: { places: Place[]; cells: Record<
               return r == null ? '–' : t('compare.rankTop', { pct: Math.max(1, 100 - r) })
             }, 'rank')}
             {row(t('compare.row.rent'), (p) => (p.rentEur == null ? t('rent.none') : t('rent.value', { eur: p.rentEur })), 'rent')}
+            {anyListing &&
+              row(t('compare.row.size'), (p) => {
+                const l = listingOf(p)
+                return l?.size_m2 != null ? t('listings.sizeValue', { size: l.size_m2 }) : '–'
+              }, 'size')}
+            {anyListing &&
+              row(t('compare.row.household'), (p) => {
+                const l = listingOf(p)
+                return l?.household_size != null ? t('listings.householdValue', { n: l.household_size }) : '–'
+              }, 'household')}
+            {anyListing &&
+              row(t('compare.row.available'), (p) => {
+                const l = listingOf(p)
+                if (!l) return '–'
+                return l.available_from ? date(l.available_from) : t('listings.availableNow')
+              }, 'available')}
             {types.map((ty) => {
               const parts = places.map((p) => detail(p)?.fit_parts?.find((x) => x.destination_type === ty) ?? null)
               const bi = best(parts.map((x) => x?.minutes ?? null), (a, b) => a < b)
@@ -138,9 +162,34 @@ export function CompareView({ places, cells }: { places: Place[]; cells: Record<
                 )
               }, ty)
             })}
+            {own.map((o) =>
+              row(t('compare.row.own', { name: o.name }), (_, i) => {
+                const x = ownTimes[o.id]?.[i]
+                if (!x) return '…'
+                return (
+                  <span className="minutes">
+                    {x.walk != null ? `${duration(x.walk)} ${t('mode.walk.by')}` : '–'}
+                    <br />
+                    {x.bike != null ? `${duration(x.bike)} ${t('mode.bike.by')}` : '–'}
+                  </span>
+                )
+              }, `own:${o.id}`),
+            )}
+            {anyListing &&
+              row(t('compare.row.ad'), (p) => {
+                const l = listingOf(p)
+                return l ? (
+                  <a href={l.source_url} target="_blank" rel="noopener noreferrer">
+                    {t('compare.row.openAd')}
+                  </a>
+                ) : (
+                  '–'
+                )
+              }, 'ad')}
           </tbody>
         </table>
       </div>
+      {own.length > 0 && <p className="muted small">{t('compare.row.ownNote')}</p>}
       <div className="share-row">
         <button type="button" className="btn btn-small" onClick={copy}>
           {t('compare.share')}

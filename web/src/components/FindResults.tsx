@@ -3,29 +3,22 @@ import { cellCentre } from '../geo/laea'
 import { useI18n } from '../i18n/i18n'
 import { useFit } from '../remote/fit'
 import { useListings } from '../remote/listings'
-import { MAX_PLACES, NEARBY_RADIUS_M } from '../settings'
+import { NEARBY_RADIUS_M } from '../settings'
 import { nearbyCells } from '../logic/nearby'
 import { useStore } from '../state/store'
 import { DataNote } from './DataNote'
 import { FitBadge } from './FitBadge'
 import { Listings } from './Listings'
 import { Reasons } from './Reasons'
-import { useToast } from './Toast'
 
 export { FitBadge } from './FitBadge'
 
 function AreaCard({ area, rank }: { area: Area; rank: number }) {
   const { t } = useI18n()
-  const { state, dispatch } = useStore()
-  const toast = useToast()
-  const check = () => {
-    if (state.places.length >= MAX_PLACES) {
-      toast(t('check.max'))
-      return
-    }
+  const { dispatch } = useStore()
+  const show = () => {
     const point = cellCentre(area.best_cell_id)
-    if (!point) return
-    dispatch({ type: 'addPlace', place: { point, cellId: area.best_cell_id, label: area.name } })
+    if (point) dispatch({ type: 'focus', point })
   }
   return (
     <li className="card area-card" data-testid="area">
@@ -43,8 +36,8 @@ function AreaCard({ area, rank }: { area: Area; rank: number }) {
       <Reasons reasons={area.reasons} />
       <div className="area-foot">
         <span />
-        <button type="button" className="btn btn-small" onClick={check} aria-label={t('find.area.checkLabel', { name: area.name })}>
-          {t('find.area.check')} →
+        <button type="button" className="btn btn-small" onClick={show} aria-label={t('find.area.showLabel', { name: area.name })}>
+          {t('find.area.show')}
         </button>
       </div>
     </li>

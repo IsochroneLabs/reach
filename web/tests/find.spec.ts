@@ -32,13 +32,12 @@ test('the map draws and shows the legend', async ({ page }) => {
   await expect(page.getByText('Loading the map…')).toHaveCount(0)
 })
 
-test('"Check here" opens Check at the best place of the area', async ({ page }) => {
+test('an area does not become a place to compare: "Show on map" stays in Find', async ({ page }) => {
   const first = page.getByTestId('area').first()
-  const name = (await first.locator('h3').innerText()).replace(/^\d+\.\s*/, '')
-  await first.getByRole('button', { name: /Check the best place in/ }).click()
-  await expect(page).toHaveURL(/\/check#/)
-  await expect(page.getByRole('button', { name: 'Check', pressed: true })).toBeVisible()
-  await expect(page.getByTestId('place').first()).toContainText(name)
+  await first.getByRole('button', { name: /Show the best place in/ }).click()
+  await expect(page).not.toHaveURL(/\/check/)
+  await expect(page.getByRole('button', { name: 'Find', pressed: true })).toBeVisible()
+  await expect(page.getByTestId('place')).toHaveCount(0)
 })
 
 test('a persona recolours the results', async ({ page }) => {
