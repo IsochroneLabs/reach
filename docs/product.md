@@ -1,6 +1,6 @@
 # Product — reach
 
-> **Status:** v1.4 draft (9 Dec 2026). Binding for who the product is for and what it does.
+> **Status:** v1.5 draft (15 Dec 2026). Binding for who the product is for and what it does.
 > Everything else (architecture, methodology, app) is designed from this page.
 > v1.2 adds current WG-Gesucht listings, favourite supermarkets, sport and hobby categories, the
 > programme from the course catalogue with degree and semester, an application text and the
@@ -60,12 +60,20 @@ the listing source staying available (notes N20); without them *Check* works wit
 ## Entry: the map with defaults
 
 There is no questionnaire and no question before the first result. The app opens on the map of
-*Find* with the default profile; the search field for *Check* is in the header.
+*Find* with the default profile, **with the profile open** and the three best areas next to it; the
+search field for *Check* is in the header.
 
 - **Profile panel** next to the map (bottom sheet on mobile). It holds the preferences below and
   the personas as "example profiles".
-- **Programme first:** while no programme is chosen, the programme field is highlighted at the top
-  of the panel ("Select your programme for results that fit you"). It is a hint, not a gate.
+- **Programme first (soft gate):** while no programme is chosen, the profile is open and starts with
+  one question and what it does ("Where should you live in Tübingen? Select your programme: the map
+  then colours every part of the city …"); the programme field is the first thing in it. Choosing a
+  programme changes the fit, never what is open: the profile stays, the three best areas update, no
+  listing opens and the map does not move. It is not a gate: the map works without a programme.
+- **Profile chip:** on the map of *Find* the profile stays visible in one line (programme · ways of
+  getting around · number of destinations; "Select your programme" while empty). A click opens the
+  profile. On phones the sheet starts on the profile tab; after the programme a button shows the
+  best areas.
 - **Default campus:** without a programme the fit uses a mix of the central campus sites
   **[OPEN]** (which sites, which weights; notes N16).
 
@@ -87,7 +95,9 @@ Rent is not part of the profile; it comes from the listing or is entered per pla
 - **Fit 0–100** large; below it the rank in the city ("better than 80 % of places for your
   profile"); below that each destination with its travel time and its share of the fit (there
   is no weekly travel time: removed 27 Nov 2026, notes N30).
-- **Find** colours the 100 m cells and ranks areas (districts and Teilorte) with reasons.
+- **Find** colours the 100 m cells and ranks areas (districts and Teilorte) with reasons. The three
+  best areas come first and are numbered on the map; the current listings follow below them and open
+  on a click only (notes N51).
 - **Check** compares up to three places; they are kept in the URL, so a comparison can be shared.
 - **Rent** from the listing or typed in by the student is shown and compared with travel time; it
   never enters the fit.
@@ -122,6 +132,7 @@ are gone when the user clears them.
 
 | Version | Date | Change | Why |
 |---|---|---|---|
+| v1.5 draft | 2026-12-15 | Entry: profile open until a programme is chosen (soft gate) with a profile chip on the map; *Find* answers with the three best areas, numbered on the map and above the listings; no listing opens by itself | Juju, 15 Dec 2026 (user flow review, notes N51) |
 | v1.4 draft | 2026-12-09 | Own destinations (3b): any address, time only, not in the fit | Rico, 9 Dec 2026 (notes N49) |
 | v1.3-draft | 2026-11-27 | Programme search over Alma's real programmes, campus at building level (no semester: Alma gives none); no trips per week and no weekly travel time; side columns fold and the results column can be widened (three places side by side in *Check*); destinations of a listing are labelled on the map with opening hours on hover or click | Juju, 27 Nov 2026 (notes N29, N30) |
 | v1.2-draft | 2026-11-26 | Current WG-Gesucht listings in *Find* and *Check* (daily), favourite supermarkets, sport and hobby categories (time to the place only), programme from Alma with degree and semester, application text, design *Atelier*; non-goal "no scraping of listing sites" replaced by data limits; cut order extended | Decisions QF1–QF6 of 26 Nov 2026 (Juju), architecture O22–O27 |

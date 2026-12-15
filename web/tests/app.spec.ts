@@ -1,4 +1,4 @@
-import { expect, test } from './open'
+import { expect, openFirstListing, test } from './open'
 
 // The app itself. Locally the build runs in fixture mode (playwright.config.ts); against a
 // deployed site without a backend the app also runs on sample data, so these tests run there too.
@@ -37,7 +37,7 @@ test('Find opens the best WG immediately and expands the others', async ({ page,
   test.skip(!!isMobile, 'bottom sheet peek hides the listing list')
   await page.goto('/')
   await expect(page.locator('.listing-card:visible').first()).toBeVisible()
-  await expect(page.getByTestId('listing-detail')).toBeVisible()
+  await openFirstListing(page)
   await expect(page.getByRole('link', { name: 'Open the ad on WG-Gesucht' })).toHaveAttribute(
     'href',
     /wg-gesucht\.de/,
@@ -56,7 +56,8 @@ test('Find opens the best WG immediately and expands the others', async ({ page,
 test('the grid toggle hides the fit cells but keeps the WGs', async ({ page, isMobile }) => {
   test.skip(!!isMobile, 'the bottom sheet peek hides the listing list')
   await page.goto('/')
-  // an open WG hides the grid; close it so the student's grid choice shows
+  // an open WG hides the grid; open one and close it so the student's grid choice shows
+  await openFirstListing(page)
   await page.getByTestId('listing-detail').getByRole('button', { name: /Back to the list/ }).click()
   await expect(page.locator('.legend')).toBeVisible()
   await page.getByRole('button', { name: 'Map settings' }).click()
@@ -71,7 +72,7 @@ test('the trips of a WG are labelled on the map; hover shows details, a click pi
 }) => {
   test.skip(!!isMobile, 'bottom sheet covers the map; covered on desktop')
   await page.goto('/')
-  await expect(page.getByTestId('listing-detail')).toBeVisible()
+  await openFirstListing(page)
   const pois = page.locator('.poi-marker')
   await expect(pois.first()).toBeVisible({ timeout: process.env.CI ? 45_000 : 15_000 }) // after the place request and the map
   const grocery = pois.filter({ hasText: 'Supermarket' }).first()

@@ -707,9 +707,10 @@ function AvoidedPlaces() {
   )
 }
 
-export function ProfilePanel({ onClose }: { onClose?: () => void }) {
+export function ProfilePanel({ onClose, onShowResults }: { onClose?: () => void; onShowResults?: () => void }) {
   const { t } = useI18n()
   const refsState = useRefs()
+  const { state } = useStore()
   const refs = refsState.kind === 'ok' ? refsState.refs : null
   // the destination that was just added, so its row can confirm with a pulse
   const [fresh, setFresh] = useState<string | null>(null)
@@ -727,7 +728,18 @@ export function ProfilePanel({ onClose }: { onClose?: () => void }) {
       {!refs && <p className="muted">{t('status.loading')}</p>}
       {refs && (
         <>
+          {!state.profile.programme && (
+            <div className="profile-lede" data-testid="profile-lede">
+              <p className="profile-lede-title">{t('profile.lede.title')}</p>
+              <p>{t('profile.lede.body')}</p>
+            </div>
+          )}
           <ProgrammeField refs={refs} />
+          {onShowResults && state.profile.programme && (
+            <button type="button" className="btn show-areas" onClick={onShowResults} data-testid="show-areas">
+              {t('profile.showAreas')}
+            </button>
+          )}
           <ModeToggles modes={refs.meta.modes} />
           <div className="field">
             <h3 className="field-label">{t('profile.destinations')}</h3>

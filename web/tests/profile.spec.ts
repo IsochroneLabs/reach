@@ -1,5 +1,5 @@
 import type { Page } from '@playwright/test'
-import { expect, placeNames, test } from './open'
+import { expect, openFirstListing, placeNames, test } from './open'
 
 // Profile panel (S2.3) on sample data. On phones the panel is the "Profile" tab of the sheet.
 
@@ -132,8 +132,8 @@ test('an own destination (any address) shows its walk and bike times for the ope
   await own.getByRole('option', { name: 'Hechinger Straße 12, Tübingen' }).click()
   await expect(own.getByRole('listitem')).toHaveText(/Hechinger Straße 12/)
   // the open WG lists it with a time on foot and by bike (live routes, not in the fit)
+  await openFirstListing(page)
   const detail = page.getByTestId('listing-detail')
-  if (!(await detail.isVisible())) await page.getByRole('tab', { name: 'Results' }).click()
   const trips = detail.getByTestId('own-trips')
   await expect(trips).toContainText('Hechinger Straße 12')
   await expect(trips).toContainText(/\d+ min/)
