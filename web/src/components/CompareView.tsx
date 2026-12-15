@@ -11,6 +11,7 @@ import { FIT_EQUAL_DELTA } from '../settings'
 import type { Place } from '../state/profile'
 import { useStore } from '../state/store'
 import { FitBadge } from './FindResults'
+import { pulse } from '../ui/motion'
 import { ModeIcon } from './Minutes'
 import { placeName } from './places'
 import { useToast } from './Toast'
@@ -79,9 +80,10 @@ export function CompareView({ places, cells }: { places: Place[]; cells: Record<
   )
   const star = <span className="star" aria-label={t('compare.best')}>★</span>
 
-  const copy = async () => {
+  const copy = async (button: HTMLElement) => {
     try {
       await navigator.clipboard.writeText(window.location.href)
+      pulse(button)
       toast(t('compare.copied'))
     } catch {
       toast(t('compare.copyFailed'))
@@ -142,7 +144,7 @@ export function CompareView({ places, cells }: { places: Place[]; cells: Record<
         </table>
       </div>
       <div className="share-row">
-        <button type="button" className="btn btn-small" onClick={copy}>
+        <button type="button" className="btn btn-small" onClick={(e) => copy(e.currentTarget)}>
           {t('compare.share')}
         </button>
         <label className="check">
