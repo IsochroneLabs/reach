@@ -147,7 +147,6 @@ export const en = {
   'listings.filterActive': 'Filter · {n} set',
   'listings.reset': 'Reset filters',
   'listings.noMatch': 'No listing matches the filters.',
-  'listings.more': 'More listings',
   'listings.kinds': 'Kind',
   'listings.maxRent': 'Rent up to (€)',
   'listings.minSize': 'Size from (m²)',
@@ -406,6 +405,20 @@ export const en = {
   'toast.close': 'Dismiss',
   'skip.results': 'Skip to results',
   'skip.places': 'Skip to places',
+  'search.more': 'an address',
+  'about.more': 'these numbers',
+  'profile.more': '& settings',
+  'profile.destinations.drag': 'Move {name} to another group',
+  'profile.destinations.dragHint': 'Pull a destination by its handle into another group, or tap the dots.',
+  'profile.destinations.removed': '{name} removed',
+  'profile.destinations.groupEmpty': 'none',
+  'add.search': 'Search all destinations',
+  'add.noMatch': 'Nothing matches “{q}”.',
+  'add.added': '{name} added.',
+  'cluster.study': 'Study',
+  'cluster.daily': 'Daily life',
+  'cluster.free': 'Free time',
+  'cluster.more': 'More',
 } as const
 
 export type TextKey = keyof typeof en

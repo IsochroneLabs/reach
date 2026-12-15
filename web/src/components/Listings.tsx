@@ -15,6 +15,8 @@ import { avoidPlace, restorePlace, useAvoided } from '../state/avoid'
 import { useStore } from '../state/store'
 import { FitBadge } from './FitBadge'
 import { ListingFilters } from './ListingFilters'
+import { Collapse } from '../ui/Collapse'
+import { useFlip } from '../ui/useFlip'
 import { useToast } from './Toast'
 import { OwnTrips } from './OwnPlaces'
 import { useOwnTrips } from '../remote/ownTrips'
@@ -34,11 +36,13 @@ function Kind({ kind }: { kind: Listing['kind'] }) {
 /** Photo from its original URL (data contract: linked, never copied); grey ground if it fails. */
 function Photo({ listing, big }: { listing: Listing; big?: boolean }) {
   const [failed, setFailed] = useState(false)
+  const [loaded, setLoaded] = useState(false)
   const src = listing.image_urls?.[0]
   if (!src || failed) return <span className={`listing-photo${big ? ' big' : ''} empty`} aria-hidden="true" />
   return (
     <img
-      className={`listing-photo${big ? ' big' : ''}`}
+      className={`listing-photo${big ? ' big' : ''}${loaded ? '' : ' is-loading'}`}
+      onLoad={() => setLoaded(true)}
       src={src}
       alt=""
       loading="lazy"
@@ -604,6 +608,7 @@ function ListingList({ visible, top }: { visible: boolean; top: RefObject<HTMLDi
   const { data, shown, updating, error, selected, select, retry } = useListings()
   const [all, setAll] = useState(false)
   const auto = useRef(false)
+  const grid = useRef<HTMLUListElement>(null)
 
   useEffect(() => {
     if (auto.current || !shown?.length || !visible) return
@@ -614,7 +619,7 @@ function ListingList({ visible, top }: { visible: boolean; top: RefObject<HTMLDi
   // an opened WG (from the list or the map) shows its details at the top of the column
   const selectedId = selected?.listing_id ?? null
   useEffect(() => {
-    const el = top.current
+    const el = top.current?.querySelector<HTMLElement>('.listing.open')
     if (!selectedId || !el) return
     // scroll only the column (or sheet) itself: scrollIntoView would move the whole page too
     let box = el.parentElement
@@ -623,6 +628,13 @@ function ListingList({ visible, top }: { visible: boolean; top: RefObject<HTMLDi
     const offset = el.getBoundingClientRect().top - box.getBoundingClientRect().top
     box.scrollTo({ top: box.scrollTop + offset - 8, behavior: 'smooth' })
   }, [selectedId, top])
+
+  // the open WG stays in the list even when the filter no longer lets it pass, and in the short
+  // list; it opens where its card is (the card folds away while the details unfold)
+  const base = shown ?? []
+  const withOpen = selected && !base.some((l) => l.listing_id === selectedId) ? [selected, ...base] : base
+  const list = all ? withOpen : withOpen.filter((l, i) => i < 6 || l.listing_id === selectedId)
+  useFlip(grid, `${selectedId}|${list.map((l) => l.listing_id).join(',')}`)
 
   if (error) {
     return (
@@ -636,36 +648,46 @@ function ListingList({ visible, top }: { visible: boolean; top: RefObject<HTMLDi
   }
   if (!data || !shown) {
     return (
-      <ol className="plain" aria-busy="true">
-        {[1, 2, 3].map((i) => (
-          <li key={i} className="card skeleton" aria-hidden="true" />
+      <ol className="plain listings-skeleton" aria-busy="true">
+        {[1, 2, 3, 4].map((i) => (
+          <li key={i} className="skeleton-card" aria-hidden="true">
+            <span className="skeleton-block skeleton-photo" />
+            <span className="skeleton-block skeleton-line" />
+            <span className="skeleton-block skeleton-line is-short" />
+          </li>
         ))}
         <li className="visually-hidden">{t('listings.loading')}</li>
       </ol>
     )
   }
   if (!data.length) return <p className="note">{t('listings.none')}</p>
-  const others = shown.filter((l) => l.listing_id !== selectedId)
-  const visibleOthers = all ? others : others.slice(0, 6)
   return (
     <>
       <ListingFilters data={data} />
       <p className="muted small listing-count" aria-live="polite">
         {t('listings.count', { n: shown.length, total: data.length })}
       </p>
-      {selected && <Detail key={selected.listing_id} listing={selected} />}
-      {selected && others.length > 0 && <h3 className="listings-more-title">{t('listings.more')}</h3>}
       {!shown.length && <p className="note">{t('listings.noMatch')}</p>}
-      <ul className={`plain listings${updating ? ' dim' : ''}`}>
-        {visibleOthers.map((l) => (
-          <li key={l.listing_id} className="listing">
-            <Card listing={l} />
-          </li>
-        ))}
+      <ul ref={grid} className={`plain listings${updating ? ' dim' : ''}`}>
+        {list.map((l) => {
+          const open = l.listing_id === selectedId
+          return (
+            <li key={l.listing_id} data-flip={l.listing_id} className={`listing${open ? ' open' : ''}`}>
+              <Collapse open={!open}>
+                <Card listing={l} />
+              </Collapse>
+              {open && selected && (
+                <Collapse open appear>
+                  <Detail key={selected.listing_id} listing={selected} />
+                </Collapse>
+              )}
+            </li>
+          )
+        })}
       </ul>
-      {others.length > 6 && (
+      {withOpen.length > 6 && (
         <button type="button" className="btn-link small listings-more" onClick={() => setAll(!all)}>
-          {all ? t('listings.showLess') : t('listings.showAll', { n: others.length })}
+          {all ? t('listings.showLess') : t('listings.showAll', { n: withOpen.length })}
         </button>
       )}
     </>
