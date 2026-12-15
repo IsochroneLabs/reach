@@ -516,6 +516,12 @@ class Listings(_Model):
     keep_snapshots: int = Field(ge=1)
     description_max_chars: int = Field(ge=0)
     title_max_chars: int = Field(ge=1)
+    # Geocoding (methodology §8.1): addresses of one street name closer than geocode_cluster_m
+    # are one place; a point further than geocode_max_marker_m from the ad's own marker is not
+    # trusted. geocode_default_city: the address-index city when the ad's district names none.
+    geocode_cluster_m: float = Field(default=300, gt=0)
+    geocode_max_marker_m: float = Field(default=1000, gt=0)
+    geocode_default_city: str = Field(default="Tübingen", min_length=1)
 
     @field_validator("search_paths")
     @classmethod

@@ -491,6 +491,14 @@ listings:
   # Free text kept per listing, after contact data is stripped.
   description_max_chars: 400
   title_max_chars: 120
+  # Geocoding (methodology §8.1). The same street name exists in many places: addresses of one
+  # name further apart than geocode_cluster_m are different places (the one nearest the ad's own
+  # map marker is taken). A point further than geocode_max_marker_m from that marker is not
+  # trusted: the marker is used and labelled approximate. The city of an ad is read from its
+  # district text; geocode_default_city applies when the text names none of the address cities.
+  geocode_cluster_m: 300
+  geocode_max_marker_m: 1000
+  geocode_default_city: Tübingen
 
 # Place details (photos, rating, opening hours, address) of Google Maps (notes N38, N43). On
 # (Juju's decision, 12 Dec 2026, reversing N43): `publish` loads the snapshots under data/places/

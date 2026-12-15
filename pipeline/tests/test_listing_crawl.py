@@ -13,7 +13,7 @@ from shapely.geometry import Point
 from reach_pipeline.config import load_config
 from reach_pipeline.errors import ExternalError
 from reach_pipeline.listings import crawl
-from reach_pipeline.listings.geocode import geocode, split_address
+from reach_pipeline.listings.geocode import city_hint, geocode, split_address
 from reach_pipeline.zensus import cell_ids
 
 REPO = Path(__file__).resolve().parents[2]
@@ -100,6 +100,52 @@ def test_geocode_precision_order() -> None:
     assert g["geocode_precision"].tolist()[:3] == ["house", "street", "marker"]
     assert pd.isna(g["geocode_precision"].iloc[3]) and g.geometry.iloc[3] is None
     assert split_address("Hölderlinstraße 10 a") == ("hölderlinstr", "10a")
+
+
+def _same_street_everywhere() -> gpd.GeoDataFrame:
+    """`Neue Straße 5` in Tübingen and in Ammerbuch, 6 km apart: their mean is in the forest."""
+    return gpd.GeoDataFrame(
+        {
+            "street": ["Neue Straße"] * 3,
+            "housenumber": ["5", "5", "7"],
+            "city": ["Tübingen", "Ammerbuch", "Tübingen"],
+        },
+        geometry=[Point(500_000, 5_375_000), Point(506_000, 5_375_000), Point(500_040, 5_375_000)],
+        crs=25832,
+    )
+
+
+def _ads(*rows: tuple[str, str | None, float | None, float | None]) -> pd.DataFrame:
+    return pd.DataFrame(rows, columns=["address_text", "district", "source_lat", "source_lon"])
+
+
+def test_geocode_same_street_name_in_other_city_is_not_averaged() -> None:
+    addr = _same_street_everywhere()
+    # no marker: the district names the city, the Ammerbuch address is ignored
+    g = geocode(_ads(("Neue Straße 5", "Innenstadt", None, None)), addr)
+    assert g["geocode_precision"].iloc[0] == "house" and g.geometry.iloc[0].x == 500_000
+    g = geocode(_ads(("Neue Straße 5", "Ammerbuch-Entringen", None, None)), addr)
+    assert g.geometry.iloc[0].x == 506_000
+    assert city_hint("Dusslingen", ["Dußlingen", "Tübingen"], "Tübingen") == "Dußlingen"
+
+
+def test_geocode_ambiguous_street_uses_nearest_to_marker_or_none() -> None:
+    addr = _same_street_everywhere().assign(city="Tübingen")  # same city: only the marker decides
+    far = geocode(_ads(("Neue Straße 5", "Innenstadt", None, None)), addr)
+    assert pd.isna(far["geocode_precision"].iloc[0]) and far.geometry.iloc[0] is None
+    near = gpd.GeoSeries([Point(506_000, 5_375_000)], crs=25832).to_crs(4326).iloc[0]
+    g = geocode(_ads(("Neue Straße 5", "Innenstadt", near.y, near.x)), addr)
+    assert g["geocode_precision"].iloc[0] == "house" and abs(g.geometry.iloc[0].x - 506_000) < 1
+
+
+def test_geocode_point_far_from_the_ads_marker_falls_back_to_the_marker() -> None:
+    addr = _same_street_everywhere().iloc[[0]]
+    far = gpd.GeoSeries([Point(503_000, 5_375_000)], crs=25832).to_crs(4326).iloc[0]
+    g = geocode(_ads(("Neue Straße 5", "Innenstadt", far.y, far.x)), addr, max_marker_m=1000)
+    assert g["geocode_precision"].iloc[0] == "marker"
+    assert abs(g.geometry.iloc[0].x - 503_000) < 1
+    ok = geocode(_ads(("Neue Straße 5", "Innenstadt", far.y, far.x)), addr, max_marker_m=5000)
+    assert ok["geocode_precision"].iloc[0] == "house"
 
 
 def test_block_page_stops(tmp_path) -> None:

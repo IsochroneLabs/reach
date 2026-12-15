@@ -1,6 +1,6 @@
 # Methodology — reach
 
-> **Status:** v1.7-draft (9 Dec 2026). Binding definition of **what** is computed: origins,
+> **Status:** v1.8-draft (15 Dec 2026). Binding definition of **what** is computed: origins,
 > destinations, modes, trip windows, travel times, the fit, explanations and validation.
 > [`architecture.md`](architecture.md) describes **how**. Every change bumps the version and adds
 > a line to the [Change log](#change-log). **[OPEN]** items are decided before the related code;
@@ -235,6 +235,12 @@ travel times to the student's own destinations per mode and trip window, and its
 - **Geocode precision** decides the travel times: *house* → the listing point is routed (§4);
   *street* → a point on the street near its midpoint is routed and every time is labelled
   "approximate"; *district only* → no point routing, the app shows the area's values and says so.
+- **Geocode checks:** the address candidates of an ad are limited to the city its district text
+  names (else the search city, Tübingen). Candidates of one street name further apart than
+  `geocode_cluster_m` (300 m) are different places; the one nearest the ad's own map marker is
+  taken, and without a marker the ad gets no point. A point further than `geocode_max_marker_m`
+  (1 km) from the ad's marker is not trusted: the marker is used, with precision *marker*
+  (approximate). Points outside the run's cells get no cell and no point times.
 - **Fit** of a listing uses the same formula as a cell (§6), with
   *T_d(l)* from the listing's own times.
 - **Rent** of a listing is shown and compared in *Check* ("Listing 2 costs €80 less per month");
@@ -316,6 +322,7 @@ Settled:
 
 | Version | Date | Change | Why |
 |---|---|---|---|
+| v1.8-draft | 2026-12-15 | §8.1 geocoding checks: candidates limited to the city the ad's district names; the same street name in different places (> 300 m apart) is resolved by the ad's own marker or left open; a point > 1 km from the ad's marker is replaced by the marker (approximate) | Juju, 15 Dec 2026: listing points landed in forests; the address mean over every town with that street name (Snapshot 30 Nov: median 1 km, maximum 8 km from the ad's marker) |
 | v1.7-draft | 2026-12-09 | §8.3 own destinations: any address, walk and bike time by live route, not in the fit, browser only | Rico, 9 Dec 2026: "Suchleiste … locations hinzufügen", chosen "any address as a destination" knowing it cannot enter the fit (notes N49) |
 | v1.6-draft | 2026-11-27 | §3.2 rewritten: campus sites are teaching buildings (official buildings within 60 m merged) grouped into areas; programmes are Alma's real programmes (degree + subject); compulsory courses from each course's modules and programmes (detail page), hours per parallel group; no semester (Alma gives none); default mix split over an area's buildings by hours; overrides in `programme_overrides` | Juju, 27 Nov 2026: "WiWi is Mohlstraße, Nauklerstraße, Kupferbau, Neue Aula, not the whole Tal"; module-prefix patterns and 14 programme groups gave wrong buildings (notes N31) |
 | v1.5-draft | 2026-11-27 | Weekly travel time and trips per week removed (§3 table, §6 step 4, worked example, §8.1); §3.2 step 2: Alma buildings are mapped to the university's official address list and from there to the nearest campus site; new sites Altstadt and Cyber Valley | Juju, 27 Nov 2026: the weekly time was "a pointless feature"; students were sent to the Tal although Medicine, Data Science and parts of Computer Science teach elsewhere (notes N30) |
