@@ -428,6 +428,7 @@ dialog.about::backdrop { background: rgb(17 17 17 / 40%); }
 .map-settings-button {
   display: inline-flex; align-items: center; justify-content: center; min-width: 30px; height: 30px; padding: 0 6px; cursor: pointer;
   border: 1px solid var(--ink); background: var(--paper); color: var(--ink);
+  font-family: var(--f-mono); font-size: var(--t-micro); letter-spacing: var(--track); text-transform: uppercase;
 }
 .map-settings-button[aria-expanded='true'] { background: var(--ink); color: var(--paper); }
 .map-settings-panel {
@@ -451,7 +452,6 @@ dialog.about::backdrop { background: rgb(17 17 17 / 40%); }
 .map-sun-row select { grid-column: 2 / 4; font: inherit; }
 .map-sun-row output { font-family: var(--f-mono); }
 .map-sun-state { margin: var(--s-1) 0 0; font-weight: 600; }
-  font-family: var(--f-mono); font-size: var(--t-micro); letter-spacing: var(--track); text-transform: uppercase;
 .map-sun-note { margin: var(--s-1) 0 0; color: var(--muted); font-size: 0.72rem; }
 .map-settings-button .expand-extra { vertical-align: baseline; }
 /* colours as SLOPE_CLASSES in map/lgl3d.ts */
@@ -527,8 +527,17 @@ dialog.about::backdrop { background: rgb(17 17 17 / 40%); }
 .listings-box { scroll-margin-top: var(--s-3); }
 /* WG filter and sort (N34) */
 .listing-filters { display: flex; flex-wrap: wrap; align-items: flex-start; gap: var(--s-2); margin: var(--s-2) 0; }
-.filter-sort select { min-height: 36px; border: 1px solid var(--ink); background: var(--paper); font: inherit; font-size: var(--t-small); padding: 0 var(--s-2); }
-.filter-box { flex: 1 1 100%; order: -1; }
+.listing-filters { align-items: stretch; }
+/* the order sits next to the Filter button and looks like it: same height, frame, weight */
+.filter-sort { display: flex; order: 1; }
+.filter-sort select {
+  appearance: none; -webkit-appearance: none; min-height: 36px; border: 1px solid var(--ink); border-radius: 0;
+  background: var(--paper) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 6'%3E%3Cpath d='M1 1l4 4 4-4' fill='none' stroke='%23141414' stroke-width='1.5'/%3E%3C/svg%3E") no-repeat right 10px center / 10px 6px;
+  font: inherit; font-size: var(--t-small); font-weight: 600; padding: 0 30px 0 var(--s-3); cursor: pointer;
+}
+.filter-sort select:hover { background-color: var(--wash); }
+.filter-box { flex: 0 0 auto; }
+.filter-box[open] { flex: 1 1 100%; order: -1; }
 .filter-box > summary { cursor: pointer; min-height: 36px; display: inline-flex; align-items: center; padding: 0 var(--s-3); border: 1px solid var(--ink); font-size: var(--t-small); font-weight: 600; }
 .filter-box[open] > summary { background: var(--ink); color: var(--paper); }
 .filter-box[open] { padding-bottom: var(--s-3); border-bottom: 1px solid var(--rule); }
@@ -1008,7 +1017,9 @@ dialog.about[open]::backdrop { opacity: 1; }
 @starting-style { .poi-popup .maplibregl-popup-content { transform: scale(0.12); opacity: 0; } }
 .poi-popup.is-leaving .maplibregl-popup-content { transform: scale(0.12); opacity: 0; }
 .poi-popup.is-instant .maplibregl-popup-content { transition: none; }
-.poi-popup.is-leaving { pointer-events: none; }
+.poi-popup.is-leaving, .poi-popup.is-leaving .maplibregl-popup-content { pointer-events: none; }
+/* a hover card sits on its pin: it must not catch the pointer, or the pin would lose the hover and the card would flicker */
+.poi-popup:not(.is-pinned), .poi-popup:not(.is-pinned) .maplibregl-popup-content { pointer-events: none; }
 /* the pin's symbol in the card's corner: it is where the pin was; the corner follows the room around the pin */
 .poi-card { position: relative; }
 .poi-card-logo {

@@ -99,9 +99,15 @@ test('pulling past the top edge moves the column and it springs back', async ({ 
   const panel = page.getByTestId('profile-panel')
   const box = (await panel.boundingBox())!
   await page.mouse.move(box.x + box.width / 2, box.y + 200)
+  // the computed transform follows the spring back, so the pull is still visible a moment after release
+  const shift = () =>
+    panel.evaluate((el) => {
+      const cs = (globalThis as unknown as { getComputedStyle(e: unknown): { transform: string } }).getComputedStyle(el)
+      return cs.transform === 'none' ? 0 : Number(cs.transform.replace(/^matrix\((.*)\)$/, '$1').split(',')[5])
+    })
   await page.mouse.wheel(0, -120)
-  await expect.poll(() => panel.evaluate((el) => (el as unknown as Styled).style.transform)).toMatch(/translateY\([1-9]/)
-  await expect.poll(() => panel.evaluate((el) => (el as unknown as Styled).style.transform), { timeout: 3000 }).toBe('')
+  await expect.poll(shift, { intervals: [20, 20, 40, 40, 80] }).toBeGreaterThan(1)
+  await expect.poll(shift, { timeout: 3000 }).toBe(0)
 })
 
 test('the map settings button unfolds its label on hover', async ({ page }) => {

@@ -238,6 +238,7 @@ export function MapView({
   const poiPopup = useRef<Popup | null>(null)
   const pendingOpen = useRef<(() => void) | null>(null)
   const lastPoi = useRef<string | null>(null)
+  const lastPinned = useRef(false)
   const [poiHover, setPoiHover] = useState<string | null>(null)
   const [poiPinned, setPoiPinned] = useState<string | null>(null)
   const popupObj = useRef<Popup | null>(null)
@@ -736,11 +737,15 @@ export function MapView({
     poiPopup.current = null
     if (pendingOpen.current) map.current?.off('moveend', pendingOpen.current)
     pendingOpen.current = null
-    // the same place turning from hover card to pinned card changes in place; any other card
-    // folds back into its pin first
+    // a pinned card folds the old one back into its pin, lets the map move, and unfolds out of the
+    // pin. A rebuild of the card that is already there (new data for the same place) changes
+    // nothing on screen; only hover -> pinned animates
     const samePlace = !!activePoi && lastPoi.current === activePoi.key
+    const becomesPinned = pinned && !lastPinned.current
+    const instant = samePlace && !becomesPinned
+    lastPinned.current = pinned
     lastPoi.current = activePoi?.key ?? null
-    if (samePlace) old?.remove()
+    if (instant) old?.remove()
     else retirePopup(old)
     if (!ready || !map.current || !lib || !activePoi) return
     const box = document.createElement('div')
@@ -931,7 +936,7 @@ export function MapView({
       const at = m.project(activePoi.point)
       const { clientWidth: w, clientHeight: h } = m.getContainer()
       const gap = 12
-      const below = h - at.y - gap
+      const below = h - at.y - gap - 40 // the attribution sits at the bottom edge
       const above = at.y - gap
       // the corner of the card sits on the pin: down and to the right if there is room, else mirrored
       const right = w - at.x < POPUP_WIDTH + gap && at.x > w - at.x
@@ -944,7 +949,7 @@ export function MapView({
         anchor: `${bottom ? 'bottom' : 'top'}-${right ? 'right' : 'left'}` as PositionAnchor,
         offset: [right ? LOGO_CENTRE : -LOGO_CENTRE, bottom ? LOGO_CENTRE : -LOGO_CENTRE],
         maxWidth: `${POPUP_WIDTH}px`,
-        className: `${pinned ? 'poi-popup is-pinned' : 'poi-popup'}${samePlace ? ' is-instant' : ''}`,
+        className: `${pinned ? 'poi-popup is-pinned' : 'poi-popup'}${instant ? ' is-instant' : ''}`,
       })
         .setLngLat(activePoi.point)
         .setDOMContent(box)
@@ -969,11 +974,13 @@ export function MapView({
       poiPopup.current = popup
     }
     // a pinned card opens after the map has moved to its pin: zoom in, then the card unfolds
-    if (pinned && !samePlace && !reducedMotion()) {
+    if (pinned && !instant && !reducedMotion()) {
       pendingOpen.current = open
       m.once('moveend', open)
       m.easeTo({
         center: activePoi.point,
+        // the pin settles up and to the left of the middle: the card grows to the right and down
+        offset: [-Math.round(m.getContainer().clientWidth * 0.18), -Math.round(m.getContainer().clientHeight * 0.2)],
         zoom: Math.max(m.getZoom(), POI_ZOOM),
         duration: tokenMs('--motion-zoom', 650),
         essential: true,
