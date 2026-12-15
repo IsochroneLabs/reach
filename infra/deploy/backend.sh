@@ -56,13 +56,17 @@ case "$command" in
     if [[ $command == activate ]]; then
       "${compose[@]}" run --rm --no-deps --pull never migrate
     fi
+    # the LGL 3D map folder the API serves (notes N50): readable for the API's user
+    install -d -m 0755 "$REACH_DATA_DIR/lgl3d" 2>/dev/null || chmod 0755 "$REACH_DATA_DIR/lgl3d" || true
     "${compose[@]}" up -d --no-deps --pull never --wait --wait-timeout 180 api "${routers[@]}"
-    # LGL 3D map data (notes N48): built once in the background (hours; resumable, one run at a
-    # time); the map uses it as soon as parts are there and works without it
-    # (the rollback drill sets REACH_LGL3D_BUILD=0: it must not download 19 GB)
-    if [[ $command == activate && ${REACH_LGL3D_BUILD:-1} == 1 && ! -f $REACH_DATA_DIR/lgl3d/.complete ]]; then
-      "${compose[@]}" run -d --rm --no-deps --pull never --name "$project-lgl3d-$(date +%s)" lgl3d \
-        || echo "LGL 3D data job not started (it may already run)." >&2
+    # LGL 3D map data (notes N48, N50): started after every deploy in the background, as the
+    # deploy user (the owner of the data folder, like the pipeline stages). It downloads what is
+    # missing, builds what is not done for the configured area and exits at once when all is
+    # done or another run holds the lock. Not in the rollback drill (REACH_LGL3D_BUILD=0).
+    if [[ $command == activate && ${REACH_LGL3D_BUILD:-1} == 1 ]]; then
+      "${compose[@]}" run -d --rm --no-deps --pull never --user "$(id -u):$(id -g)" \
+        --name "$project-lgl3d-$(date +%s)" lgl3d \
+        || echo "LGL 3D data job not started." >&2
     fi
     ;;
   stop-api)

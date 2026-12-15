@@ -1304,3 +1304,27 @@ address as a destination).
 - **Until the next deploy** the production API (v0.1.0) refuses a `destination` point, so a dev
   server proxied to it shows "–" for own destinations.
 
+## N50. The LGL map on the server, for real
+
+*15 Dec 2026, Rico* ("Script, das auf dem Server genau diese Version zieht … Satellit und Map …
+anliegende Kacheln, damit Zoomen und Ränder sauber sind … auf main pushen, Server zieht alles").
+
+- **Why nothing came:** `/api/lgl3d/manifest.json` answered 500 in production. The `lgl3d` job
+  ran as the image's user `reach`, which may not write into `/opt/reach/data` (the deploy
+  user's; the pipeline stages run with `--user "$(id -u):$(id -g)"` for that reason), so
+  `data/lgl3d` never appeared, and Starlette's static files raise a RuntimeError (500) for a
+  folder that does not exist. The API also had the whole data folder mounted, which its user may
+  not enter.
+- **Now:** `backend.sh activate` creates `data/lgl3d` (0755), the API mounts only that folder
+  (read-only) and answers 404 while files are missing or unreadable (tests), and the job runs as
+  the deploy user after **every** deploy: it downloads what is missing, builds what is not done
+  for the configured area and exits at once otherwise (lock, `.done/` markers).
+- **Clean edges:** `lgl3d.area_km` is the map's bbox plus one 2 km tile all round
+  (E 491–513, N 5364–5384 km: 110 tiles instead of 72, ≈ 9 GB more aerial-image ZIPs, deleted
+  after tiling), so the map has LGL data to its edges. The aerial image and the DTK10 are built
+  down to zoom 10, so they do not vanish when zooming out. A changed area rebuilds every step
+  and keeps the downloads.
+- **Push to `main` → the deploy pulls the release by its SHA and starts the job**; the first
+  run takes hours. Progress: `ls /opt/reach/data/lgl3d/.done`; the site shows the LGL layers as
+  soon as `manifest.json` is there (after the terrain and buildings step).
+
