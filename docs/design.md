@@ -250,7 +250,7 @@ Juju's rules of 15 Dec 2026, binding for every new screen. Tokens (`--ease-out`,
 |---|---|
 | Pulse to confirm | What confirms an action grows once and settles: a copied link, a chosen importance, a toggled mode, an added or restored destination, an applied example profile (`pulse()`) |
 | Expand the same element | Details open in place: height runs 0 → natural, nothing jumps (`Collapse`, `<details>`) |
-| Rubber band past the edge | Scroll columns move a little past their top or bottom and spring back; the bottom sheet resists past its limits (`useRubberBand`) |
+| Rubber band past the edge | Scroll areas (columns, drawer, sheet and every list that scrolls, such as the map settings or lists in a card) move a little past their top or bottom and spring back; the bottom sheet resists past its limits (`useRubberBand`) |
 | Fitts | Big, close targets: add button full width, rows are targets, 44 px on touch screens, handles at the left edge of the row |
 | Hick | Cut long menus: "Add destination" opens a few clusters (Study, Daily life, Free time, Sport, Hobby, More), one open at a time, and a search; the sports are not shown to someone who does not do sport |
 
@@ -261,13 +261,13 @@ Juju's rules of 15 Dec 2026, binding for every new screen. Tokens (`--ease-out`,
 | Button press | Shrinks to 95 % while pressed, springs back on release |
 | Tab indicator | One bar slides to the active tab (modes, sheet tabs) |
 | Expanding card | A WG opens where its card is; the card folds away while the details unfold |
-| Expanding button | Header buttons show a short label and grow to the long one on hover or focus |
+| Expanding button | Header buttons and the map settings gear show a short label and grow to the long one on hover or focus |
 | Slide in directions | Left column from the left, results column from the right, bottom sheet from below, toast from the bottom (top on phones), search from above |
 | Animated sorting | Rows that change order glide to the new place (`useFlip`): destinations by importance, WG cards |
 | Drag and drop | A destination is dragged by its handle into another importance group; the other rows move away while it is held |
 | Interruptible | State changes are CSS transitions (or Web Animations that start from the position on screen), so a change of mind turns the motion around from where it is; keyframes only for one-shot confirmations |
 | Animated undo | A removed destination stays as a line with a 4 s bar (`UNDO_MS`); *Undo* brings back only that destination, in the same place |
-| Skeleton | Loading WGs show grey blocks in card shape, two per row, without shimmer; photos and text fade in |
+| Skeleton | Loading WGs show grey blocks in card shape, two per row, without shimmer; photos and text fade in; a click on a placeholder claims the row and opens that listing as soon as the data is there |
 
 ## Change log
 

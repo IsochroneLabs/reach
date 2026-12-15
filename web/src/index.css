@@ -425,7 +425,7 @@ dialog.about::backdrop { background: rgb(17 17 17 / 40%); }
 /* top right: the gear with every layer switch; MapLibre's zoom, compass and camera below it */
 .map-settings { position: absolute; top: var(--s-3); right: var(--s-3); z-index: 8; }
 .map-settings-button {
-  display: grid; place-items: center; width: 30px; height: 30px; padding: 0; cursor: pointer;
+  display: inline-flex; align-items: center; justify-content: center; min-width: 30px; height: 30px; padding: 0 6px; cursor: pointer;
   border: 1px solid var(--ink); background: var(--paper); color: var(--ink);
 }
 .map-settings-button[aria-expanded='true'] { background: var(--ink); color: var(--paper); }
@@ -452,6 +452,7 @@ dialog.about::backdrop { background: rgb(17 17 17 / 40%); }
 .map-sun-state { margin: var(--s-1) 0 0; font-weight: 600; }
 .map-sun-note { margin: var(--s-1) 0 0; color: var(--muted); font-size: 0.72rem; }
 /* colours as SLOPE_CLASSES in map/lgl3d.ts */
+.map-settings-button .expand-extra { vertical-align: baseline; }
 .map-slope-legend {
   position: absolute; right: 0.6rem; bottom: 1.8rem; z-index: 5; background: rgb(255 255 255 / 94%);
   padding: 0.45rem 0.6rem; font-size: 0.78rem; max-width: 230px;
@@ -957,7 +958,16 @@ dialog.about[open]::backdrop { opacity: 1; }
 /* 10. Skeleton: static grey blocks in the shape of a card, two per row; content fades in */
 .listings, .listings-skeleton { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 var(--s-4); }
 .listings .listing.open { grid-column: 1 / -1; }
-.listings-skeleton .skeleton-card { border-top: 1px solid var(--ink); padding: var(--s-3) 0; display: grid; gap: var(--s-2); align-content: start; }
+.listings-skeleton .skeleton-card {
+  width: 100%; border: 0; border-top: 1px solid var(--ink); background: transparent; color: inherit; font: inherit; text-align: left;
+  padding: var(--s-3) 0; display: grid; gap: var(--s-2); align-content: start; cursor: pointer;
+}
+.listings-skeleton .skeleton-card:hover .skeleton-block { background: var(--grey-3, var(--wash)); }
+/* a clicked placeholder claims the row; its listing opens as soon as the data is there */
+.skeleton-item:has(.skeleton-card[aria-pressed='true']) { grid-column: 1 / -1; }
+.skeleton-card[aria-pressed='true'] { border-top-width: 3px; }
+.skeleton-card .skeleton-photo { transition: aspect-ratio var(--motion-expand) var(--ease-out); }
+.skeleton-card[aria-pressed='true'] .skeleton-photo { aspect-ratio: 16 / 9; }
 .skeleton-block { display: block; background: var(--wash); height: 12px; }
 .skeleton-photo { aspect-ratio: 4 / 3; height: auto; }
 .skeleton-line.is-short { width: 60%; }

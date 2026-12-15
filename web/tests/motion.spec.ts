@@ -103,3 +103,49 @@ test('pulling past the top edge moves the column and it springs back', async ({ 
   await expect.poll(() => panel.evaluate((el) => (el as unknown as Styled).style.transform)).toMatch(/translateY\([1-9]/)
   await expect.poll(() => panel.evaluate((el) => (el as unknown as Styled).style.transform), { timeout: 3000 }).toBe('')
 })
+
+test('the map settings button unfolds its label on hover', async ({ page }) => {
+  const gear = page.getByRole('button', { name: 'Map settings' })
+  const extra = gear.locator('.expand-extra')
+  await expect(extra).toHaveCSS('opacity', '0')
+  await gear.hover()
+  await expect(extra).toHaveCSS('opacity', '1')
+  await expect(extra).toHaveText('layers')
+})
+
+test('a clicked placeholder opens its own listing once the data is there', async ({ page }) => {
+  let release = () => {}
+  const gate = new Promise<void>((resolve) => (release = resolve))
+  await page.route('**/listings/fit', async (route) => {
+    await gate
+    await route.continue()
+  })
+  await page.goto('/')
+  const second = page.locator('.skeleton-card').nth(1)
+  await second.click()
+  await expect(second).toHaveAttribute('aria-pressed', 'true')
+  release()
+  await expect(page.locator('.listings > li').nth(1)).toHaveClass(/open/)
+  await expect(page.locator('.listings > li.open')).toHaveCount(1)
+})
+
+test('an inner scroll area bounces at its edge too', async ({ page }) => {
+  await page.evaluate(() => {
+    const doc = (globalThis as unknown as { document: { createElement(t: string): Styled & { id: string; innerHTML: string }; body: { append(e: unknown): void } } }).document
+    const box = doc.createElement('div')
+    box.id = 'inner-scroll'
+    box.innerHTML = '<div style="height:600px">long</div>'
+    box.style.transform = ''
+    ;(box as unknown as { setAttribute(k: string, v: string): void }).setAttribute(
+      'style',
+      'position:fixed;left:40%;top:30%;width:200px;height:100px;overflow:auto;background:#fff;z-index:99',
+    )
+    doc.body.append(box)
+  })
+  const box = page.locator('#inner-scroll')
+  await box.hover()
+  await page.mouse.wheel(0, -120)
+  const child = box.locator('> div')
+  await expect.poll(() => child.evaluate((el) => (el as unknown as Styled).style.transform)).toMatch(/translateY\([1-9]/)
+  await expect.poll(() => child.evaluate((el) => (el as unknown as Styled).style.transform), { timeout: 3000 }).toBe('')
+})

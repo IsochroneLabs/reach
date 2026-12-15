@@ -3,9 +3,11 @@ import { useEffect } from 'react'
 import { reducedMotion, tokenMs } from './motion'
 
 /**
- * Scroll columns that bounce at their edges: pulling past the top or bottom moves the content a
+ * Scroll areas that bounce at their edges: pulling past the top or bottom moves the content a
  * little, with growing resistance, and it springs back on release. It tells the student "this is
- * the end" and feels like a phone on desktop too. Inner scroll areas (lists, tables) are left alone.
+ * the end" and feels like a phone on desktop too. The big areas (columns, drawer, sheet) bounce
+ * even when everything fits; every other scroll area (lists in a card, the map settings, the
+ * search suggestions) bounces once it really scrolls.
  */
 const COLUMNS = '.col-profile, .col-results, .drawer, .sheet-body'
 const MAX_PX = 72
@@ -14,12 +16,14 @@ const WHEEL_IDLE_MS = 110
 
 const damp = (d: number) => Math.sign(d) * MAX_PX * (1 - Math.exp(-Math.abs(d) / SOFTNESS))
 
+/** The nearest scroll area around the target that can bounce. */
 function column(target: EventTarget | null): HTMLElement | null {
   let el = target instanceof Element ? target : null
   while (el && el !== document.body) {
     if (el.matches(COLUMNS)) return el as HTMLElement
+    if (el.matches('textarea, select, input')) return null
     const oy = getComputedStyle(el).overflowY
-    if ((oy === 'auto' || oy === 'scroll') && el.scrollHeight > el.clientHeight + 1) return null
+    if ((oy === 'auto' || oy === 'scroll') && el.scrollHeight > el.clientHeight + 1) return el as HTMLElement
     el = el.parentElement
   }
   return null

@@ -16,6 +16,7 @@ import { useStore } from '../state/store'
 import { FitBadge } from './FitBadge'
 import { ListingFilters } from './ListingFilters'
 import { Collapse } from '../ui/Collapse'
+import { pulse } from '../ui/motion'
 import { useFlip } from '../ui/useFlip'
 import { useToast } from './Toast'
 import { OwnTrips } from './OwnPlaces'
@@ -607,14 +608,16 @@ function ListingList({ visible, top }: { visible: boolean; top: RefObject<HTMLDi
   const { t } = useI18n()
   const { data, shown, updating, error, selected, select, retry } = useListings()
   const [all, setAll] = useState(false)
+  // a click on a placeholder: that slot opens as soon as the data is there (instead of the first)
+  const [wish, setWish] = useState<number | null>(null)
   const auto = useRef(false)
   const grid = useRef<HTMLUListElement>(null)
 
   useEffect(() => {
     if (auto.current || !shown?.length || !visible) return
     auto.current = true
-    if (!selected) select(shown[0].listing_id)
-  }, [shown, select, selected, visible])
+    if (!selected) select((shown[wish ?? 0] ?? shown[0]).listing_id)
+  }, [shown, select, selected, visible, wish])
 
   // an opened WG (from the list or the map) shows its details at the top of the column
   const selectedId = selected?.listing_id ?? null
@@ -649,11 +652,22 @@ function ListingList({ visible, top }: { visible: boolean; top: RefObject<HTMLDi
   if (!data || !shown) {
     return (
       <ol className="plain listings-skeleton" aria-busy="true">
-        {[1, 2, 3, 4].map((i) => (
-          <li key={i} className="skeleton-card" aria-hidden="true">
-            <span className="skeleton-block skeleton-photo" />
-            <span className="skeleton-block skeleton-line" />
-            <span className="skeleton-block skeleton-line is-short" />
+        {[0, 1, 2, 3].map((i) => (
+          <li key={i} className="skeleton-item">
+            <button
+              type="button"
+              className="skeleton-card"
+              aria-pressed={wish === i}
+              aria-label={t('listings.wish')}
+              onClick={(e) => {
+                pulse(e.currentTarget, 1.03)
+                setWish(wish === i ? null : i)
+              }}
+            >
+              <span className="skeleton-block skeleton-photo" />
+              <span className="skeleton-block skeleton-line" />
+              <span className="skeleton-block skeleton-line is-short" />
+            </button>
           </li>
         ))}
         <li className="visually-hidden">{t('listings.loading')}</li>
