@@ -114,13 +114,17 @@ shows a pin and highlights the place's cell. Mobile: the sheet opens at half hei
 - **Better places nearby** switches to *Find*, centred on this place, and outlines the cells
   within the nearby radius whose fit is higher (§4.5).
 
-### 1.4 Check — compare (2–3 places)
+### 1.4 Check — compare (2–4 WGs)
 
 Desktop: the right column widens to a comparison table over the map (≈ 720 px); mobile: a table
 with the place names as sticky column headers, scrolled horizontally, inside the full sheet.
 
 ```
-┌ COMPARE ───────────────────────────────────────────────────────────────┐
+┌ WGS TO COMPARE ────────────────────────────────────────────────────────┐
+│ Room in a lively flat   WG room · Altstadt · €470   99   [✓ In comparison]│
+│ Quiet room near …       Flat · Südstadt · €650       92   [+ Compare]      │
+│ [Show all 12 WGs]                                                      │
+├ SIDE BY SIDE ──────────────────────────────────────────────────────────┤
 │ In short                                                               │
 │ • Place 2 fits your profile better (82 vs. 71).                         │
 │ • Place 2 costs €80 more per month but saves about 25 min per week.    │
@@ -129,15 +133,18 @@ with the place names as sticky column headers, scrolled horizontally, inside the
 │                     A Hechinger Str. 12   B Wanne 7       C (pin)       │
 │ Fit                 71                    82 ★            64            │
 │ Rank in the city    top 45 %              top 20 % ★      top 60 %      │
-│ Weekly travel time  ≈ 5 h 35              ≈ 5 h 10 ★      ≈ 6 h 20      │
 │ Rent per month      €370                  €450            –  [add]      │
+│ Room size · Flatmates · Available from · Ad link (WGs from the list)    │
 │ Campus (Tue 8:10)   18 bus                12 bike ★       22 bus        │
 │ Mensa (Tue 12:00)   …                     …               …             │
+│ To <own destination> 12 walk / 5 bike     …               …             │
 │ [Copy link to this comparison]                                         │
 └────────────────────────────────────────────────────────────────────────┘
 ```
 
-- Up to three places; a fourth is refused with a message, never silently dropped.
+- The picker above the table lists the current WGs (after the student's filter, best fit first) with a toggle each; the ticked ones are the columns. An own address (header search or map tap) joins as an extra column. Up to four; a fifth is refused with a message, never silently dropped. A WG already in the comparison is not added twice.
+- The rent comes from the ad (editable per place); size, flatmates, available-from and the link to the ad are rows when the ad is still current. Each own destination of the profile is a row with walk and bike minutes (live routes, not in the fit).
+- Areas of *Find* are not columns (v1.5).
 - "In short" is generated in the browser from the numbers (§6, keys `compare.*`): fit, weekly
   time, rent vs. weekly time (only when both rents are set), the 1–2 largest per-destination
   differences.
@@ -205,7 +212,7 @@ statement, build SHA and API status (replaces the placeholder page's fields).
 │   ├── <CheckResults>
 │   │   ├── <PlaceCard> ×1             <FitBadge>, <CityRank>, <WeeklyTime>, <RentInput>,
 │   │   │                              <TripsTable> (<BusLegs>), "Better places nearby"
-│   │   └── <CompareTable>             2–3 places, <CompareSummary> ("In short"), <ShareLink>
+│   │   └── <ListingPicker> + <CompareTable>  2–4 WGs or places, <CompareSummary> ("In short"), <ShareLink>
 │   └── <DataNote>                     data date and sources under every result block
 ├── <StatusBanner>                     errors, 429 countdown, offline
 └── <Toast>                            undo, invalid link
@@ -343,7 +350,7 @@ fit request (same cache as *Find*). Needs `origin_kind` per cell (§9 Q4).
 
 ### 4.5 Check requests
 
-- Per place `POST /api/cell/{cell_id}` with the profile as body; up to three in parallel, each with
+- Per place `POST /api/cell/{cell_id}` with the profile as body; up to four in parallel, each with
   its own AbortController; the same debounce on profile changes.
 - **Better places nearby:** no extra request; the app takes the cells of the fit response within
   the nearby radius (1.5 km, measured in EPSG:3035 metres from the cell ids) whose fit is higher,
@@ -590,5 +597,6 @@ Questions for the team were marked **Q**:
 
 | Version | Date | Change | Why |
 |---|---|---|---|
+| v0.3 draft | 2026-12-15 | §1.4: *Check* compares WGs picked from the list (up to four), listing facts and own destinations as rows; areas are no longer places; the listing id is the fourth part of a place in the link | product v1.5, Juju |
 | v0.2 draft | 2026-11-24 | Decisions Q1–Q4 recorded; plural keys as `.one`/`.other`; compare texts take a formatted `{time}` | Rico's yes to S2.1; built in S2.2–S2.6 |
 | v0.1 draft | 2026-11-24 | First screen plan: screens, components, state model, request flow, texts EN/DE, D5 comparison, default campus mix, dependencies | Plan S2.1, product v1.1 |

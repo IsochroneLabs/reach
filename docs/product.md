@@ -1,7 +1,9 @@
 # Product — reach
 
-> **Status:** v1.4 draft (9 Dec 2026). Binding for who the product is for and what it does.
+> **Status:** v1.5 draft (15 Dec 2026). Binding for who the product is for and what it does.
 > Everything else (architecture, methodology, app) is designed from this page.
+> v1.5 turns *Check* into a comparison of WGs: the WGs are the objects, own addresses and own
+> destinations are additions (Juju, 15 Dec 2026).
 > v1.2 adds current WG-Gesucht listings, favourite supermarkets, sport and hobby categories, the
 > programme from the course catalogue with degree and semester, an application text and the
 > design direction *Atelier* (decisions QF1–QF6 of 26 Nov 2026, `docs/extension_plan.md`).
@@ -46,16 +48,18 @@ edited live next to the map; every change recolours the map at once.
 | Mode | Replaces | Situation | Input | Result | Decision it supports |
 |---|---|---|---|---|---|
 | **Find** | U1 | No flat in view yet, often not in Tübingen | Student profile | Map of cell fits; the three best areas, each with 2–4 reasons, e.g. "Morgenstelle 12 min by bus at 8:00, climbing gym 8 min by bike, last bus home after midnight"; current listings on the map and as a list sorted by fit | Where to apply for rooms; which listings to look at |
-| **Check** | U2 + U3 | A listing (WG-Gesucht, Kleinanzeigen, …) before writing or visiting | Address search, pin or a listing from the app, up to three places (e.g. two listings, or a listing and the student's own address); rent from the listing or typed in; same profile | Per place: fit 0–100, its rank in the city for this profile, trips per destination by mode and trip window, weekly travel time; for 2–3 places side by side with the differences in plain language, including rent ("Flat 2 costs €80 more per month but saves 25 min on the bus per week") | Whether to write to a listing (with a draft application text); which of two or three to take |
+| **Check** | U2 + U3 | Two to four WGs (or flats) are in the shortlist and the student has to choose, or one is about to be written to | WGs picked from the current listings (up to four); optionally an own address (a flat from another site, a place the student knows); rent comes from the ad; own destinations (work, friends, a club) from the profile; same profile | The WGs side by side: fit 0–100, rank in the city, rent, room size, flatmates, available from, time to every destination by mode and trip window, time to each own destination, link to the ad; the differences in plain language, including rent ("Flat 2 costs €80 more per month but saves 25 min on the bus") | Which WG to write to (with a draft application text); which of two to four to take |
 
-**Transitions:** clicking an area in *Find* opens *Check* at that point; *Check* links to
-"better places for you nearby" in *Find*.
+**Transitions:** in *Find* and in *Check* a WG is added to the comparison with one button
+("Compare"); the comparison is kept while the student moves between the modes. An area in *Find*
+is not compared: "Show on map" only moves the map. *Check* links to "better places for you
+nearby" in *Find*.
 
 **Cut order** if time runs short: (1) bike + transit as a fourth mode, (2) rent input in
-*Check*, (3) comparing several places in *Check*, (4) hobby categories beyond sport, (5) the
-listing photo gallery (one photo and the link stay). *Find*, *Check* for one place, favourite
+*Check*, (3) own addresses as extra places in *Check*, (4) hobby categories beyond sport, (5) the
+listing photo gallery (one photo and the link stay). *Find*, *Check* for one WG, favourite
 supermarkets and sport categories, and the automatic deployment are never cut. Listings depend on
-the listing source staying available (notes N20); without them *Check* works with addresses.
+the listing source staying available (notes N20); without them *Check* works with own addresses as places.
 
 ## Entry: the map with defaults
 
@@ -88,7 +92,7 @@ Rent is not part of the profile; it comes from the listing or is entered per pla
   profile"); below that each destination with its travel time and its share of the fit (there
   is no weekly travel time: removed 27 Nov 2026, notes N30).
 - **Find** colours the 100 m cells and ranks areas (districts and Teilorte) with reasons.
-- **Check** compares up to three places; they are kept in the URL, so a comparison can be shared.
+- **Check** compares up to four WGs (or own addresses); they are kept in the URL, so a comparison can be shared.
 - **Rent** from the listing or typed in by the student is shown and compared with travel time; it
   never enters the fit.
 - **Listings** show their parameters as published (rent, size, rooms, flatmates, dates, features),
@@ -122,6 +126,7 @@ are gone when the user clears them.
 
 | Version | Date | Change | Why |
 |---|---|---|---|
+| v1.5 draft | 2026-12-15 | *Check* compares WGs: picked from the listings (up to four, was three places), rent and facts from the ad, own destinations as rows; areas from *Find* are no longer places to compare; free addresses and pins stay as own places | Juju, 15 Dec 2026 |
 | v1.4 draft | 2026-12-09 | Own destinations (3b): any address, time only, not in the fit | Rico, 9 Dec 2026 (notes N49) |
 | v1.3-draft | 2026-11-27 | Programme search over Alma's real programmes, campus at building level (no semester: Alma gives none); no trips per week and no weekly travel time; side columns fold and the results column can be widened (three places side by side in *Check*); destinations of a listing are labelled on the map with opening hours on hover or click | Juju, 27 Nov 2026 (notes N29, N30) |
 | v1.2-draft | 2026-11-26 | Current WG-Gesucht listings in *Find* and *Check* (daily), favourite supermarkets, sport and hobby categories (time to the place only), programme from Alma with degree and semester, application text, design *Atelier*; non-goal "no scraping of listing sites" replaced by data limits; cut order extended | Decisions QF1–QF6 of 26 Nov 2026 (Juju), architecture O22–O27 |
