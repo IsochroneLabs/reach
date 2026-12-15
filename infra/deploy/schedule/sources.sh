@@ -1,11 +1,11 @@
 #!/usr/bin/env bash
-# Weekly university source crawls on the server (notes N24, N30, N31; extension plan F3).
-# Started by reach-sources.service (reach-sources.timer, Sunday 01:00 Europe/Berlin) as reach-deploy.
+# University source crawls, once per semester on the server (notes N24, N30, N31; extension plan F3).
+# Started by reach-sources.service (reach-sources.timer, 15 March and 15 September, 01:00 Europe/Berlin) as reach-deploy.
 # Runs in the pipeline image of the verified release, in this order:
 #   alma crawl          day view of the reference week (pages on disk are reused)
 #   uni_buildings crawl official building list and pages (pages on disk are reused)
 #   alma_courses crawl  modules tab of every course not yet on disk
-# Pages already on disk are never fetched again, so a normal week costs a few requests; a new
+# Pages already on disk are never fetched again, so a repeated run costs a few requests; a new
 # semester starts when `alma.semester` and `alma.reference_week` change in config/config.yaml.
 # Raw pages land in data/raw/. The reviewed tables (config/campus_buildings.csv,
 # config/programmes.csv, config/university_buildings.csv) are rebuilt and committed by hand with

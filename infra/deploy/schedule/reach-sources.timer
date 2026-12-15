@@ -1,9 +1,12 @@
-# Sunday 01:00 Europe/Berlin, before the weekly refresh. Persistent: a missed run runs at boot.
+# Twice a year, about a month before the semesters start (summer term mid April, winter term mid
+# October): 15 March and 15 September, 01:00 Europe/Berlin. Persistent: a missed run runs at boot.
+# Change `alma.semester` and `alma.reference_week` in config/config.yaml before that day.
 [Unit]
-Description=Run the reach Alma and building crawls weekly
+Description=Run the reach Alma and building crawls once per semester
 
 [Timer]
-OnCalendar=Sun *-*-* 01:00:00 Europe/Berlin
+OnCalendar=*-03-15 01:00:00 Europe/Berlin
+OnCalendar=*-09-15 01:00:00 Europe/Berlin
 Persistent=true
 
 [Install]
