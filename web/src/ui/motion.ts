@@ -18,6 +18,7 @@ export function tokenMs(name: string, fallback: number): number {
 }
 
 export const EASE_SPRING = 'cubic-bezier(0.34, 1.56, 0.64, 1)'
+export const EASE_INOUT = 'cubic-bezier(0.45, 0, 0.2, 1)'
 export const EASE_OUT = 'cubic-bezier(0.2, 0.8, 0.2, 1)'
 
 /**

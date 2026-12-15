@@ -44,7 +44,7 @@ description.
 | R6 | Left-aligned, asymmetric grid. The map is full-bleed; the panel is a column with a hairline, not a floating card. | screenshot review |
 | R7 | Two families, two weights (400, 600), the type scale of §4 and nothing in between. Uppercase only for micro labels, always tracked. | font sizes only from tokens |
 | R8 | Numbering only where order is information: ranks of areas and listings, steps of a flow, the order of reasons by weight. Never as decoration. | review |
-| R9 | Motion helps the student see what changed (§10). Every change of state is a short transition of 60–420 ms from the `--motion-*` tokens; press, pulse and edge bounce may overshoot once, nothing loops, nothing runs by itself, nothing decorates. `prefers-reduced-motion` turns all of it off. | durations from tokens; no `infinite` animation; reduced-motion block in `index.css` |
+| R9 | Motion helps the student see what changed (§10). Every change of state is a calm transition of 150–800 ms (long enough to follow, short enough not to annoy) from the `--motion-*` tokens; press, pulse and edge bounce may overshoot once, nothing loops, nothing runs by itself, nothing decorates. `prefers-reduced-motion` turns all of it off. | durations from tokens; no `infinite` animation; reduced-motion block in `index.css` |
 | R10 | Copy is short, declarative and factual: no exclamation marks, no "Discover", "seamless", "perfect", no questions as headings. | copy review (§7) |
 
 ## 3. Colour

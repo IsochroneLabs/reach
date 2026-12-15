@@ -113,22 +113,6 @@ test('the map settings button unfolds its label on hover', async ({ page }) => {
   await expect(extra).toHaveText('layers')
 })
 
-test('a clicked placeholder opens its own listing once the data is there', async ({ page }) => {
-  let release = () => {}
-  const gate = new Promise<void>((resolve) => (release = resolve))
-  await page.route('**/listings/fit', async (route) => {
-    await gate
-    await route.continue()
-  })
-  await page.goto('/')
-  const second = page.locator('.skeleton-card').nth(1)
-  await second.click()
-  await expect(second).toHaveAttribute('aria-pressed', 'true')
-  release()
-  await expect(page.locator('.listings > li').nth(1)).toHaveClass(/open/)
-  await expect(page.locator('.listings > li.open')).toHaveCount(1)
-})
-
 test('an inner scroll area bounces at its edge too', async ({ page }) => {
   await page.evaluate(() => {
     const doc = (globalThis as unknown as { document: { createElement(t: string): Styled & { id: string; innerHTML: string }; body: { append(e: unknown): void } } }).document

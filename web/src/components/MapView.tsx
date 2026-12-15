@@ -68,8 +68,9 @@ export interface MapMarker {
 
 const HATCH_INK = '#666666'
 /** place pins appear from about the zoom of a district (N42) */
-// the POI card: distance from its pin and width (px)
-const POPUP_OFFSET = 14
+// the POI card: width (px)
+/** The pin's symbol sits this far (px) from the card's corner, centre of the symbol: inset 8 + half of 28. */
+const LOGO_CENTRE = 22
 const POPUP_WIDTH = 280
 /** The map zooms at least this close to a pinned place before its card unfolds. */
 const POI_ZOOM = 16
@@ -791,12 +792,13 @@ export function MapView({
     const body = document.createElement('div')
     body.className = 'poi-card-body'
     box.append(body)
-    // the pin's symbol sits in the card's top left corner: the card grows out of the pin
+    // the pin's symbol sits in the card's top left corner, exactly where the pin is: the card
+    // grows out of it and folds back into it
     const logo = document.createElement('span')
     logo.className = 'poi-card-logo'
     logo.setAttribute('aria-hidden', 'true')
     logo.append(glyphSvg(activePoi.campus ? 'campus_site' : (activePoi.icon ?? '')))
-    body.append(logo)
+    box.prepend(logo)
     const title = document.createElement('p')
     title.className = 'poi-card-title'
     title.textContent = activePoi.name
@@ -928,17 +930,19 @@ export function MapView({
       pendingOpen.current = null
       const at = m.project(activePoi.point)
       const { clientWidth: w, clientHeight: h } = m.getContainer()
-      const gap = POPUP_OFFSET + 12
+      const gap = 12
       const below = h - at.y - gap
       const above = at.y - gap
-      const side = at.x < POPUP_WIDTH / 2 + 12 ? '-left' : at.x > w - POPUP_WIDTH / 2 - 12 ? '-right' : ''
-      box.style.maxHeight = `${Math.max(120, Math.floor(Math.max(below, above)))}px`
+      // the corner of the card sits on the pin: down and to the right if there is room, else mirrored
+      const right = w - at.x < POPUP_WIDTH + gap && at.x > w - at.x
+      const bottom = below < Math.min(above, 320)
+      box.style.maxHeight = `${Math.max(120, Math.floor(bottom ? above : below))}px`
       const popup = new lib.Popup({
         closeButton: pinned,
         closeOnClick: false,
         closeOnMove: false,
-        anchor: `${below >= above ? 'top' : 'bottom'}${side}` as PositionAnchor,
-        offset: POPUP_OFFSET,
+        anchor: `${bottom ? 'bottom' : 'top'}-${right ? 'right' : 'left'}` as PositionAnchor,
+        offset: [right ? LOGO_CENTRE : -LOGO_CENTRE, bottom ? LOGO_CENTRE : -LOGO_CENTRE],
         maxWidth: `${POPUP_WIDTH}px`,
         className: `${pinned ? 'poi-popup is-pinned' : 'poi-popup'}${samePlace ? ' is-instant' : ''}`,
       })

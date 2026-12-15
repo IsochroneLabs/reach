@@ -34,16 +34,17 @@
   --motion: 150ms;
   /* motion tokens (design.md §10): one place for every duration and easing */
   --ease-out: cubic-bezier(0.2, 0.8, 0.2, 1);
+  --ease-inout: cubic-bezier(0.45, 0, 0.2, 1);
   --ease-spring: cubic-bezier(0.34, 1.56, 0.64, 1);
-  --motion-press: 150ms;
-  --motion-expand: 240ms;
-  --motion-flip: 260ms;
-  --motion-slide: 280ms;
-  --motion-fade: 220ms;
-  --motion-pulse: 380ms;
-  --motion-rubber: 420ms;
-  --motion-pop: 260ms;
-  --motion-zoom: 650ms;
+  --motion-press: 180ms;
+  --motion-expand: 440ms;
+  --motion-flip: 520ms;
+  --motion-slide: 420ms;
+  --motion-fade: 380ms;
+  --motion-pulse: 480ms;
+  --motion-rubber: 520ms;
+  --motion-pop: 420ms;
+  --motion-zoom: 800ms;
   --header-h: 56px;
   /* aliases kept for components written before F1.2 */
   --bg: var(--paper);
@@ -450,9 +451,10 @@ dialog.about::backdrop { background: rgb(17 17 17 / 40%); }
 .map-sun-row select { grid-column: 2 / 4; font: inherit; }
 .map-sun-row output { font-family: var(--f-mono); }
 .map-sun-state { margin: var(--s-1) 0 0; font-weight: 600; }
+  font-family: var(--f-mono); font-size: var(--t-micro); letter-spacing: var(--track); text-transform: uppercase;
 .map-sun-note { margin: var(--s-1) 0 0; color: var(--muted); font-size: 0.72rem; }
-/* colours as SLOPE_CLASSES in map/lgl3d.ts */
 .map-settings-button .expand-extra { vertical-align: baseline; }
+/* colours as SLOPE_CLASSES in map/lgl3d.ts */
 .map-slope-legend {
   position: absolute; right: 0.6rem; bottom: 1.8rem; z-index: 5; background: rgb(255 255 255 / 94%);
   padding: 0.45rem 0.6rem; font-size: 0.78rem; max-width: 230px;
@@ -836,7 +838,7 @@ dialog.about::backdrop { background: rgb(17 17 17 / 40%); }
 /* 2. Expand in place: a grid row from 0fr to 1fr; closed regions cannot be focused or read */
 .collapse {
   display: grid; grid-template-rows: 0fr; visibility: hidden; opacity: 0;
-  transition: grid-template-rows var(--motion-expand) var(--ease-out), opacity var(--motion-expand) var(--ease-out),
+  transition: grid-template-rows var(--motion-expand) var(--ease-inout), opacity calc(var(--motion-expand) * 0.7) var(--ease-out),
     visibility 0s linear var(--motion-expand);
 }
 .collapse[data-open='true'] { grid-template-rows: 1fr; visibility: visible; opacity: 1; transition-delay: 0s; }
@@ -863,6 +865,8 @@ details[open]::details-content { height: auto; }
 }
 .mode-switch[data-ready]::before, .sheet-tabs[data-ready]::after {
   transition: transform var(--motion-slide) var(--ease-spring), width var(--motion-slide) var(--ease-spring);
+/* what opens fades in a little after the space has started to open, so the eye follows the growth first */
+.collapse[data-open='true'][data-appear] { transition-delay: 0s, calc(var(--motion-expand) * 0.3), 0s; }
 }
 
 /* 4. Expanding buttons: the short label grows to the long one on hover or focus */
@@ -995,21 +999,26 @@ dialog.about[open]::backdrop { opacity: 1; }
 
 /* map cards unfold out of their pin and fold back into it (the pin is the popup's anchor corner) */
 .poi-popup .maplibregl-popup-content {
-  transform-origin: 50% 0; opacity: 1; transform: none;
+  transform-origin: 22px 22px; opacity: 1; transform: none;
   transition: transform var(--motion-pop) var(--ease-spring), opacity var(--motion-pop) var(--ease-out);
 }
-.poi-popup.maplibregl-popup-anchor-bottom .maplibregl-popup-content { transform-origin: 50% 100%; }
-.poi-popup.maplibregl-popup-anchor-top-left .maplibregl-popup-content { transform-origin: 0 0; }
-.poi-popup.maplibregl-popup-anchor-top-right .maplibregl-popup-content { transform-origin: 100% 0; }
-.poi-popup.maplibregl-popup-anchor-bottom-left .maplibregl-popup-content { transform-origin: 0 100%; }
-.poi-popup.maplibregl-popup-anchor-bottom-right .maplibregl-popup-content { transform-origin: 100% 100%; }
+.poi-popup.maplibregl-popup-anchor-top-right .maplibregl-popup-content { transform-origin: calc(100% - 22px) 22px; }
+.poi-popup.maplibregl-popup-anchor-bottom-left .maplibregl-popup-content { transform-origin: 22px calc(100% - 22px); }
+.poi-popup.maplibregl-popup-anchor-bottom-right .maplibregl-popup-content { transform-origin: calc(100% - 22px) calc(100% - 22px); }
 @starting-style { .poi-popup .maplibregl-popup-content { transform: scale(0.12); opacity: 0; } }
 .poi-popup.is-leaving .maplibregl-popup-content { transform: scale(0.12); opacity: 0; }
 .poi-popup.is-instant .maplibregl-popup-content { transition: none; }
 .poi-popup.is-leaving { pointer-events: none; }
-/* the pin's symbol in the card's top left corner */
+/* the pin's symbol in the card's corner: it is where the pin was; the corner follows the room around the pin */
+.poi-card { position: relative; }
 .poi-card-logo {
-  float: left; display: grid; place-items: center; width: 28px; height: 28px; margin: 0 var(--s-2) var(--s-1) 0;
-  background: var(--m-petrol-2, #2f7f8a); color: #fff;
+  position: absolute; z-index: 1; top: 8px; left: 8px; display: grid; place-items: center; width: 28px; height: 28px;
+  background: var(--m-petrol-2, #2f7f8a); color: #fff; border-radius: 50%;
 }
+.poi-popup[class*='anchor-top-right'] .poi-card-logo, .poi-popup[class*='anchor-bottom-right'] .poi-card-logo { left: auto; right: 8px; }
+.poi-popup[class*='anchor-bottom'] .poi-card-logo { top: auto; bottom: 8px; }
+.poi-popup[class*='anchor-top-right'] .maplibregl-popup-close-button { right: auto; left: 8px; }
+/* beside the symbol the first line starts after it (a photo card has the symbol on the photo) */
+.poi-card:not(:has(.poi-card-gallery)) .poi-card-title { margin-left: 36px; min-height: 28px; }
+.poi-popup[class*='anchor-top-right'] .poi-card:not(:has(.poi-card-gallery)) .poi-card-title { margin-left: 0; margin-right: 36px; }
 .poi-card-logo svg { width: 20px; height: 20px; stroke: currentColor; fill: none; }

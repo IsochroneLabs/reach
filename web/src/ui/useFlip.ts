@@ -1,6 +1,6 @@
 import { useLayoutEffect, useRef, type RefObject } from 'react'
 
-import { animatedOffset, EASE_OUT, reducedMotion, tokenMs } from './motion'
+import { animatedOffset, EASE_INOUT, EASE_OUT, reducedMotion, tokenMs } from './motion'
 
 interface Pos {
   x: number
@@ -64,7 +64,7 @@ export function useFlip(ref: RefObject<HTMLElement | null>, signature: string): 
       for (const a of child.getAnimations()) if (a.id === 'flip') a.cancel()
       const a = child.animate([{ transform: `translate(${dx}px, ${dy}px)` }, { transform: 'none' }], {
         duration,
-        easing: EASE_OUT,
+        easing: EASE_INOUT,
       })
       a.id = 'flip'
     }
