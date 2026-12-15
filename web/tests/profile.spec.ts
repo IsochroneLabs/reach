@@ -96,7 +96,11 @@ test('favourite supermarkets and a sport category: reasons, map and link', async
   await expect(favourites.getByRole('button', { name: 'Lidl', exact: true })).toHaveAttribute('aria-pressed', 'true')
   await expect(page.getByTestId('dest-grocery').getByText('Lidl', { exact: true }).first()).toBeVisible()
 
-  await page.getByLabel('Add destination').selectOption('sport:tennis')
+  // the add menu opens clusters, not one long list: Sport first, then Tennis
+  await page.getByRole('button', { name: 'Add destination' }).click()
+  await expect(page.getByRole('button', { name: 'Tennis', exact: true })).toBeHidden()
+  await page.getByRole('button', { name: /^Sport/ }).click()
+  await page.getByRole('button', { name: 'Tennis', exact: true }).click()
   const tennis = page.getByTestId('dest-sport:tennis')
   await expect(tennis).toBeVisible()
   await page.getByRole('button', { name: 'Details for Tennis' }).click()

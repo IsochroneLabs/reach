@@ -51,7 +51,7 @@ test('filters thin out the list and the map, and are kept', async ({ page }) => 
   await page.reload()
   await expect(page.locator('.listing-count')).toHaveText('2 of 4 listings') // kept in this browser
   await page.getByLabel('Sort').selectOption('rent')
-  const rents = await page.locator('.listing-card .listing-meta .num').first().innerText()
+  const rents = await page.locator('.listing-card:visible .listing-meta .num').first().innerText()
   expect(rents).toMatch(/€/)
 })
 
