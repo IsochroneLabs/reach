@@ -1,6 +1,6 @@
 # Design — reach web app
 
-> **Status:** v0.3 draft (30 Nov 2026), step F1.1 of [`extension_plan.md`](extension_plan.md); the
+> **Status:** v0.4 draft (15 Dec 2026), step F1.1 of [`extension_plan.md`](extension_plan.md); the
 > map is drawn as an illustrated landscape (§6.1, §6.2), an exception to R1, R2 and R5 for the map only.
 > Binding for the look of `web/` once the team has picked the type pairing from
 > the prototype ([`design/prototype.html`](design/prototype.html)). Direction ***Atelier***
@@ -44,7 +44,7 @@ description.
 | R6 | Left-aligned, asymmetric grid. The map is full-bleed; the panel is a column with a hairline, not a floating card. | screenshot review |
 | R7 | Two families, two weights (400, 600), the type scale of §4 and nothing in between. Uppercase only for micro labels, always tracked. | font sizes only from tokens |
 | R8 | Numbering only where order is information: ranks of areas and listings, steps of a flow, the order of reasons by weight. Never as decoration. | review |
-| R9 | Motion only as 120–180 ms changes of opacity or position, linear or ease-out; nothing bounces, nothing loops. `prefers-reduced-motion` turns it off. | `transition` durations from tokens |
+| R9 | Motion helps the student see what changed (§10). Every change of state is a short transition of 60–420 ms from the `--motion-*` tokens; press, pulse and edge bounce may overshoot once, nothing loops, nothing runs by itself, nothing decorates. `prefers-reduced-motion` turns all of it off. | durations from tokens; no `infinite` animation; reduced-motion block in `index.css` |
 | R10 | Copy is short, declarative and factual: no exclamation marks, no "Discover", "seamless", "perfect", no questions as headings. | copy review (§7) |
 
 ## 3. Colour
@@ -238,10 +238,42 @@ branches built them.
 - Targets at least 40 × 40 px (44 on phones).
 - axe without serious violations stays a CI check (S2.7).
 
+## 10. Motion and interaction
+
+Juju's rules of 15 Dec 2026, binding for every new screen. Tokens (`--ease-out`, `--ease-spring`,
+`--motion-press|expand|flip|slide|fade|pulse|rubber`) live in `src/index.css`; helpers in
+`src/ui/`. Under `prefers-reduced-motion` every duration is 0 and the helpers do nothing.
+
+**Interaction laws**
+
+| Rule | Meaning in reach |
+|---|---|
+| Pulse to confirm | What confirms an action grows once and settles: a copied link, a chosen importance, a toggled mode, an added or restored destination, an applied example profile (`pulse()`) |
+| Expand the same element | Details open in place: height runs 0 → natural, nothing jumps (`Collapse`, `<details>`) |
+| Rubber band past the edge | Scroll columns move a little past their top or bottom and spring back; the bottom sheet resists past its limits (`useRubberBand`) |
+| Fitts | Big, close targets: add button full width, rows are targets, 44 px on touch screens, handles at the left edge of the row |
+| Hick | Cut long menus: "Add destination" opens a few clusters (Study, Daily life, Free time, Sport, Hobby, More), one open at a time, and a search; the sports are not shown to someone who does not do sport |
+
+**Animation**
+
+| Rule | Meaning in reach |
+|---|---|
+| Button press | Shrinks to 95 % while pressed, springs back on release |
+| Tab indicator | One bar slides to the active tab (modes, sheet tabs) |
+| Expanding card | A WG opens where its card is; the card folds away while the details unfold |
+| Expanding button | Header buttons show a short label and grow to the long one on hover or focus |
+| Slide in directions | Left column from the left, results column from the right, bottom sheet from below, toast from the bottom (top on phones), search from above |
+| Animated sorting | Rows that change order glide to the new place (`useFlip`): destinations by importance, WG cards |
+| Drag and drop | A destination is dragged by its handle into another importance group; the other rows move away while it is held |
+| Interruptible | State changes are CSS transitions (or Web Animations that start from the position on screen), so a change of mind turns the motion around from where it is; keyframes only for one-shot confirmations |
+| Animated undo | A removed destination stays as a line with a 4 s bar (`UNDO_MS`); *Undo* brings back only that destination, in the same place |
+| Skeleton | Loading WGs show grey blocks in card shape, two per row, without shimmer; photos and text fade in |
+
 ## Change log
 
 | Version | Date | Change | Why |
 |---|---|---|---|
+| v0.4 draft | 2026-12-15 | R9 rewritten: spring, pulse and rubber band allowed (short, one-shot, token durations, off under reduced motion); new §10 Motion and interaction | Juju's request for the interaction laws and animations; needs a look from Rico and Socke |
 | v0.3 draft | 2026-11-30 | §6.1: elevation tint, two-light hillshade by zoom, contour lines, overview around the city, house heights by zoom, ground shadows, hill and river names; §6.2 objects on the map in the mockup's style (pins, POIs, routes, cards) | Rico's review of the map ("10/10, also zoomed out") |
 | v0.2 draft | 2026-11-30 | §6.1 illustrated map: colour, relief, lit houses, trees and paper grain for the map picture (exception to R1 and R5), fit as a petrol wash instead of grey squares, legend values; R1 and R5 point to §6.1 | Rico's decision after the mockup (notes N36, N37) |
 | v0.1 draft | 2026-11-26 | Blackletter wordmark dropped (Juju); the wordmark is the word "reach" in the text family | Juju's review of the prototype |

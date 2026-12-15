@@ -4,6 +4,8 @@ All notable changes to this project are documented in this file.
 
 ## [Unreleased]
 
+- Motion and interaction rules (design.md §10, R9 rewritten): press feedback, pulse to confirm, expand in place, rubber band at the edges, sliding tab indicator, expanding header buttons, slide-ins from the side they belong to, animated sorting, drag and drop between importance groups, interruptible transitions, undo line with a 4 s bar, skeleton cards two per row; "Add destination" opens clusters and a search instead of one long list; WGs open where their card is
+
 ## [0.2.2] - 2026-12-15
 
 - LGL map on the server (N50): the data job runs as the owner of the data folder after every deploy, the API serves its folder (404 instead of 500 while it is built), and the area reaches one 2 km tile beyond the map with the aerial image and DTK10 down to zoom 10, so the map's edges and zooming out stay clean
