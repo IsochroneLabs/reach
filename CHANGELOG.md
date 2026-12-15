@@ -4,6 +4,8 @@ All notable changes to this project are documented in this file.
 
 ## [Unreleased]
 
+## [0.2.2] - 2026-12-15
+
 - LGL map on the server (N50): the data job runs as the owner of the data folder after every deploy, the API serves its folder (404 instead of 500 while it is built), and the area reaches one 2 km tile beyond the map with the aerial image and DTK10 down to zoom 10, so the map's edges and zooming out stay clean
 ## [0.2.1] - 2026-12-12
 
