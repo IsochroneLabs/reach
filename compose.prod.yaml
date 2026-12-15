@@ -58,12 +58,12 @@ services:
       # The API refuses to start without trusted proxies (rate limits per client, review M3).
       REACH_ENVIRONMENT: production
       CORS_ORIGIN_REGEX: ${CORS_ORIGIN_REGEX:-}
-      # LGL 3D map files under /api/lgl3d/, built by the lgl3d service (notes N48). The data
-      # folder is mounted read-only as a whole: a missing lgl3d/ subfolder must not be created
-      # by Docker as root before the lgl3d service (user reach) writes it.
-      LGL3D_DIR: /app/data/lgl3d
+      # LGL 3D map files under /api/lgl3d/, built by the lgl3d service (notes N48, N50). Only
+      # that folder, read-only; backend.sh creates it world-readable before the API starts (the
+      # data folder itself belongs to the deploy user and is closed to the API's user).
+      LGL3D_DIR: /app/lgl3d
     volumes:
-      - ${REACH_DATA_DIR:-/opt/reach/data}:/app/data:ro
+      - ${REACH_DATA_DIR:-/opt/reach/data}/lgl3d:/app/lgl3d:ro
     depends_on:
       db:
         condition: service_healthy
@@ -119,7 +119,9 @@ services:
     mem_limit: ${REACH_MEM_LGL3D:-3g}
     memswap_limit: ${REACH_MEM_LGL3D:-3g}
     entrypoint: ["python", "web/scripts/make-lgl3d.py"]
-    command: ["all", "--lgl", "/app/data/raw/lgl", "--out", "/app/data/lgl3d"]
+    # aerial image and DTK10 down to zoom 10, so they do not vanish when zooming out (N50)
+    command:
+      ["all", "--lgl", "/app/data/raw/lgl", "--out", "/app/data/lgl3d", "--dop-minzoom", "10", "--topo-minzoom", "10"]
     volumes:
       - ${REACH_DATA_DIR:-/opt/reach/data}:/app/data
 

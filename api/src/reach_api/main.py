@@ -10,7 +10,7 @@ from __future__ import annotations
 
 import logging
 from collections.abc import AsyncIterator
-from contextlib import asynccontextmanager
+from contextlib import asynccontextmanager, suppress
 
 import psycopg
 from fastapi import FastAPI, HTTPException, Request
@@ -20,6 +20,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
 from psycopg_pool import PoolTimeout
+from starlette.exceptions import HTTPException as StarletteHTTPException
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
 from reach_api import __version__
@@ -92,6 +93,23 @@ class CachedFiles(StaticFiles):
         super().__init__(**kw)
         self.max_age = max_age
         self.manifest_max_age = manifest_max_age
+
+    async def check_config(self) -> None:
+        # the folder appears only once the server's LGL job has started (N50): until then every
+        # file is simply missing (404), not a broken configuration (Starlette: 500)
+        with suppress(RuntimeError):
+            await super().check_config()
+
+    async def get_response(self, path: str, scope):  # noqa: ANN001
+        try:
+            return await super().get_response(path, scope)
+        except StarletteHTTPException as exc:
+            if exc.status_code == 401:  # a folder the API's user may not read
+                raise StarletteHTTPException(404) from exc
+            raise
+        except OSError as exc:
+            log.warning("LGL 3D file %s not readable: %s", path, exc)
+            raise StarletteHTTPException(404) from exc
 
     def file_response(self, full_path, stat_result, scope, status_code=200):  # noqa: ANN001
         response = super().file_response(full_path, stat_result, scope, status_code)
