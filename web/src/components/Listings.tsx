@@ -2,7 +2,6 @@ import { Fragment, useEffect, useMemo, useRef, useState, type ReactNode, type Re
 
 import { getApi } from '../api/client'
 import type { CellDetail, Listing, Trip } from '../api/types'
-import { cellIdAt } from '../geo/laea'
 import { useFeatureName } from '../i18n/features'
 import { useI18n } from '../i18n/i18n'
 import { useDestName, useRefs } from '../remote/refs'
@@ -10,10 +9,13 @@ import { useListings, type RouteLine } from '../remote/listings'
 import { ratingText } from '../logic/hours'
 import { routeProfile, type Profile } from '../map/elevation'
 import { alternatives, chooseTrips } from '../logic/trips'
+import { listingPlace } from '../state/listingPlace'
 import { normalise } from '../state/profile'
 import { avoidPlace, restorePlace, useAvoided } from '../state/avoid'
 import { useStore } from '../state/store'
+import { CompareToggle } from './CompareToggle'
 import { FitBadge } from './FitBadge'
+import { KIND_KEY } from './listingKind'
 import { ListingFilters } from './ListingFilters'
 import { Collapse } from '../ui/Collapse'
 import { pulse } from '../ui/motion'
@@ -22,12 +24,6 @@ import { useToast } from './Toast'
 import { OwnTrips } from './OwnPlaces'
 import { useOwnTrips } from '../remote/ownTrips'
 import { usePoiFacts } from './poiFacts'
-
-const KIND_KEY = {
-  wg_room: 'listings.kind.wg_room',
-  studio: 'listings.kind.studio',
-  flat: 'listings.kind.flat',
-} as const
 
 function Kind({ kind }: { kind: Listing['kind'] }) {
   const { t } = useI18n()
@@ -463,14 +459,8 @@ function Detail({ listing }: { listing: Listing }) {
   }, [detail, listing.point, setRoutes, shownKey])
   const check = () => {
     if (!listing.point) return
-    dispatch({
-      type: 'addPlace',
-      place: {
-        point: listing.point,
-        cellId: listing.cell_id ?? cellIdAt(listing.point),
-        label: listing.title ?? listing.district ?? t(KIND_KEY[listing.kind]),
-      },
-    })
+    const place = listingPlace(listing, t(KIND_KEY[listing.kind]))
+    if (place) dispatch({ type: 'addPlace', place })
   }
   const warm = listing.rent_total_eur
   const cold = listing.rent_cold_eur
@@ -569,6 +559,7 @@ function Detail({ listing }: { listing: Listing }) {
         <a className="btn btn-small" href={listing.source_url} target="_blank" rel="noopener noreferrer">
           {t('listings.open')} ↗
         </a>
+        <CompareToggle listing={listing} />
         <button type="button" className="btn-link small" onClick={check} disabled={!listing.point}>
           {t('listings.check')}
         </button>
@@ -583,41 +574,32 @@ function Detail({ listing }: { listing: Listing }) {
 
 /**
  * Find: the WG-Gesucht ads, filtered and sorted by the student (N34). An opened WG shows all its
- * details on top, the other ads follow below. The first one opens once the list is on screen: the
- * app starts on the map alone (N33), so a folded results column opens nothing by itself.
+ * details on top, the other ads follow below. A WG opens on a click only (N51): the answer of Find
+ * is the three best areas, so nothing opens by itself and the map stays on the whole city.
  */
 export function Listings() {
   const box = useRef<HTMLDivElement>(null)
-  const [visible, setVisible] = useState(false)
-  useEffect(() => {
-    const el = box.current
-    if (!el) return
-    // a folded column is display: none, so the list has no size until it is unfolded
-    const obs = new ResizeObserver(([e]) => setVisible(e.contentRect.width > 0))
-    obs.observe(el)
-    return () => obs.disconnect()
-  }, [])
   return (
     <div ref={box} className="listings-box">
-      <ListingList visible={visible} top={box} />
+      <ListingList top={box} />
     </div>
   )
 }
 
-function ListingList({ visible, top }: { visible: boolean; top: RefObject<HTMLDivElement | null> }) {
+function ListingList({ top }: { top: RefObject<HTMLDivElement | null> }) {
   const { t } = useI18n()
   const { data, shown, updating, error, selected, select, retry } = useListings()
   const [all, setAll] = useState(false)
-  // a click on a placeholder: that slot opens as soon as the data is there (instead of the first)
+  // a click on a placeholder: that slot opens as soon as the data is there; otherwise nothing opens by itself (N51)
   const [wish, setWish] = useState<number | null>(null)
-  const auto = useRef(false)
+  const wished = useRef(false)
   const grid = useRef<HTMLUListElement>(null)
 
   useEffect(() => {
-    if (auto.current || !shown?.length || !visible) return
-    auto.current = true
-    if (!selected) select((shown[wish ?? 0] ?? shown[0]).listing_id)
-  }, [shown, select, selected, visible, wish])
+    if (wish === null || wished.current || !shown?.length) return
+    wished.current = true
+    if (!selected) select((shown[wish] ?? shown[0]).listing_id)
+  }, [shown, select, selected, wish])
 
   // an opened WG (from the list or the map) shows its details at the top of the column
   const selectedId = selected?.listing_id ?? null
@@ -689,6 +671,7 @@ function ListingList({ visible, top }: { visible: boolean; top: RefObject<HTMLDi
             <li key={l.listing_id} data-flip={l.listing_id} className={`listing${open ? ' open' : ''}`}>
               <Collapse open={!open}>
                 <Card listing={l} />
+                <CompareToggle listing={l} className="btn-link small listing-compare" />
               </Collapse>
               {open && selected && (
                 <Collapse open appear>

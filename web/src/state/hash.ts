@@ -2,7 +2,9 @@
  * Profile and places in the URL hash (docs/app_screens.md §3.2). The part after "#" never reaches
  * a server, so a shared link does not put the profile into access logs.
  *
- *   #v=1&p=prog:bachelor-biologie;m:wbt;d:campus_site.3,mensa.2..2&pl=9.05650,48.51080,Hechinger%20Str.%2012|…&r=450,
+ *   #v=1&p=prog:bachelor-biologie;m:wbt;d:campus_site.3,mensa.2..2&pl=9.05650,48.51080,Hechinger%20Str.%2012,wg_gesucht%3A123|…&r=450,
+ *
+ * A place has lon, lat, label and, when it is a WG from the list, the listing id.
  *
  * Destinations: key.importance.fine.trips (empty part = type default; key = a type or a sport or
  * hobby category such as `sport:tennis`). Favourite supermarkets: `g:lidl.organic`. Modes: w walk,
@@ -14,7 +16,7 @@ import type { Place, PlaceId, StudentProfile } from './profile'
 
 const MODE_CODE: Record<Mode, string> = { walk: 'w', bike: 'b', transit: 't', bike_transit: 'x' }
 const CODE_MODE: Record<string, Mode> = { w: 'walk', b: 'bike', t: 'transit', x: 'bike_transit' }
-const IDS: PlaceId[] = ['A', 'B', 'C']
+const IDS: PlaceId[] = ['A', 'B', 'C', 'D']
 
 export interface HashState {
   profile: StudentProfile | null
@@ -46,7 +48,12 @@ export function encodeHash(profile: StudentProfile, places: Place[], withRents: 
     params.set(
       'pl',
       places
-        .map((x) => [x.point[0].toFixed(5), x.point[1].toFixed(5), encodeURIComponent(x.label ?? '')].join(','))
+        .map((x) => [
+            x.point[0].toFixed(5),
+            x.point[1].toFixed(5),
+            encodeURIComponent(x.label ?? ''),
+            ...(x.listingId ? [encodeURIComponent(x.listingId)] : []),
+          ].join(','))
         .join('|'),
     )
     if (withRents && places.some((x) => x.rentEur != null)) {
@@ -106,7 +113,7 @@ export function decodeHash(hash: string, cellIdAt: (p: [number, number]) => stri
         out.bad = true
         break
       }
-      const [lon, lat, rawLabel = ''] = item.split(',')
+      const [lon, lat, rawLabel = '', rawListing = ''] = item.split(',')
       let label: string | null = null
       try {
         label = decodeURIComponent(rawLabel).trim() || null
@@ -118,6 +125,12 @@ export function decodeHash(hash: string, cellIdAt: (p: [number, number]) => stri
         out.bad = true
         continue
       }
+      let listingId: string | undefined
+      try {
+        listingId = decodeURIComponent(rawListing).trim() || undefined
+      } catch {
+        out.bad = true
+      }
       const rent = num(rents[i] ?? '')
       places.push({
         id: IDS[places.length],
@@ -125,6 +138,7 @@ export function decodeHash(hash: string, cellIdAt: (p: [number, number]) => stri
         cellId: cellIdAt(point),
         label,
         rentEur: rent !== undefined && Number.isFinite(rent) && rent >= 0 ? rent : null,
+        ...(listingId ? { listingId } : {}),
       })
     }
     out.places = places

@@ -16,7 +16,7 @@ const MODES = ['walk', 'bike'] as const
 /** answered routes by origin, target and mode: opening a WG again does not route again */
 const cache = new Map<string, Promise<{ minutes: number; coordinates: LonLat[] } | null>>()
 
-function routeTo(origin: LonLat, place: OwnPlace, mode: (typeof MODES)[number]) {
+export function routeTo(origin: LonLat, place: OwnPlace, mode: (typeof MODES)[number]) {
   const key = `${origin.join(',')}|${place.point.join(',')}|${mode}`
   let p = cache.get(key)
   if (!p) {

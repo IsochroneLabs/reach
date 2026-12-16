@@ -1,7 +1,8 @@
 import type { Page } from '@playwright/test'
 import { expect, test } from './open'
 
-// Check with two or three places (S2.6): comparison in plain language, shareable link.
+// Check compares WGs first (v1.5): pick from the list, up to four, plain-language differences,
+// own addresses as extra places, shareable link.
 
 const LINK =
   '/check#v=1&p=prog:bachelor-biologie;m:wt;d:campus_site.3,sport:climbing.2,grocery.2,main_station.1,mensa.2' +
@@ -40,16 +41,51 @@ test('rents leave the link when unticked', async ({ page }) => {
   await expect(page.getByTestId('compare')).toContainText('€450')
 })
 
-test('a fourth place is refused with a message', async ({ page }) => {
-  await page.goto(LINK.replace('&r=370,450', '|9.0628,48.5262,Wilhelmstr'))
+test('a fifth place is refused with a message', async ({ page }) => {
+  await page.goto(LINK.replace('&r=370,450', '|9.0628,48.5262,Wilhelmstr|9.0701,48.5201,Neckarhalde'))
   await showResults(page)
-  await expect(page.getByTestId('place')).toHaveCount(3)
+  await expect(page.getByTestId('place')).toHaveCount(4)
   const toggle = page.getByRole('button', { name: 'Search an address' })
   if (await toggle.isVisible()) await toggle.click()
   await page.getByRole('combobox', { name: 'Address search' }).fill('nürtinger')
   await page.getByRole('option', { name: 'Nürtinger Straße 20, Tübingen' }).click()
-  await expect(page.getByText('You can compare up to 3 places. Remove one first.')).toBeVisible()
-  await expect(page.getByTestId('place')).toHaveCount(3)
+  await expect(page.getByText('You can compare up to 4 at a time. Remove one first.')).toBeVisible()
+  await expect(page.getByTestId('place')).toHaveCount(4)
+})
+
+test('WGs picked from the list are compared with their rent and facts', async ({ page }) => {
+  await page.goto('/check')
+  await showResults(page)
+  const picker = page.getByTestId('listing-picker')
+  await expect(picker).toBeVisible()
+  const add = picker.getByRole('button', { name: /^Add .* to the comparison$/ })
+  await add.nth(0).click()
+  await add.nth(0).click()
+  await expect(page.getByTestId('place')).toHaveCount(2)
+  const table = page.getByTestId('compare')
+  await expect(table).toBeVisible()
+  for (const row of ['Rent per month', 'Room size', 'Available from', 'Ad']) {
+    await expect(table.getByRole('rowheader', { name: row })).toBeVisible()
+  }
+  await expect(table.getByRole('link', { name: /Open ad/ }).first()).toBeVisible()
+  // the rent comes from the ad: nobody types it in
+  await expect(table.getByRole('row', { name: /Rent per month/ })).not.toContainText('–')
+  // a WG in the comparison stays in the link and comes back
+  await expect(page).toHaveURL(/pl=.*,fixture-\d/)
+  await page.reload()
+  await showResults(page)
+  await expect(page.getByTestId('place')).toHaveCount(2)
+  await expect(page.getByTestId('listing-picker').getByRole('button', { pressed: true })).toHaveCount(2)
+})
+
+test('a picked WG can be taken out again', async ({ page }) => {
+  await page.goto('/check')
+  await showResults(page)
+  const picker = page.getByTestId('listing-picker')
+  await picker.getByRole('button', { name: /^Add .* to the comparison$/ }).first().click()
+  await expect(page.getByTestId('place')).toHaveCount(1)
+  await picker.getByRole('button', { pressed: true }).click()
+  await expect(page.getByTestId('place')).toHaveCount(0)
 })
 
 test('removing a place relabels the others', async ({ page }) => {
