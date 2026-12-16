@@ -44,7 +44,7 @@ typed API client. Until the API of S1.10 is deployed it runs in **fixture mode**
   `VITE_BUILD_SHA` (set by CI to the commit SHA; `dev` locally; also in
   `<meta name="build-sha">`, which the deploy smoke test checks) and `VITE_API_BASE` (public API
   base URL without trailing slash; empty = no backend yet; `npm run dev` defaults to `/api`, which
-  Vite proxies to `127.0.0.1:${API_PORT:-8000}`), `VITE_API_FIXTURES` (`1` = sample data in
+  Vite proxies to `127.0.0.1:${API_PORT:-8000}`), `VITE_INTRO` (`0` = no intro screen, set by the Playwright build; `?intro=1` in the URL shows it anyway), `VITE_API_FIXTURES` (`1` = sample data in
   the browser; also on when `VITE_API_BASE` is empty) and `VITE_BASEMAP_STYLE` (basemap style on
   our own origin, D5; empty = the bundled illustrated map of `/basemap/illustrated/`; another style has no relief and no 3D). `LGL3D_DIR` (local only,
   N46) is read by `vite.config.ts`, not by the app: the dev and preview servers serve that folder
