@@ -19,6 +19,12 @@ export const API_BASE: string = (
 export const USE_FIXTURES: boolean = import.meta.env.VITE_API_FIXTURES === '1' || !API_BASE
 
 /**
+ * Intro screen (design.md §10): on unless the build has VITE_INTRO=0 (the Playwright build, so the
+ * intro does not cover the app in the other specs; intro.spec.ts opens it with `?intro=1`).
+ */
+export const INTRO: boolean = import.meta.env.VITE_INTRO !== '0'
+
+/**
  * Optional basemap style URL (D5). Empty = the bundled illustrated map at /basemap/illustrated/
  * (design.md §6.1); another style is drawn flat, without relief, houses and trees
  * (public OSM data, no third-party tile host). Must point to our own origin (A6).
