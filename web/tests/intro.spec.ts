@@ -40,6 +40,21 @@ test('shared links and direct paths skip the intro', async ({ page }) => {
   await expect(page.getByTestId('intro')).toHaveCount(0)
 })
 
+test('a thumb that rests half way finishes the intro by itself', async ({ page, isMobile }) => {
+  test.skip(!isMobile, 'touch gestures')
+  await page.goto('/?intro=1')
+  await expect(page.getByTestId('intro')).toBeVisible()
+  const cdp = await page.context().newCDPSession(page)
+  const vp = page.viewportSize()!
+  for (let i = 0; i < 3; i++) {
+    await cdp.send('Input.synthesizeScrollGesture', {
+      x: vp.width / 2, y: vp.height * 0.7, yDistance: -vp.height * 0.4, speed: 800, gestureSourceType: 'touch',
+    })
+  }
+  await expect(page.getByTestId('intro')).toHaveCount(0, { timeout: 5000 })
+  await expect(page.locator('.layout')).toBeVisible()
+})
+
 test.describe('reduced motion', () => {
   test.use({ reducedMotion: 'reduce' })
   test('goes straight to the app', async ({ page }) => {

@@ -36,6 +36,7 @@ export function Intro({ onDone }: { onDone: () => void }) {
       onDone()
     }
     let raf = 0
+    let idle = 0
     const frame = () => {
       raf = 0
       const max = tr.offsetHeight - el.clientHeight
@@ -50,7 +51,14 @@ export function Intro({ onDone }: { onDone: () => void }) {
       }
       if (cue.current) cue.current.style.opacity = String(1 - seg(p, 0, 0.12))
       el.style.setProperty('--intro-paper', String(1 - seg(p, 0.6, 0.95)))
-      if (p >= 0.995) finish()
+      if (p >= 0.97) {
+        finish()
+        return
+      }
+      // a thumb that stops half way must not leave a see-through layer over the app: once the scroll
+      // has rested past the middle, the rest plays by itself (phones: momentum ends anywhere)
+      window.clearTimeout(idle)
+      if (p > 0.45) idle = window.setTimeout(() => el.scrollTo({ top: max, behavior: 'smooth' }), 160)
     }
     const onScroll = () => {
       if (!raf) raf = requestAnimationFrame(frame)
@@ -64,6 +72,7 @@ export function Intro({ onDone }: { onDone: () => void }) {
     window.addEventListener('keydown', onKey)
     return () => {
       if (raf) cancelAnimationFrame(raf)
+      window.clearTimeout(idle)
       el.removeEventListener('scroll', onScroll)
       window.removeEventListener('resize', onScroll)
       window.removeEventListener('keydown', onKey)
