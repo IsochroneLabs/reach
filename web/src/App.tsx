@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 
 import { BottomSheet, type SheetTab, type Snap } from './components/BottomSheet'
 import { CheckResults } from './components/CheckResults'
@@ -17,6 +17,8 @@ import { RefsProvider, useRefs } from './remote/refs'
 import { useBreakpoint } from './hooks'
 import { useRubberBand } from './ui/rubberBand'
 import { I18nProvider, useI18n } from './i18n/i18n'
+import { Intro } from './intro/Intro'
+import { shouldShowIntro } from './intro/show'
 import { sanitize } from './state/profile'
 import { StoreProvider, useStore } from './state/store'
 
@@ -169,6 +171,8 @@ function Shell() {
 }
 
 export default function App() {
+  const [intro, setIntro] = useState(shouldShowIntro)
+  const endIntro = useCallback(() => setIntro(false), [])
   return (
     <I18nProvider>
       <ToastProvider>
@@ -176,7 +180,11 @@ export default function App() {
           <StoreProvider>
             <FitProvider>
               <ListingsProvider>
-                <Shell />
+                {/* the app loads underneath; inert until the intro is done */}
+                <div className="app-root" inert={intro}>
+                  <Shell />
+                </div>
+                {intro && <Intro onDone={endIntro} />}
               </ListingsProvider>
             </FitProvider>
           </StoreProvider>

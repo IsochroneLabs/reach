@@ -15,6 +15,7 @@ typed API client. Until the API of S1.10 is deployed it runs in **fixture mode**
 | `src/config.ts` | Build-time config: `BUILD_SHA`, `API_BASE`, `USE_FIXTURES`, `BASEMAP_STYLE` |
 | `public/basemap/` | Self-hosted basemap: `illustrated/` (the map the app draws: land, houses, trees, elevation tiles; design.md §6.1), `university.geojson`, the earlier `tuebingen.geojson` + `style.json`; regeneration in `README.md` |
 | `src/map/` | Illustrated map: style (`style.ts`), canvas art and fit wash (`art.ts`), houses, trees and the 3D/flat switch (`illustrated.ts`), data loading (`data.ts`); local-only LGL data (`lgl3d.ts`: true terrain, DOM1 relief, DOP20 aerial image, DTK10, street gradients and the three.js layer of the LoD2 buildings, trees and shadows, `three.d.ts`: the three.js types it uses; N46, N47), sun position (`sun.ts`), route heights from our terrain tiles (`elevation.ts`; the pure part in `logic/profile.ts`) |
+| `src/intro/` | Intro screen (design.md §10): `Intro.tsx` (drawing, scroll-driven zoom, one-way hand-over), `show.ts` (when it is shown), `neue-aula.png` (line drawing, 3300 × 1044) |
 | `src/ui/` | Motion helpers (design.md §10): `motion.ts` (tokens, pulse), `Collapse.tsx`, `useFlip.ts`, `rubberBand.ts`, `useSlideIndicator.ts` |
 | `src/settings.ts` | Frontend-only settings (debounce, cache size, nearby radius, max places) |
 | `src/api/` | `types.ts` (S1.4 shapes + PROPOSED fields, notes N17), `client.ts` (HTTP or fixtures) |

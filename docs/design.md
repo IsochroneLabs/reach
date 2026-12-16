@@ -267,12 +267,14 @@ Juju's rules of 15 Dec 2026, binding for every new screen. Tokens (`--ease-out`,
 | Drag and drop | A destination is dragged by its handle into another importance group; the other rows move away while it is held |
 | Interruptible | State changes are CSS transitions (or Web Animations that start from the position on screen), so a change of mind turns the motion around from where it is; keyframes only for one-shot confirmations |
 | Animated undo | A removed destination stays as a line with a 4 s bar (`UNDO_MS`); *Undo* brings back only that destination, in the same place |
+| Intro | The one place that is branding and not information (an exception to "nothing decorates" in R9, kept to one screen): the first visit in a browser session starts with a line drawing of the Neue Aula and the sentence *New in Tübingen? Find the place that is actually close to your life.* A short scroll or swipe, driven by the finger and never by a timer, zooms towards the entrance (at most 1.7×) and hands over to the app, which is loaded underneath and inert until then. One way: the intro is removed from the page when it is done, so nothing scrolls back up to it. *Skip intro* and Escape leave at once; a shared link, a direct path such as `/check` and `prefers-reduced-motion` skip it; it is shown once per session (`sessionStorage`, a flag with no personal data) |
 | Skeleton | Loading WGs show grey blocks in card shape, two per row, without shimmer; photos and text fade in; a click on a placeholder claims the row and opens that listing as soon as the data is there |
 
 ## Change log
 
 | Version | Date | Change | Why |
 |---|---|---|---|
+| v0.5 draft | 2026-12-16 | §10: intro screen with the drawing of the Neue Aula (one-way, scroll-driven, skippable, off under reduced motion), a named exception to R9 "nothing decorates" | Juju's idea of a branded first screen for students new to Tübingen; needs a look from Rico and Socke |
 | v0.4 draft | 2026-12-15 | R9 rewritten: spring, pulse and rubber band allowed (short, one-shot, token durations, off under reduced motion); new §10 Motion and interaction | Juju's request for the interaction laws and animations; needs a look from Rico and Socke |
 | v0.3 draft | 2026-11-30 | §6.1: elevation tint, two-light hillshade by zoom, contour lines, overview around the city, house heights by zoom, ground shadows, hill and river names; §6.2 objects on the map in the mockup's style (pins, POIs, routes, cards) | Rico's review of the map ("10/10, also zoomed out") |
 | v0.2 draft | 2026-11-30 | §6.1 illustrated map: colour, relief, lit houses, trees and paper grain for the map picture (exception to R1 and R5), fit as a petrol wash instead of grey squares, legend values; R1 and R5 point to §6.1 | Rico's decision after the mockup (notes N36, N37) |

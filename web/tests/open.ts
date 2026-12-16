@@ -44,6 +44,8 @@ export const test = base.extend({
     // (map3d.spec.ts covers the 3D view); a choice made during the test is kept
     await page.addInitScript(() => {
       if (!localStorage.getItem('reach.v1.view')) localStorage.setItem('reach.v1.view', 'flat')
+      // the intro (intro.spec.ts) would cover the app: mark it as seen
+      if (!sessionStorage.getItem('reach.v1.intro')) sessionStorage.setItem('reach.v1.intro', '1')
     })
     const goto = page.goto.bind(page)
     const reload = page.reload.bind(page)
