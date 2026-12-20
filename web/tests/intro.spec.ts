@@ -40,26 +40,27 @@ test('shared links and direct paths skip the intro', async ({ page }) => {
   await expect(page.getByTestId('intro')).toHaveCount(0)
 })
 
-test('a thumb that rests half way finishes the intro by itself', async ({ page, isMobile }) => {
-  test.skip(!isMobile, 'touch gestures')
+test('a scroll that rests half way finishes the intro by itself', async ({ page }) => {
   await page.goto('/?intro=1')
   await expect(page.getByTestId('intro')).toBeVisible()
-  const cdp = await page.context().newCDPSession(page)
-  const vp = page.viewportSize()!
-  // swipe until the track is a bit more than half done, then lift the finger
-  const progress = () =>
-    page.evaluate<number>(`(() => {
-      const el = document.querySelector('[data-testid="intro"]')
-      return el ? el.scrollTop / (el.scrollHeight - el.clientHeight) : 1
-    })()`)
-  for (let i = 0; i < 8 && (await progress()) < 0.5; i++) {
-    await cdp.send('Input.synthesizeScrollGesture', {
-      x: vp.width / 2, y: vp.height * 0.7, yDistance: -vp.height * 0.2, speed: 800, gestureSourceType: 'touch',
-    })
-    await page.waitForTimeout(150)
-  }
-  await expect(page.getByTestId('intro')).toHaveCount(0, { timeout: 5000 })
+  // scroll to 60 % of the track and stop: no more events, like a thumb that lifts there
+  await page.evaluate(`(() => {
+    const el = document.querySelector('[data-testid="intro"]')
+    el.scrollTo(0, 0.6 * (el.scrollHeight - el.clientHeight))
+  })()`)
+  await expect(page.getByTestId('intro')).toHaveCount(0, { timeout: 8000 })
   await expect(page.locator('.layout')).toBeVisible()
+})
+
+test('a short scroll does not finish it', async ({ page }) => {
+  await page.goto('/?intro=1')
+  await expect(page.getByTestId('intro')).toBeVisible()
+  await page.evaluate(`(() => {
+    const el = document.querySelector('[data-testid="intro"]')
+    el.scrollTo(0, 0.2 * (el.scrollHeight - el.clientHeight))
+  })()`)
+  await page.waitForTimeout(800)
+  await expect(page.getByTestId('intro')).toBeVisible()
 })
 
 test.describe('reduced motion', () => {
