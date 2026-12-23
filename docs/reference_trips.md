@@ -1,8 +1,9 @@
 # Reference trips for V1
 
-> **Status:** collection sheet ready (23 Nov 2026, plan S1.0). The team fills it **between 1 and
-> 12 Dec 2026**; the filled sheet is committed as a fixture and used for V1 (methodology §10) in
-> S1.11. Tests and the pipeline never query a journey planner (AGENTS.md rule 8).
+> **Status:** collection sheet ready (23 Nov 2026, plan S1.0), dates moved to 12 and 16 Jan 2027 on
+> 23 Dec 2026; no trip is filled in yet. The team fills it in time for the validation report (plan
+> S3.3, 16 Jan 2027); the filled sheet is committed as a fixture and used for V1 (methodology §10).
+> Tests and the pipeline never query a journey planner (AGENTS.md rule 8).
 
 ## What and why
 
@@ -29,16 +30,17 @@ one row per pair, the left columns are fixed, the right columns are filled by ha
 
 | Trip window | Pairs | Destination type | Date and time | Kind |
 |---|---|---|---|---|
-| `morning_lecture` | P01–P12 | campus site | Tue 15 Dec 2026, arrive by 08:10 | arrive-by |
-| `midday` | P13–P16 | Mensa | Tue 15 Dec 2026, 12:00 | depart-at |
-| `evening` | P17–P20 | university sports | Tue 15 Dec 2026, 18:00 | depart-at |
-| `weekend_station` | P21–P26 | main station | Sat 19 Dec 2026, 10:00 | depart-at |
-| `night_return` | P27–P30 | home, from the Marktplatz (`direction` = back) | Sat 19 Dec 2026, 00:30 (night Fri → Sat) | depart-at |
+| `morning_lecture` | P01–P12 | campus site | Tue 12 Jan 2027, arrive by 08:10 | arrive-by |
+| `midday` | P13–P16 | Mensa | Tue 12 Jan 2027, 12:00 | depart-at |
+| `evening` | P17–P20 | university sports | Tue 12 Jan 2027, 18:00 | depart-at |
+| `weekend_station` | P21–P26 | main station | Sat 16 Jan 2027, 10:00 | depart-at |
+| `night_return` | P27–P30 | home, from the Marktplatz (`direction` = back) | Sat 16 Jan 2027, 00:30 (night Fri → Sat) | depart-at |
 
-**Why these dates:** the naldo feed of today ends on 12 Dec 2026 (notes N14); the timetable from
-13 Dec 2026 is the one the first production data (S1.11) will use. Tue 15 and Sat 19 Dec are normal
-lecture/weekend days before the Christmas break (no public or school holiday). Journey planners
-usually show the new timetable weeks ahead; if one does not yet, note it in `notes` and collect
+**Why these dates:** they are the first regular Tuesday and Saturday after the Christmas holidays,
+and the dates the pipeline chooses by itself (methodology §5) from the naldo feed of 21 Dec 2026
+(notes N14) in a run started between 23 Dec 2026 and 12 Jan 2027. The first dates, 15 and 19 Dec
+2026, passed without a collected trip, and the first production run (8 Dec 2026) used the feed that
+ended on 12 Dec. If a journey planner does not show January yet, note it in `notes` and collect
 again later.
 
 ## How to fill a row
@@ -68,7 +70,7 @@ destination (Marktplatz) to the cell.
 - **arrive-by** (`morning_lecture`): set the planner to *arrival* 08:10 and take the connection
   that **leaves home latest** and still arrives by 08:10. reach's time is
   `time − transit_departure`.
-- `night_return` at 00:30 on Sat 19 Dec means the night **from Friday 18 to Saturday 19 Dec**.
+- `night_return` at 00:30 on Sat 16 Jan means the night **from Friday 15 to Saturday 16 Jan**.
 
 Do not compute minutes for transit; the comparison code does that from the stored times.
 
@@ -88,6 +90,7 @@ Proposal; swap freely, but keep the `collected_by` column honest. Commit the fil
 reach's times for the same pairs come from the published run: the cell's stored time to the
 nearest matched destination, or a live route to exactly these coordinates where the matched OSM
 feature differs (the comparison script states which). Transit is compared at the **same dates**
-as the sheet (15 and 19 Dec 2026), so the V1 run pins its reference dates to them instead of
-the automatic choice (methodology §5). Deviation = reach − reference, in minutes
+as the sheet (12 and 16 Jan 2027), so the V1 run pins its reference dates to them instead of
+the automatic choice (methodology §5). Later weekly runs move on to later dates and `cleanup` keeps only the
+last three published runs, so compare soon after the run that has these dates. Deviation = reach − reference, in minutes
 and in percent, per mode; median and 90th percentile go into `docs/validation.md` (*planned*).

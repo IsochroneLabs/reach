@@ -459,6 +459,29 @@ stage publish
 stage cleanup
 ```
 
+**Bus times during a refresh.** The new OTP graph is served before `travel_times`, hours before
+`publish` switches `current`. It covers only the new reference dates (± 1 day), while the API still
+asks for those of the published run. When the dates have moved, OTP finds no trip until `publish`,
+and `POST /api/place` (an open WG with a known point) answers with the walking time as the bus time.
+The city map, the ranking and *Check* read stored times and are not affected. Start a refresh in the
+evening, and do not deploy while it runs: the sequence stops before `publish` when the verified
+release has changed.
+
+If a run fails after the graph was replaced, the published data stays but the graph does not fit it.
+Restore the previous graph before starting another run (the next run overwrites `graph.prev.obj`),
+as `reach-deploy` (not yet tried on the server):
+
+```bash
+cd /opt/reach/data/otp
+cp -p graph.prev.obj graph.obj
+cp router-config.prev.json router-config.json
+export REACH_DATA_DIR=/opt/reach/data
+export REACH_RELEASE_SHA=$(cut -d' ' -f1 /opt/reach/verified-release)
+docker compose --project-name reach --env-file /opt/reach/.env \
+  -f "/opt/reach/releases/$REACH_RELEASE_SHA/compose.prod.yaml" --profile routing \
+  up -d --no-deps --force-recreate --wait otp
+```
+
 Keep the manifests and both validation reports under
 `/opt/reach/data/runs/<run_id>/`. Verify that the public `/api/meta` reports that run ID
 and returns bounds, that `/api/programmes`, `/api/campus-sites` and
@@ -480,7 +503,7 @@ the same `/opt/reach/refresh.lock` as the refresh (a job that finds the lock hel
 | Unit | When (Europe/Berlin) | What |
 |---|---|---|
 | `reach-sources` | 15 March and 15 September, 01:00 | `alma crawl`, `uni_buildings crawl`, `alma_courses crawl` once per semester, about a month before it starts (the timetable hardly changes): set `alma.semester` and `alma.reference_week` in `config/config.yaml` first; pages already on disk are reused. Run it by hand with `sudo systemctl start reach-sources.service` |
-| `reach-refresh` | Sunday 03:00 | `refresh.sh`: the refresh sequence of "Pipeline on the server" (acquire OSM, GTFS and Zensus, validate, tiles, transit, travel times, result validation, `publish`, `cleanup`); `current` only switches after result validation passed, a failed run leaves the live data untouched |
+| `reach-refresh` | Sunday 03:00 | `refresh.sh`: the refresh sequence of "Pipeline on the server" (acquire OSM, GTFS and Zensus, validate, tiles, transit, travel times, result validation, `publish`, `cleanup`); `current` only switches after result validation passed, a failed run leaves the published data untouched (the OTP graph may need restoring, see "Bus times during a refresh") |
 | `reach-places` | Friday 22:00 | `places.sh`: Google Maps place details of the latest run's destinations (N38, N40) into `data/places/`. The Sunday refresh publishes them; places already in the last snapshot are not asked again |
 | `reach-listings` | daily 04:00 | WG-Gesucht crawl and publish, same steps as `make listings` (exit 3 = blocked, partial snapshot published) |
 

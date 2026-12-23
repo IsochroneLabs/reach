@@ -146,7 +146,27 @@ Hello World, name `reach`); the v0.1.0 deploy then replaces its content.
 
 ## N14. The naldo GTFS feed ends on 12 Dec 2026
 
-**Status:** open · **Related:** S1.6, S1.11, V3, risk "feed expiring"
+**Status:** new feed published, production refresh still to run (23 Dec 2026) · **Related:** S1.6,
+S1.11, S3.1, V1, V3, risk "feed expiring"
+
+**Update 23 Dec 2026:** the same URL now serves a feed valid until **12 Jun 2027** (`feed_info.txt`:
+25 Oct 2026 to 12 Jun 2027, version 20261221). Production still shows run `20261208T154419Z` with
+the feed that ended on 12 Dec, so its bus times are those of the old timetable until a refresh runs
+(deployment.md, "Pipeline on the server"). Nothing in `config/` has to change. Checked on the new
+feed with the pipeline's own functions, on files only:
+
+| Trip window | Reference date | Departures in the window, whole feed (feed of 30 Nov → new) |
+|---|---|---|
+| `morning_lecture` | Tue 12 Jan 2027 | 14,125 → 14,168 |
+| `midday` | Tue 12 Jan 2027 | 13,151 → 13,256 |
+| `evening` | Tue 12 Jan 2027 | 9,972 → 10,153 |
+| `night_return` | Sat 16 Jan 2027 | 1,375 → 1,383 |
+| `weekend_station` | Sat 16 Jan 2027 | 6,523 → 6,574 |
+
+`otp.clip_gtfs` accepts the feed (615 stops in a box around Tübingen, 11,823 trips). Not run: the
+`validate` stage, the graph build and the routing. The next feed is needed before 12 Jun 2027.
+
+**First finding (23 Nov 2026):**
 
 The feed downloaded on 23 Nov 2026 from the URL in `config/config.yaml` has
 `feed_end_date` 20261212 (`feed_info.txt`, version 20261011); the last `calendar.txt` end date is
