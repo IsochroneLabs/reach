@@ -1065,15 +1065,15 @@ dialog.about[open]::backdrop { opacity: 1; }
 }
 @media (max-aspect-ratio: 1/1) { .intro-art img { top: 60%; width: 270vw; } }
 .intro-words { position: absolute; left: 0; right: 0; top: 11dvh; padding: 0 var(--s-5); text-align: center; will-change: opacity, transform; }
-.intro-brand { margin: 0 0 var(--s-3); font: 500 var(--t-micro)/1 var(--f-text); text-transform: uppercase; letter-spacing: 0.3em; color: var(--grey-1); }
-.intro-title { margin: 0 auto; max-width: 34ch; font: 500 clamp(1.6rem, 3.6vw, 2.75rem)/1.12 var(--f-text); text-wrap: balance; }
+.intro-brand { margin: 0 0 var(--s-3); font: 400 var(--t-micro)/1 var(--f-text); text-transform: uppercase; letter-spacing: 0.3em; color: var(--grey-1); }
+.intro-title { margin: 0 auto; max-width: 34ch; font: 400 clamp(1.6rem, 3.6vw, 2.75rem)/1.12 var(--f-text); text-wrap: balance; }
 .intro-cue {
   position: absolute; left: 0; right: 0; bottom: var(--s-6); display: grid; justify-items: center; gap: var(--s-2);
-  font: 500 var(--t-micro)/1 var(--f-text); text-transform: uppercase; letter-spacing: var(--track); color: var(--grey-1);
+  font: 400 var(--t-micro)/1 var(--f-text); text-transform: uppercase; letter-spacing: var(--track); color: var(--grey-1);
 }
 .intro-cue i { width: 1px; height: var(--s-6); background: var(--ink); }
 .intro-skip {
   position: fixed; top: var(--s-4); right: var(--s-4); z-index: 1; padding: var(--s-2) var(--s-4); cursor: pointer;
-  font: 500 var(--t-small)/1 var(--f-text); color: var(--ink); background: var(--paper); border: 1px solid var(--ink); border-radius: 999px;
+  font: 400 var(--t-small)/1 var(--f-text); color: var(--ink); background: var(--paper); border: 1px solid var(--ink);
 }
 .intro-skip:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
