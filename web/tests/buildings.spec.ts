@@ -4,17 +4,25 @@ import { expect, openFirstListing, test } from './open'
 // University buildings (N35): the programme's teaching buildings are drawn in ink; a click on any
 // university building shows its card with name, address, share of campus time and institutes.
 
-/** a point of the map whose pointer is the hand while the grid is hidden: a university building */
-/** A screen point on a university building, found on the map itself (hover cards of places do not count). */
+/**
+ * A screen point where a click reaches a university building: found on the map itself, not under
+ * something drawn over the map (the profile chip, a marker, a card) and not on a place pin, which
+ * takes the click first.
+ */
 async function findBuilding(page: Page) {
   const point = await page.evaluate(() => {
-    type Map = { getCanvas(): { getBoundingClientRect(): { x: number; y: number; width: number; height: number } }; queryRenderedFeatures(p: [number, number], o: { layers: string[] }): unknown[] }
-    const m = (globalThis as unknown as { __reachMap?: Map }).__reachMap
+    type Map = { getCanvas(): { getBoundingClientRect(): { x: number; y: number; width: number; height: number } }; getLayer(id: string): unknown; queryRenderedFeatures(p: [number, number], o: { layers: string[] }): { layer: { id: string } }[] }
+    // the tests are type-checked without the DOM lib
+    const { __reachMap: m, document: doc } = globalThis as unknown as { __reachMap?: Map; document: { elementFromPoint(x: number, y: number): unknown } }
     if (!m) return null
-    const r = m.getCanvas().getBoundingClientRect()
+    const canvas = m.getCanvas()
+    const r = canvas.getBoundingClientRect()
+    const layers = ['places', 'university-fill'].filter((id) => m.getLayer(id))
     for (let y = 40; y < r.height - 40; y += 9) {
       for (let x = 40; x < r.width - 60; x += 9) {
-        if (m.queryRenderedFeatures([x, y], { layers: ['university-fill'] }).length) return { x: r.x + x, y: r.y + y }
+        const hits = m.queryRenderedFeatures([x, y], { layers })
+        if (!hits.length || hits.some((f) => f.layer.id !== 'university-fill')) continue
+        if (doc.elementFromPoint(r.x + x, r.y + y) === canvas) return { x: r.x + x, y: r.y + y }
       }
     }
     return null
