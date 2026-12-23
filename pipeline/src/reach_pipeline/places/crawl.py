@@ -87,15 +87,18 @@ def tokens(name: str, min_length: int = 4) -> set[str]:
 def name_matches(ours: str, theirs: str, generic: frozenset[str] = frozenset()) -> str | None:
     """Do the two names talk about the same place? "strong": they share a word of their own;
     "weak": only a word many places have (`generic`: "Praxis", "Kirche") or the start of a word
-    ("Augenklinik" and "Augenzentrum"), which counts close by only; None: nothing in common."""
+    ("Augenklinik" and "Augenzentrum"), which counts close by only; "common": the same, but each
+    has words of its own that differ ("Praxis Dr. A", "Praxis Dr. B"); None: nothing in common."""
     a, b = tokens(ours), tokens(theirs)
     if not a:  # a name of short words only ("dm", "B12")
         a, b = tokens(ours, 2), tokens(theirs, 2)
-    shared = a & b
+    shared, own_a, own_b = a & b, a - generic, b - generic
     if shared - generic:
         return "strong"
-    if shared or any(x[:5] == y[:5] for x in a for y in b if min(len(x), len(y)) >= 5):
+    if any(x[:5] == y[:5] for x in own_a for y in own_b if min(len(x), len(y)) >= 5):
         return "weak"
+    if shared or any(x[:5] == y[:5] for x in a for y in b if min(len(x), len(y)) >= 5):
+        return "common" if own_a and own_b else "weak"
     return None
 
 
@@ -166,8 +169,11 @@ def choose(row: Any, candidates: list, media: PlaceMedia) -> tuple[float, Any, s
         kind = name_matches(name, candidate.name, generic) if name and candidate.name else None
         if not candidate.name or (name and kind is None):
             continue
+        if kind == "common" and row.destination_type in media.person_types:
+            continue  # another person in the same house
         distance = distance_m(candidate.lon, candidate.lat, row.geometry)
-        if distance > (min(limit, media.weak_name_max_distance_m) if kind == "weak" else limit):
+        near = kind in ("weak", "common")
+        if distance > (min(limit, media.weak_name_max_distance_m) if near else limit):
             continue
         if words is not None and not category_matches(candidate.categories, words):
             wrong_category = True

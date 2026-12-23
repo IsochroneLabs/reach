@@ -557,6 +557,8 @@ class PlaceMedia(_Model):
     # Names that share only a common word ("Praxis", "Kirche") or the start of a word (notes N52).
     weak_name_max_distance_m: float = Field(default=60, gt=0)
     generic_name_words: list[str] = Field(default_factory=list)
+    # Types named after a person: a shared common word is not enough when the names differ.
+    person_types: list[str] = Field(default_factory=list)
     # Destination type, or "type:label" for a sport/hobby category, → words of which one must
     # occur in one of the source's categories (case-insensitive). A type without words (e.g. a
     # new one) is still searched, by name and distance only.

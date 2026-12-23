@@ -89,7 +89,8 @@ def test_name_matching_needs_a_shared_word() -> None:
 
 def test_common_words_and_word_starts_are_weak_matches() -> None:
     generic = frozenset({"praxis", "kirche"})
-    assert crawl.name_matches("Praxis Dr. Muster", "Praxis Dr. Beispiel", generic) == "weak"
+    assert crawl.name_matches("Praxis Dr. Muster", "Praxis Dr. Beispiel", generic) == "common"
+    assert crawl.name_matches("Praxis", "Praxis Dr. Beispiel", generic) == "weak"
     assert crawl.name_matches("Praxis Dr. Muster", "Dr. med. Muster", generic) == "strong"
     assert crawl.name_matches("AugenOperationsZentrum", "Augenkompetenz Zentrum") == "weak"
 
@@ -544,3 +545,15 @@ def test_publish_writes_reviews_per_star_and_drops_repeated_photos(tmp_path: Pat
     assert counts["grocery:2"] == "{5,3,12,30,70}" and counts["park:1"] is None
     # the API builds the photo paths from the count: indexes without a gap
     assert list(photos["photo_index"]) == [0, 1] and list(photos["bytes"]) == [b"one", b"two"]
+
+
+def test_a_doctor_never_gets_the_rating_of_another_one_in_the_same_house() -> None:
+    from reach_pipeline.config import load_config
+
+    media = load_config(REPO / "config" / "config.yaml").place_media
+    row = _shop_row()
+    row.destination_type, row.name = "doctor", "Dipl.-Psych. Muster"
+    other = _shop(name="Dipl.-Psych. Beispiel", categories=["Psychotherapeut/in"])
+    assert crawl.choose(row, [other], media)[2] == "no_match"
+    same = _shop(name="Frau Muster", categories=["Psychotherapeut/in"])
+    assert crawl.choose(row, [other, same], media)[1].name == "Frau Muster"

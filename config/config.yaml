@@ -532,7 +532,10 @@ place_media:
      platz, spielplatz, garten, sport, sportplatz, sportanlage, sporthalle, turnhalle, verein,
      sportverein, halle, stadion, fußball, fußballplatz, bolzplatz, tennis, tennisplatz, freibad,
      hallenbad, markt, supermarkt, biomarkt, lebensmittel, restaurant, gaststätte, gasthaus, café,
-     cafe, universität, bibliothek, bücherei, straße]
+     cafe, universität, bibliothek, bücherei, straße, wilhelmstraße, weinstube, dipl, psych,
+     informatik]
+  # Types named after a person: "Praxis Dr. A" is never "Praxis Dr. B" in the same house.
+  person_types: [doctor]
   # Google categories (as Google writes them in German, substrings, case-insensitive) that
   # confirm a match, per destination type or "type:label". A new destination type is searched
   # without an entry (name and distance only, the crawl log names it): add its words here.

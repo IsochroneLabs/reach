@@ -1339,7 +1339,9 @@ for every POI; for a local look at the result). The crawls up to 1 Dec had an an
   places outside the city. The status `no_query` no longer occurs.
 - **Names:** a shared word of their own counts up to 250 m (`max_match_distance_m`). A word many
   places have (`generic_name_words`: "Praxis", "Kirche", …) or only the same start of a word counts
-  up to 60 m (`weak_name_max_distance_m`), so two practices in one street stay two places.
+  up to 60 m (`weak_name_max_distance_m`), so two practices in one street stay two places. For
+  `person_types` (doctors) a common word never counts when the names differ: two practices in one
+  house would get each other's rating.
 - **Reviews per star:** Google sends the number of reviews with 1 to 5 stars only when a search has
   exactly one result, so a matched place is searched once more by name and address and compared by
   Google's place id. If that search has no readable answer, the place is kept with `complete = false`
