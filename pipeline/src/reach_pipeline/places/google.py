@@ -39,8 +39,10 @@ HOST = "https://www.google.com"
 # the data request the search page itself makes
 SEARCH_LINK = re.compile(r'<link href="(/search\?tbm=map[^"]+)"')
 XSSI = ")]}'"
-# the size of a photo in the CDN URL (the last `=w163-h92-k-no`); replaced for our own size
-SIZE_SUFFIX = re.compile(r"=w\d+-h\d+(?:-[a-z]+)*$")
+# the size of a photo in the CDN URL (the last `=w163-h92-k-no`, on some photos only `=k-no`);
+# replaced for our own size. Street View pictures go on with the direction of view
+# (`-pi-0.98-ya209-ro-0-fo100`), which has to stay.
+SIZE_SUFFIX = re.compile(r"=(?:w\d+-h\d+(?:-[a-z]+)*|k-no)(?=-pi-|$)")
 BLOCKED = re.compile(r"unusual traffic|captcha|Sicherheitsabfrage|Zugriff verweigert", re.I)
 CONSENT_COOKIE = "CONSENT=YES+cb.20210328-17-p0.en+FX+667"
 DEFAULT_HEADERS = {
@@ -121,7 +123,9 @@ def _photos(data: list, limit: int) -> list[Photo]:
 
     The place data holds them in two lists: the "hero" image (which may be a Street View
     thumbnail, not a photo of the place) and the photos of the place itself. Only the photos
-    of the photo CDN are kept, and every URL only once.
+    of the photo CDN are kept, and every URL only once. Both lists often hold the same photo
+    under two URLs; the crawl drops those by their content. Landscape photos come first: the card
+    is wider than high.
     """
     photos: list[Photo] = []
     seen: set[str] = set()
@@ -144,9 +148,27 @@ def _photos(data: list, limit: int) -> list[Photo]:
             height = size[1] if isinstance(size, list) and len(size) > 1 else None
             seen.add(url)
             photos.append(Photo(url=url, width=width, height=height))
-            if len(photos) >= limit:
-                return photos
-    return photos
+    photos.sort(key=lambda p: (p.width or 0) < (p.height or 0))  # stable: landscape first
+    return photos[:limit]
+
+
+def _rating_counts(data: list) -> tuple[int, ...] | None:
+    """Reviews with 1, 2, 3, 4 and 5 stars at [175][3]; Google sends them only when the search
+    has exactly one result (notes N52)."""
+    counts = _at(_at(data, 175) or [], 3)
+    if not isinstance(counts, list) or len(counts) != 5:
+        return None
+    if not all(isinstance(c, int) and c >= 0 for c in counts) or not sum(counts):
+        return None
+    return tuple(counts)
+
+
+def _place_url(name: str, place_id: object) -> str:
+    """The link to the place; with its id, as a chain has many places of the same name."""
+    url = f"https://www.google.com/maps/search/?api=1&query={quote(name)}"
+    if isinstance(place_id, str) and place_id.startswith("ChIJ"):
+        url += f"&query_place_id={quote(place_id)}"
+    return url
 
 
 def _place(data: list) -> PlaceDetails | None:
@@ -175,11 +197,10 @@ def _place(data: list) -> PlaceDetails | None:
         lat=lat,
         lon=lon,
         place_id=place_id if isinstance(place_id, str) else None,
-        place_url=(
-            f"https://www.google.com/maps/search/?api=1&query={quote(name)}" if name else None
-        ),
+        place_url=_place_url(name, place_id) if name else None,
         rating=float(rating) if isinstance(rating, (int, float)) else None,
         review_count=int(reviews) if isinstance(reviews, (int, float)) else None,
+        rating_counts=_rating_counts(data),
         hours=_hours(data),
         website=website if isinstance(website, str) and website.startswith("http") else None,
         photos=[],
@@ -306,14 +327,23 @@ class GoogleMaps:
             raise ExternalError(f"places: unexpected answer from Google ({kind})")
         return response.text
 
-    def search(self, query: str, photo_limit: int = 0) -> list[PlaceDetails]:
-        """The places Google answers for a query (name, address, …).
+    def search(
+        self, query: str, photo_limit: int = 0, near: tuple[float, float] | None = None
+    ) -> list[PlaceDetails]:
+        """The places Google answers for a query (name, address, …), with `near` (lon, lat) on a
+        map centred there: finds the branch or the church around the corner (notes N52).
 
         Google answers some searches with a binary page instead of the data (notes N38). One
         more try after a pause, then the caller marks the place failed and a later run asks
         again: more tries cost a minute per place and did not bring the data.
         """
-        page = self._get(f"{MAPS_URL}?q={quote(query)}&hl=de&gl=de&ucbcb=1")
+        if near is None:
+            url = f"{MAPS_URL}?q={quote(query)}&hl=de&gl=de&ucbcb=1"
+        else:
+            lon, lat = near
+            text = quote(query, safe="")
+            url = f"{MAPS_URL}/search/{text}/@{lat:.6f},{lon:.6f},17z?hl=de&gl=de&ucbcb=1"
+        page = self._get(url)
         link = SEARCH_LINK.search(page)
         if not link:
             raise ExternalError("places: the search page has no data link (layout changed?)")

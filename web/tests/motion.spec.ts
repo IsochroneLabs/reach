@@ -1,4 +1,4 @@
-import type { Page } from '@playwright/test'
+import type { Locator, Page } from '@playwright/test'
 import { expect, test } from './open'
 
 // Motion and interaction rules (docs/design.md §8): clustered add menu, drag between importance
@@ -95,19 +95,27 @@ test('a pressed button shrinks', async ({ page }) => {
   await page.mouse.up()
 })
 
+/**
+ * How far an element is moved down right now, in px. The computed transform follows the spring
+ * back, so the pull is still visible a moment after release.
+ */
+const shiftOf = (target: Locator) =>
+  target.evaluate((el) => {
+    const cs = (globalThis as unknown as { getComputedStyle(e: unknown): { transform: string } }).getComputedStyle(el)
+    return cs.transform === 'none' ? 0 : Number(cs.transform.replace(/^matrix\((.*)\)$/, '$1').split(',')[5])
+  })
+
+/** The spring takes 0.5 s, but a busy machine draws the map and the spring only frame by frame. */
+const SPRING_BACK = { timeout: 15_000 }
+
 test('pulling past the top edge moves the column and it springs back', async ({ page }) => {
   const panel = page.getByTestId('profile-panel')
   const box = (await panel.boundingBox())!
   await page.mouse.move(box.x + box.width / 2, box.y + 200)
-  // the computed transform follows the spring back, so the pull is still visible a moment after release
-  const shift = () =>
-    panel.evaluate((el) => {
-      const cs = (globalThis as unknown as { getComputedStyle(e: unknown): { transform: string } }).getComputedStyle(el)
-      return cs.transform === 'none' ? 0 : Number(cs.transform.replace(/^matrix\((.*)\)$/, '$1').split(',')[5])
-    })
+  const shift = () => shiftOf(panel)
   await page.mouse.wheel(0, -120)
   await expect.poll(shift, { intervals: [20, 20, 40, 40, 80] }).toBeGreaterThan(1)
-  await expect.poll(shift, { timeout: 3000 }).toBe(0)
+  await expect.poll(shift, SPRING_BACK).toBe(0)
 })
 
 test('the map settings button unfolds its label on hover', async ({ page }) => {
@@ -134,8 +142,12 @@ test('an inner scroll area bounces at its edge too', async ({ page }) => {
   })
   const box = page.locator('#inner-scroll')
   await box.hover()
-  await page.mouse.wheel(0, -120)
   const child = box.locator('> div')
-  await expect.poll(() => child.evaluate((el) => (el as unknown as Styled).style.transform)).toMatch(/translateY\([1-9]/)
-  await expect.poll(() => child.evaluate((el) => (el as unknown as Styled).style.transform), { timeout: 3000 }).toBe('')
+  // one wheel step is held for 110 ms only (WHEEL_IDLE_MS): keep pulling until the move is seen
+  const pull = async () => {
+    await page.mouse.wheel(0, -120)
+    return shiftOf(child)
+  }
+  await expect.poll(pull, { intervals: [50] }).toBeGreaterThan(1)
+  await expect.poll(() => shiftOf(child), SPRING_BACK).toBe(0)
 })

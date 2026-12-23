@@ -33,6 +33,7 @@ def _place(name: str, lat: float, lon: float, rating: float, reviews: int) -> li
     sunday = ["Sonntag", 7, None, [["Geschlossen"]]]
     data[203] = [[monday, saturday, sunday]]
     data[13] = ["Supermarkt", "Lebensmittelgeschäft"]
+    data[175] = [None, None, None, [5, 3, 12, 30, 70]]
     data[34] = [None] * 4 + [[None] * 4 + ["Dauerhaft geschlossen"]]
     data[72] = [[[None] * 6 + [["https://lh5.example/p/abc=w163-h92-k-no", None, [163, 92]]]]]
     return data
@@ -47,6 +48,7 @@ def test_parse_reads_name_point_rating_hours_photos() -> None:
     assert place.name == "Markt am Test"
     assert (place.lat, place.lon) == (48.52, 9.05)
     assert (place.rating, place.review_count) == (4.4, 120)
+    assert place.rating_counts == (5, 3, 12, 30, 70)  # 1 to 5 stars
     assert place.hours == {0: [("08:00", "20:00")], 5: [("08:00", "14:30")]}
     assert place.website == "https://example.org/"
     assert [p.url for p in place.photos] == ["https://lh5.example/p/abc=w163-h92-k-no"]
@@ -73,12 +75,24 @@ def test_hours_in_osm_syntax_and_as_text() -> None:
 def test_resized_photo_url() -> None:
     assert resized("https://x/p=w163-h92-k-no", 640, 360) == "https://x/p=w640-h360-k-no"
     assert resized("https://x/p", 640, 360) == "https://x/p=w640-h360-k-no"
+    assert resized("https://x/p-g=k-no", 640, 360) == "https://x/p-g=w640-h360-k-no"
+    view = "-pi-0.98-ya209-ro-0-fo100"  # Street View: the direction of view stays
+    assert resized(f"https://x/p=w211-h120-k-no{view}", 640, 360).endswith(f"=w640-h360-k-no{view}")
 
 
 def test_name_matching_needs_a_shared_word() -> None:
     assert crawl.name_matches("EDEKA Schöck", "EDEKA Schöck Tübingen")
     assert not crawl.name_matches("Lidl", "Aldi Süd")  # short words say nothing
     assert not crawl.name_matches("Stadtbibliothek", "Universitätsbibliothek")
+    assert crawl.name_matches("dm", "dm-drogerie markt")  # a name of short words only
+
+
+def test_common_words_and_word_starts_are_weak_matches() -> None:
+    generic = frozenset({"praxis", "kirche"})
+    assert crawl.name_matches("Praxis Dr. Muster", "Praxis Dr. Beispiel", generic) == "common"
+    assert crawl.name_matches("Praxis", "Praxis Dr. Beispiel", generic) == "weak"
+    assert crawl.name_matches("Praxis Dr. Muster", "Dr. med. Muster", generic) == "strong"
+    assert crawl.name_matches("AugenOperationsZentrum", "Augenkompetenz Zentrum") == "weak"
 
 
 def _run(tmp_path: Path) -> Path:
@@ -278,7 +292,7 @@ def test_run_searches_named_and_unnamed_places_of_every_type(tmp_path: Path) -> 
         requests = 0
         asked: list[str] = []
 
-        def search(self, query: str, photo_limit: int = 0) -> list[PlaceDetails]:
+        def search(self, query: str, photo_limit: int = 0, near=None) -> list[PlaceDetails]:
             self.asked.append(query)
             return [
                 PlaceDetails(
@@ -299,11 +313,8 @@ def test_run_searches_named_and_unnamed_places_of_every_type(tmp_path: Path) -> 
 
     fake = Fake()
     out = crawl.run(cfg, client=fake)  # type: ignore[arg-type]
-    assert fake.asked == [
-        "Anlagenpark, Tübingen",
-        "EDEKA Schöck, Tübingen",
-        "Arztpraxis Teststraße, Tübingen",
-    ]
+    # on the map around the point first; "name, city" only when that found nothing
+    assert fake.asked == ["Anlagenpark", "Anlagenpark, Tübingen", "EDEKA Schöck", "Arztpraxis"]
     rows = pd.read_parquet(out / "places.parquet").set_index("destination_id")
     assert rows.loc["grocery:2", "status"] == "matched"
     assert rows.loc["grocery:2", "categories"] == "Supermarkt"
@@ -331,7 +342,7 @@ def test_failed_searches_are_asked_again_and_a_run_of_failures_stops(tmp_path: P
         requests = 0
         asked: list[str] = []
 
-        def search(self, query: str, photo_limit: int = 0) -> list:
+        def search(self, query: str, photo_limit: int = 0, near=None) -> list:
             self.asked.append(query)
             raise ExternalError("places: unexpected answer from Google")
 
@@ -344,7 +355,7 @@ def test_failed_searches_are_asked_again_and_a_run_of_failures_stops(tmp_path: P
         requests = 0
         asked: list[str] = []
 
-        def search(self, query: str, photo_limit: int = 0) -> list:
+        def search(self, query: str, photo_limit: int = 0, near=None) -> list:
             self.asked.append(query)
             return []
 
@@ -389,9 +400,9 @@ def test_a_run_of_failures_pauses_then_goes_on(tmp_path: Path) -> None:
         requests = 0
         asked: list[str] = []
 
-        def search(self, query: str, photo_limit: int = 0) -> list:
+        def search(self, query: str, photo_limit: int = 0, near=None) -> list:
             self.asked.append(query)
-            if len(self.asked) <= 2:
+            if len(self.asked) <= 4:  # two places, two searches each
                 raise ExternalError("places: unexpected answer from Google")
             return []
 
@@ -400,7 +411,7 @@ def test_a_run_of_failures_pauses_then_goes_on(tmp_path: Path) -> None:
     out = crawl.run(cfg, client=client, sleep=waits.append)  # type: ignore[arg-type]
     assert waits == [60]  # one pause, then on instead of stopping
     rows = pd.read_parquet(out / "places.parquet").set_index("destination_id")
-    assert list(rows["status"]) == ["failed", "failed", "no_query"]  # the run reached the end
+    assert list(rows["status"]) == ["failed", "failed", "no_match"]  # the run reached the end
 
 
 def test_since_leaves_out_older_snapshots(tmp_path: Path) -> None:
@@ -432,3 +443,131 @@ def test_search_tries_the_data_twice_then_gives_up(monkeypatch: pytest.MonkeyPat
     ):
         client.search("Test, Tübingen")
     assert calls == [None, google.XSSI, google.XSSI]  # the page once, the data twice
+
+
+def _shop(**kw):  # noqa: ANN003, ANN202
+    from reach_pipeline.places.base import PlaceDetails
+
+    lon, lat = crawl.TO_PROJECTION.transform(503000, 5373000, direction="INVERSE")
+    base = {"provider": "google_maps", "name": "EDEKA Schöck", "lon": lon, "lat": lat}
+    base |= {"place_id": "ChIJ1", "rating": 4.4, "categories": ["Supermarkt"]}
+    return PlaceDetails(**(base | kw))
+
+
+def _shop_row():  # noqa: ANN202
+    from types import SimpleNamespace
+
+    return SimpleNamespace(
+        destination_id="grocery:2",
+        name="EDEKA Schöck",
+        destination_type="grocery",
+        label=None,
+        geometry=Point(503000, 5373000),
+    )
+
+
+def test_reviews_per_star_come_from_a_second_search_for_the_same_place() -> None:
+    from reach_pipeline.config import load_config
+    from reach_pipeline.errors import ExternalError
+
+    cfg = load_config(REPO / "config" / "config.yaml")
+
+    class Client:
+        def __init__(self, exact: object) -> None:
+            self.exact, self.asked = exact, []
+
+        def search(self, query: str, photo_limit: int = 0, near=None) -> list:  # noqa: ANN001
+            self.asked.append((query, near is not None))
+            if near is not None:
+                return [_shop(address="Teststraße 1")]
+            if isinstance(self.exact, Exception):
+                raise self.exact
+            return self.exact  # type: ignore[return-value]
+
+    def ask(exact: object):  # noqa: ANN202
+        client = Client(exact)
+        return client, crawl.look_up(client, cfg, _shop_row(), "x", cfg.place_media)  # type: ignore[arg-type]
+
+    client, (_, place, status, complete) = ask([_shop(rating_counts=(1, 0, 2, 5, 9))])
+    assert client.asked == [("EDEKA Schöck", True), ("EDEKA Schöck, Teststraße 1", False)]
+    assert (status, complete) == ("matched", True) and place.rating_counts == (1, 0, 2, 5, 9)
+    # another branch of the chain: its stars are not ours
+    _, (_, place, _, complete) = ask([_shop(place_id="ChIJ2", rating_counts=(1, 1, 1, 1, 1))])
+    assert place.rating_counts is None and complete is True
+    # no readable answer: the place stays, the next run asks again
+    _, (_, place, status, complete) = ask(ExternalError("binary"))
+    assert place is not None and (status, complete) == ("matched", False)
+
+
+def test_the_same_photo_under_two_urls_is_kept_once() -> None:
+    from types import SimpleNamespace
+
+    from reach_pipeline.config import load_config
+    from reach_pipeline.places.base import Photo
+
+    media = load_config(REPO / "config" / "config.yaml").place_media
+    content = {"a": b"one", "b": b"one", "c": b"two"}
+
+    def get(url: str) -> SimpleNamespace:
+        data = content[url.split("/")[-1].split("=")[0]]
+        return SimpleNamespace(status_code=200, content=data, headers={})
+
+    place = _shop(photos=[Photo(f"https://x/{k}") for k in content])
+    client = SimpleNamespace(client=SimpleNamespace(get=get))
+    kept = crawl.download_photos(client, place, media)  # type: ignore[arg-type]
+    assert [data for _, _, data in kept] == [b"one", b"two"]
+
+
+def test_publish_writes_reviews_per_star_and_drops_repeated_photos(tmp_path: Path) -> None:
+    from reach_pipeline.places import publish
+
+    row = {
+        "destination_id": "grocery:2",
+        "status": "matched",
+        "provider": "google_maps",
+        "fetched_at": "2026-12-23T12:00:00+00:00",
+    }
+    photo = {"destination_id": "grocery:2", "content_type": "image/jpeg", "source_url": "x"}
+    (tmp_path / "20261223T120000Z").mkdir()
+    crawl.write(
+        tmp_path / "20261223T120000Z",
+        [
+            row | {"rating_counts": [5, 3, 12, 30, 70]},
+            row | {"destination_id": "park:1", "rating_counts": None},
+        ],
+        [photo | {"photo_index": i, "bytes": b} for i, b in enumerate((b"one", b"one", b"two"))],
+    )
+    ids = pd.DataFrame(
+        {"destination_id": ["grocery:2", "park:1"], "destination_type": ["grocery", "park"]}
+    )
+    media, photos = publish.read(tmp_path, ids, {})
+    counts = media.set_index("destination_id")["rating_counts"]
+    assert counts["grocery:2"] == "{5,3,12,30,70}" and counts["park:1"] is None
+    # the API builds the photo paths from the count: indexes without a gap
+    assert list(photos["photo_index"]) == [0, 1] and list(photos["bytes"]) == [b"one", b"two"]
+
+
+def test_a_doctor_never_gets_the_rating_of_another_one_in_the_same_house() -> None:
+    from reach_pipeline.config import load_config
+
+    media = load_config(REPO / "config" / "config.yaml").place_media
+    row = _shop_row()
+    row.destination_type, row.name = "doctor", "Dipl.-Psych. Muster"
+    other = _shop(name="Dipl.-Psych. Beispiel", categories=["Psychotherapeut/in"])
+    assert crawl.choose(row, [other], media)[2] == "no_match"
+    same = _shop(name="Frau Muster", categories=["Psychotherapeut/in"])
+    assert crawl.choose(row, [other, same], media)[1].name == "Frau Muster"
+
+
+def test_preview_shows_only_the_photos_publish_would_load(tmp_path: Path) -> None:
+    base = {"destination_id": "grocery:2", "provider": "google_maps", "fetched_at": "2026-12-23"}
+    photo = {"destination_id": "grocery:2", "content_type": "image/jpeg", "source_url": "x"}
+    for snap, status, data in (
+        ("20261201T000000Z", "matched", b"old"),
+        ("20261223T000000Z", "no_match", b""),
+    ):
+        (tmp_path / snap).mkdir()
+        rows = [photo | {"photo_index": 0, "bytes": data}] if data else []
+        crawl.write(tmp_path / snap, [base | {"status": status}], rows)
+    ids = pd.DataFrame({"destination_id": ["grocery:2"], "destination_type": ["grocery"]})
+    assert preview.photos_of(tmp_path, tmp_path / "preview", ids) == {}  # the match was withdrawn

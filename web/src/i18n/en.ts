@@ -255,6 +255,7 @@ export const en = {
   'poi.day.PH': 'public holidays',
   'poi.rating': '{rating} of 5 ({count} reviews)',
   'poi.ratingOnly': '{rating} of 5',
+  'poi.ratingCounts': 'Reviews per star',
   'poi.source': 'Photo and rating: Google Maps',
   'poi.wheelchair.yes': 'Wheelchair accessible',
   'poi.wheelchair.limited': 'Partly wheelchair accessible',

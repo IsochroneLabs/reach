@@ -382,6 +382,7 @@ export function MapArea() {
               hours: t('poi.hours'),
               hoursSource: t('poi.hoursSource'),
               source: t('poi.source'),
+              ratingCounts: t('poi.ratingCounts'),
               photoPrev: t('poi.photoPrev'),
               photoNext: t('poi.photoNext'),
               choose: t('poi.choose'),

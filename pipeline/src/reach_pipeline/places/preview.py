@@ -14,12 +14,15 @@ from __future__ import annotations
 import argparse
 import html
 import logging
+import shutil
 from pathlib import Path
 
 import geopandas as gpd
+import numpy as np
 import pandas as pd
 
 from reach_pipeline.config import Config, load_config
+from reach_pipeline.places import publish
 from reach_pipeline.places.crawl import SNAPSHOTS, latest_run, previous
 
 log = logging.getLogger(__name__)
@@ -38,20 +41,17 @@ def ours(vdir: Path) -> pd.DataFrame:
     return out.drop_duplicates("destination_id").rename(columns={"name": "osm_name"})
 
 
-def photos_of(root: Path, out_dir: Path) -> dict[str, list[str]]:
-    """Write the photos of all snapshots next to the page; destination id → file names."""
+def photos_of(root: Path, out_dir: Path, places: pd.DataFrame) -> dict[str, list[str]]:
+    """Write the photos `publish` would load next to the page; destination id → file names."""
     photo_dir = out_dir / "photos"
-    photo_dir.mkdir(parents=True, exist_ok=True)
+    shutil.rmtree(photo_dir, ignore_errors=True)  # photos of an earlier preview
+    photo_dir.mkdir(parents=True)
     out: dict[str, list[str]] = {}
-    for snap in sorted(root.glob("*/photos.parquet"), reverse=True):
-        frame = pd.read_parquet(snap)
-        for row in frame.itertuples():
-            if row.destination_id in out and len(out[row.destination_id]) > row.photo_index:
-                continue
-            safe = "".join(c if c.isalnum() else "_" for c in row.destination_id)
-            name = f"{safe}_{row.photo_index}.{EXT.get(row.content_type, 'jpg')}"
-            (photo_dir / name).write_bytes(row.bytes)
-            out.setdefault(row.destination_id, []).append(f"photos/{name}")
+    for row in publish.read(root, places, {})[1].itertuples():
+        safe = "".join(c if c.isalnum() else "_" for c in row.destination_id)
+        name = f"{safe}_{row.photo_index}.{EXT.get(row.content_type, 'jpg')}"
+        (photo_dir / name).write_bytes(row.bytes)
+        out.setdefault(row.destination_id, []).append(f"photos/{name}")
     return out
 
 
@@ -87,6 +87,12 @@ def page(table: pd.DataFrame, photos: dict[str, list[str]]) -> str:
             stars = f"{'★' * round(r.rating)}{'☆' * (5 - round(r.rating))} {r.rating:.1f}"
             if not pd.isna(r.review_count):
                 stars += f" ({int(r.review_count)})"
+            counts = getattr(r, "rating_counts", None)
+            if isinstance(counts, (list, np.ndarray)):
+                stars += "".join(
+                    f"<br><small>{n} ★ {int(c)}</small>"
+                    for n, c in reversed(list(enumerate(counts, 1)))
+                )
         imgs = "".join(
             f'<a href="{p}"><img src="{p}" loading="lazy" alt=""></a>'
             for p in photos.get(r.destination_id, [])
@@ -142,7 +148,15 @@ def run(cfg: Config) -> Path:
         places.drop(columns=["destination_type"], errors="ignore") if places is not None else None
     )
     table = base.merge(detail, on="destination_id", how="left") if detail is not None else base
-    for col in ("name", "address", "rating", "review_count", "opening_hours", "website"):
+    for col in (
+        "name",
+        "address",
+        "rating",
+        "review_count",
+        "rating_counts",
+        "opening_hours",
+        "website",
+    ):
         if col not in table.columns:
             table[col] = None
     for col in ("status", "match_distance_m"):
@@ -151,7 +165,7 @@ def run(cfg: Config) -> Path:
     out_dir = root / "preview"
     out_dir.mkdir(parents=True, exist_ok=True)
     target = out_dir / "index.html"
-    target.write_text(page(table, photos_of(root, out_dir)), encoding="utf-8")
+    target.write_text(page(table, photos_of(root, out_dir, base)), encoding="utf-8")
     log.info("places: preview of %d places at %s", len(table), target)
     return target
 

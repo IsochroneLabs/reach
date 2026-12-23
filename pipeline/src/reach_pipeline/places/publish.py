@@ -8,6 +8,7 @@ tables stay empty, so a run on a computer or server that never crawled has no Go
 
 from __future__ import annotations
 
+import hashlib
 from pathlib import Path
 
 import pandas as pd
@@ -22,6 +23,7 @@ MEDIA_COLUMNS = [
     "place_url",
     "rating",
     "review_count",
+    "rating_counts",
     "opening_hours",
     "website",
     "match_distance_m",
@@ -36,6 +38,13 @@ PHOTO_COLUMNS = ["destination_id", "photo_index", "content_type", "bytes"]
 def snapshot_files(root: Path) -> list[Path]:
     """The snapshot files `read` takes, for the inputs of `publish`: a new crawl republishes."""
     return sorted([*root.glob("*/places.parquet"), *root.glob("*/photos.parquet")])
+
+
+def _pg_array(counts: object) -> str | None:
+    """Reviews per star as the text COPY takes for `integer[]`; None where the source has none."""
+    if counts is None or isinstance(counts, float):
+        return None
+    return "{" + ",".join(str(int(c)) for c in counts) + "}"  # type: ignore[attr-defined]
 
 
 def empty() -> tuple[pd.DataFrame, pd.DataFrame]:
@@ -76,6 +85,8 @@ def read(
     media = places.reindex(columns=MEDIA_COLUMNS).reset_index(drop=True)
     # counts are whole numbers; missing ones made the column float (437.0) in the snapshot
     media["review_count"] = pd.to_numeric(media["review_count"]).round().astype("Int64")
+    media["rating_counts"] = media["rating_counts"].map(_pg_array).astype(object)
+    media["rating_counts"] = media["rating_counts"].where(media["rating_counts"].notna(), None)
 
     photos = []
     for s in newest_first:
@@ -89,4 +100,9 @@ def read(
     answer = places.set_index("destination_id")["_snap"]
     frame = frame[frame["_snap"].eq(frame["destination_id"].map(answer))]
     frame = frame.drop_duplicates(["destination_id", "photo_index"])
+    # snapshots before N52 hold the same photo twice; the API counts on indexes 0, 1, 2, …
+    frame = frame.assign(_hash=[hashlib.sha256(b).hexdigest() for b in frame["bytes"]])
+    frame = frame.sort_values(["destination_id", "photo_index"])
+    frame = frame.drop_duplicates(["destination_id", "_hash"])
+    frame["photo_index"] = frame.groupby("destination_id").cumcount()
     return media, frame.reindex(columns=PHOTO_COLUMNS).reset_index(drop=True)

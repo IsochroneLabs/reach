@@ -1328,3 +1328,28 @@ anliegende Kacheln, damit Zoomen und Ränder sauber sind … auf main pushen, Se
   run takes hours. Progress: `ls /opt/reach/data/lgl3d/.done`; the site shows the LGL layers as
   soon as `manifest.json` is there (after the terrain and buildings step).
 
+## N52. Google place details: more matches, reviews per star, no repeated photos
+
+*23 Dec 2026, Juju's request* (address, opening hours, rating, ratings of the users and better photos
+for every POI; for a local look at the result). The crawls up to 1 Dec had an answer for 521 of
+1,271 places, and 422 of them showed the same photo two or three times.
+
+- **Search on the map:** the crawl first searches the name (without a name: the category) on a map
+  centred on our point, then "name, Tübingen" as before. That finds the branch around the corner and
+  places outside the city. The status `no_query` no longer occurs.
+- **Names:** a shared word of their own counts up to 250 m (`max_match_distance_m`). A word many
+  places have (`generic_name_words`: "Praxis", "Kirche", …) or only the same start of a word counts
+  up to 60 m (`weak_name_max_distance_m`), so two practices in one street stay two places. For
+  `person_types` (doctors) a common word never counts when the names differ: two practices in one
+  house would get each other's rating.
+- **Reviews per star:** Google sends the number of reviews with 1 to 5 stars only when a search has
+  exactly one result, so a matched place is searched once more by name and address and compared by
+  Google's place id. If that search has no readable answer, the place is kept with `complete = false`
+  and asked again by the next run. Stored as `rating_counts`, shown as bars on the POI card.
+- **Review texts stay out** (N40): they carry names and opinions of third persons.
+- **Photos:** compared by content, landscape first, 960 × 720 instead of 640 × 360. The search answer
+  carries about two different photos per place; more would need the full place page in a browser.
+  A photo that does not load leaves the card's gallery instead of showing a broken picture.
+- **Still without details:** many small parks and sports pitches, which Google does not list.
+- `place_media.enabled` stays on in the repository (Juju, 23 Dec 2026), so a crawl and a refresh on
+  the server publish these details in the hosted app; the risks of N43 apply.

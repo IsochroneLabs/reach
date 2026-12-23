@@ -401,6 +401,7 @@ function withAlternatives(trips: Trip[]): Trip[] {
           minutes: tr.minutes != null ? tr.minutes + 3 * (i + 1) : null,
           rating: tr.rating != null ? Math.round((tr.rating - 0.9 * (i + 1)) * 10) / 10 : undefined,
           review_count: tr.review_count != null ? 20 + i * 7 : undefined,
+          rating_counts: undefined,
           legs: undefined,
         })
       }
@@ -420,6 +421,7 @@ function samplePlaceDetails(): Partial<Trip> {
     wheelchair: 'yes',
     rating: 4.2,
     review_count: 118,
+    rating_counts: [6, 5, 14, 27, 66],
     address: 'Beispielstraße 1, 72074 Tübingen',
     category: 'Supermarkt',
     place_url: 'https://www.google.com/maps/search/?api=1&query=example',

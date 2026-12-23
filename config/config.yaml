@@ -522,6 +522,20 @@ place_media:
   unnamed_max_match_distance_m: 75
   # ... and only this close when their type has no category words below
   unchecked_max_match_distance_m: 40
+  # Names that share only a common word ("Praxis", "Kirche") or the start of a word count only
+  # this close (notes N52).
+  weak_name_max_distance_m: 60
+  generic_name_words:
+    [tübingen, praxis, gemeinschaftspraxis, hausarztpraxis, zahnarztpraxis, arztpraxis, zahnarzt,
+     zahnärzte, facharzt, hausarzt, ärzte, apotheke, klinik, zentrum, kirche, kapelle, gemeinde,
+     kirchengemeinde, evangelische, evang, katholische, kath, kindergarten, schule, haus, park,
+     platz, spielplatz, garten, sport, sportplatz, sportanlage, sporthalle, turnhalle, verein,
+     sportverein, halle, stadion, fußball, fußballplatz, bolzplatz, tennis, tennisplatz, freibad,
+     hallenbad, markt, supermarkt, biomarkt, lebensmittel, restaurant, gaststätte, gasthaus, café,
+     cafe, universität, bibliothek, bücherei, straße, wilhelmstraße, weinstube, dipl, psych,
+     informatik]
+  # Types named after a person: "Praxis Dr. A" is never "Praxis Dr. B" in the same house.
+  person_types: [doctor]
   # Google categories (as Google writes them in German, substrings, case-insensitive) that
   # confirm a match, per destination type or "type:label". A new destination type is searched
   # without an entry (name and distance only, the crawl log names it): add its words here.
@@ -549,8 +563,8 @@ place_media:
   # Photos per place (0 = none), downloaded in our own size into data/places/<snapshot>/.
   # 10 (Juju, 30 Nov 2026); the search answer often carries only about three.
   photos_per_destination: 10
-  photo_width_px: 640
-  photo_height_px: 360
+  photo_width_px: 960
+  photo_height_px: 720
   # 0 = every destination and label of the latest run.
   max_destinations: 0
   retention_snapshots: 3
