@@ -4,12 +4,15 @@
 
 What it does, for every destination and label of the latest run:
 
-1. ask Google for the place (name + city; a place without a name as "<category> <nearest
-   street>, city") and take the answer closest to our point that shares a word of the name and,
-   where the config has words for the type, one of Google's categories (notes N40),
-2. write what Google says (rating, number of reviews, opening hours, website) and download up
-   to `photos_per_destination` photos in our own size,
-3. write `data/places/<snapshot_id>/places.parquet` (the details) and `photos.parquet` (the
+1. ask Google for the place on a map centred on our point (its name, or its category), then, if
+   nothing fits, by "name, city" (without a name "<category> <nearest street>, city"), and take
+   the answer closest to our point that shares a word of the name and, where the config has words
+   for the type, one of Google's categories (notes N40, N52),
+2. ask once more for exactly that place if the reviews per star are missing: Google sends them
+   only with a single result,
+3. write what Google says (rating, number of reviews, reviews per star, opening hours, website)
+   and download up to `photos_per_destination` different photos in our own size,
+4. write `data/places/<snapshot_id>/places.parquet` (the details) and `photos.parquet` (the
    photos as bytes).
 
 Polite: one request at a time, `place_media.request_interval_s` apart, a plain user agent and
@@ -23,10 +26,12 @@ crawl is a demo step, it is switched off in the config and it is not part of `ma
 from __future__ import annotations
 
 import argparse
+import hashlib
 import logging
 import re
 import time
 from collections.abc import Callable
+from dataclasses import replace
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
@@ -37,7 +42,7 @@ from pyproj import Transformer
 
 from reach_pipeline.config import Config, PlaceMedia, load_config
 from reach_pipeline.errors import ExternalError, StageValidationError
-from reach_pipeline.places.base import hours_to_osm
+from reach_pipeline.places.base import PlaceDetails, hours_to_osm
 from reach_pipeline.places.google import Blocked, GoogleMaps, resized
 
 log = logging.getLogger(__name__)
@@ -57,6 +62,7 @@ PLACE_COLUMNS = [
     "place_url",
     "rating",
     "review_count",
+    "rating_counts",
     "opening_hours",
     "website",
     "match_distance_m",
@@ -66,21 +72,31 @@ PLACE_COLUMNS = [
     "categories",
     "business_status",
     "query",
+    "complete",  # false: the search for the reviews per star failed; the next run asks again
     "fetched_at",
 ]
 PHOTO_COLUMNS = ["destination_id", "photo_index", "source_url", "content_type", "bytes"]
 
 
-def tokens(name: str) -> set[str]:
+def tokens(name: str, min_length: int = 4) -> set[str]:
     """The words of a name that say something about the place."""
     words = re.split(r"[^0-9a-zäöüß]+", (name or "").lower())
-    return {w for w in words if len(w) >= 4 and w not in _STOP}
+    return {w for w in words if len(w) >= min_length and w not in _STOP}
 
 
-def name_matches(ours: str, theirs: str) -> bool:
-    """Do the two names talk about the same place?"""
+def name_matches(ours: str, theirs: str, generic: frozenset[str] = frozenset()) -> str | None:
+    """Do the two names talk about the same place? "strong": they share a word of their own;
+    "weak": only a word many places have (`generic`: "Praxis", "Kirche") or the start of a word
+    ("Augenklinik" and "Augenzentrum"), which counts close by only; None: nothing in common."""
     a, b = tokens(ours), tokens(theirs)
-    return bool(a and b and (a & b))
+    if not a:  # a name of short words only ("dm", "B12")
+        a, b = tokens(ours, 2), tokens(theirs, 2)
+    shared = a & b
+    if shared - generic:
+        return "strong"
+    if shared or any(x[:5] == y[:5] for x in a for y in b if min(len(x), len(y)) >= 5):
+        return "weak"
+    return None
 
 
 def category_words(media: PlaceMedia, dtype: str, label: object) -> list[str] | None:
@@ -143,13 +159,15 @@ def choose(row: Any, candidates: list, media: PlaceMedia) -> tuple[float, Any, s
         limit = media.unnamed_max_match_distance_m
     else:
         limit = media.unchecked_max_match_distance_m
+    generic = frozenset(w.lower() for w in media.generic_name_words)
     best: tuple[float, Any] | None = None
     wrong_category = False
     for candidate in candidates:
-        if not candidate.name or (name and not name_matches(name, candidate.name)):
+        kind = name_matches(name, candidate.name, generic) if name and candidate.name else None
+        if not candidate.name or (name and kind is None):
             continue
         distance = distance_m(candidate.lon, candidate.lat, row.geometry)
-        if distance > limit:
+        if distance > (min(limit, media.weak_name_max_distance_m) if kind == "weak" else limit):
             continue
         if words is not None and not category_matches(candidate.categories, words):
             wrong_category = True
@@ -159,6 +177,59 @@ def choose(row: Any, candidates: list, media: PlaceMedia) -> tuple[float, Any, s
     if best is None:
         return 0.0, None, "category_mismatch" if wrong_category else "no_match"
     return best[0], best[1], "matched"
+
+
+def look_up(
+    client: GoogleMaps, cfg: Config, row: Any, query: str | None, media: PlaceMedia
+) -> tuple[float, PlaceDetails | None, str, bool]:
+    """Search one place: (distance, place or None, status, complete). First on a map centred on
+    our point, then by `query`. "failed" when a search had no readable answer and no other one
+    found the place; `complete` is false when only the search for the reviews per star failed."""
+    near = TO_PROJECTION.transform(row.geometry.x, row.geometry.y, direction="INVERSE")
+    local = str(row.name or "").strip() or search_word(cfg, row.destination_type, row.label)
+    searches: list[tuple[str, tuple[float, float] | None]] = [(local, near)]
+    if query is not None:
+        searches.append((query, None))
+    status, failed = "no_match", False
+    distance, place = 0.0, None
+    for text, at in searches:
+        try:
+            found = client.search(text, photo_limit=media.photos_per_destination, near=at)
+        except Blocked:
+            raise
+        except Exception as exc:  # noqa: BLE001 - one place may fail without stopping
+            log.warning("places: %s: %s", row.destination_id, exc)
+            failed = True
+            continue
+        distance, place, answer = choose(row, found, media)
+        if place is not None:
+            break
+        if answer == "category_mismatch":
+            status = answer
+    if place is None:
+        return 0.0, None, "failed" if failed else status, True
+    if place.rating is None or place.rating_counts is not None:
+        return distance, place, "matched", True
+    try:
+        exact = client.search(
+            ", ".join(x for x in (place.name, place.address) if x),
+            photo_limit=media.photos_per_destination,
+        )
+    except Blocked:
+        raise
+    except Exception as exc:  # noqa: BLE001 - the place itself is known
+        log.warning("places: %s: reviews per star: %s", row.destination_id, exc)
+        return distance, place, "matched", False
+    same = next((p for p in exact if p.place_id and p.place_id == place.place_id), None)
+    if same is not None:
+        place = replace(
+            place,
+            rating_counts=same.rating_counts,
+            hours=place.hours or same.hours,
+            website=place.website or same.website,
+            photos=[*place.photos, *same.photos],
+        )
+    return distance, place, "matched", True
 
 
 def distance_m(lon: float, lat: float, point: Any) -> float:
@@ -217,9 +288,13 @@ def write(out_dir: Path, rows: list[dict[str, Any]], photos: list[dict[str, Any]
 
 
 def download_photos(client: GoogleMaps, place, cfg: PlaceMedia) -> list[tuple[str, str, bytes]]:
-    """The photos of a place: (source URL, content type, bytes)."""
+    """The different photos of a place: (source URL, content type, bytes). Google lists the same
+    photo under several URLs, so photos are compared by their content (notes N52)."""
     out: list[tuple[str, str, bytes]] = []
-    for photo in place.photos[: cfg.photos_per_destination]:
+    seen: set[str] = set()
+    for photo in place.photos:
+        if len(out) >= cfg.photos_per_destination:
+            break
         url = resized(photo.url, cfg.photo_width_px, cfg.photo_height_px)
         try:
             response = client.client.get(url)
@@ -229,6 +304,10 @@ def download_photos(client: GoogleMaps, place, cfg: PlaceMedia) -> list[tuple[st
         if response.status_code != 200 or not response.content:
             log.warning("places: photo %s → HTTP %s", url[:80], response.status_code)
             continue
+        digest = hashlib.sha256(response.content).hexdigest()
+        if digest in seen:
+            continue
+        seen.add(digest)
         content_type = response.headers.get("content-type", "image/jpeg").split(";")[0]
         out.append((photo.url, content_type, response.content))
     return out
@@ -255,7 +334,9 @@ def run(
     known: set[str] = set()
     if done is not None and not refresh:
         # a place whose search failed is asked again; an answer without a match is not
-        known = set(done.loc[done["status"].ne("failed"), "destination_id"])
+        # (nor is a place whose search for the reviews per star failed: `complete`)
+        incomplete = done["complete"].eq(False) if "complete" in done else False
+        known = set(done.loc[done["status"].ne("failed") & ~incomplete, "destination_id"])
 
     snapshot_id = datetime.now(UTC).replace(microsecond=0).strftime("%Y%m%dT%H%M%SZ")
     out_dir = root / snapshot_id
@@ -300,16 +381,8 @@ def run(
                 log.info("places: %d / %d places, %d matched", len(rows), todo, matched)
                 write(out_dir, rows, photos)
             query = query_of(cfg, row, streets.get(row.Index))
-            candidates = []
-            failed = False
-            try:
-                if query is not None:
-                    candidates = own.search(query, photo_limit=media.photos_per_destination)
-            except Blocked:
-                raise
-            except Exception as exc:  # noqa: BLE001 - one place may fail without stopping
-                log.warning("places: %s failed: %s", destination_id, exc)
-                failed = True
+            distance, place, status, complete = look_up(own, cfg, row, query, media)
+            failed = status == "failed"  # asked again by the next run
             failures = failures + 1 if failed else 0
             if failures > media.max_consecutive_failures and pauses < media.max_pauses:
                 pauses += 1
@@ -328,11 +401,6 @@ def run(
                     f"places: {failures} searches in a row failed; stopped so as not to keep "
                     "asking Google (run again later: the crawl continues where it stopped)"
                 )
-            distance, place, status = choose(row, candidates, media)
-            if failed:
-                status = "failed"  # asked again by the next run
-            elif query is None:
-                status = "no_query"  # no name and no street nearby: nothing to search for
             now = datetime.now(UTC).isoformat()
             if place is None:
                 rows.append(
@@ -346,6 +414,7 @@ def run(
                         "place_url": None,
                         "rating": None,
                         "review_count": None,
+                        "rating_counts": None,
                         "opening_hours": None,
                         "website": None,
                         "match_distance_m": None,
@@ -355,6 +424,7 @@ def run(
                         "categories": None,
                         "business_status": None,
                         "query": query,
+                        "complete": True,
                         "fetched_at": now,
                     }
                 )
@@ -371,6 +441,7 @@ def run(
                     "place_url": place.place_url,
                     "rating": place.rating,
                     "review_count": place.review_count,
+                    "rating_counts": list(place.rating_counts) if place.rating_counts else None,
                     "opening_hours": hours_to_osm(place.hours),
                     "website": place.website,
                     "match_distance_m": round(distance, 1),
@@ -380,6 +451,7 @@ def run(
                     "categories": "; ".join(place.categories) or None,
                     "business_status": place.business_status,
                     "query": query,
+                    "complete": complete,
                     "fetched_at": now,
                 }
             )

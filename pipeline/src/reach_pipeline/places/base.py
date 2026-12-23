@@ -36,6 +36,8 @@ class PlaceDetails:
     place_url: str | None = None
     rating: float | None = None
     review_count: int | None = None
+    # number of reviews with 1, 2, 3, 4 and 5 stars (notes N52); None = the source did not say
+    rating_counts: tuple[int, ...] | None = None
     # weekday (0 = Monday) → the spans of the day, e.g. {0: [("11:15", "14:00")]}
     hours: dict[int, list[tuple[str, str]]] = field(default_factory=dict)
     website: str | None = None
