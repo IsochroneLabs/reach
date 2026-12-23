@@ -76,6 +76,8 @@ def test_resized_photo_url() -> None:
     assert resized("https://x/p=w163-h92-k-no", 640, 360) == "https://x/p=w640-h360-k-no"
     assert resized("https://x/p", 640, 360) == "https://x/p=w640-h360-k-no"
     assert resized("https://x/p-g=k-no", 640, 360) == "https://x/p-g=w640-h360-k-no"
+    view = "-pi-0.98-ya209-ro-0-fo100"  # Street View: the direction of view stays
+    assert resized(f"https://x/p=w211-h120-k-no{view}", 640, 360).endswith(f"=w640-h360-k-no{view}")
 
 
 def test_name_matching_needs_a_shared_word() -> None:
