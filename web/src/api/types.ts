@@ -47,6 +47,7 @@ export interface Place
     | 'open_in_window'
     | 'rating'
     | 'review_count'
+    | 'rating_counts'
     | 'photos'
     | 'place_url'
     | 'address'
@@ -169,6 +170,8 @@ export interface Trip {
   rating?: number
   /** number of reviews behind the rating */
   review_count?: number
+  /** reviews with 1, 2, 3, 4 and 5 stars (N52); missing where the source did not say */
+  rating_counts?: number[]
   /** photo URLs of the place, absolute or below the API base */
   photos?: string[]
   /** the page of the place at the source (credit link for photo and rating) */

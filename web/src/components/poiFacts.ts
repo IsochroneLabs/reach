@@ -16,6 +16,7 @@ type Facts = Pick<
   | 'hours'
   | 'rating'
   | 'ratingLabel'
+  | 'ratingCounts'
   | 'photos'
   | 'source'
   | 'address'
@@ -57,6 +58,7 @@ function facts(t: ReturnType<typeof useI18n>['t'], lang: ReturnType<typeof useI1
       hours: x.opening_hours ? hoursLines(x.opening_hours, words) : undefined,
       rating: x.rating,
       ratingLabel: x.rating != null ? ratingLabel(x.rating, x.review_count) : undefined,
+      ratingCounts: x.rating_counts?.length === 5 ? x.rating_counts : undefined,
       photos: x.photos,
       source: x.place_url,
       address: x.address,

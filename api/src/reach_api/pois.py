@@ -36,8 +36,10 @@ LEFT JOIN current.destination_details dd USING (destination_id)
 """
 DETAILS = ("opening_hours", "website", "wheelchair")
 Q_MEDIA_EXIST = "SELECT to_regclass('current.place_media') IS NOT NULL AS ok"
+# rating_counts through jsonb: NULL instead of an error on runs published before N52
 Q_MEDIA = """
 SELECT pm.destination_id, pm.name, pm.address, pm.place_url, pm.rating, pm.review_count,
+       to_jsonb(pm) -> 'rating_counts' AS rating_counts,
        pm.opening_hours, pm.website, pm.open_in_window, pm.categories, pm.business_status,
        (SELECT count(*)::int FROM current.place_photos pp
         WHERE pp.destination_id = pm.destination_id) AS photos
@@ -105,6 +107,8 @@ def add_media(trip: dict[str, Any], m: dict[str, Any]) -> None:
         trip["rating"] = round(float(m["rating"]), 1)
     if m.get("review_count") is not None:
         trip["review_count"] = int(m["review_count"])
+    if m.get("rating_counts"):
+        trip["rating_counts"] = [int(c) for c in m["rating_counts"]]
     if m.get("photos"):
         dest = quote(trip["destination_id"], safe="")
         trip["photos"] = [f"/photos/{dest}/{i}" for i in range(int(m["photos"]))]
@@ -133,6 +137,7 @@ FROM current.destination_labels WHERE offered
 """
 _DETAILS_COLS = "dd.opening_hours, dd.website, dd.wheelchair, dd.open_in_window"
 _MEDIA_COLS = """pm.name AS m_name, pm.address, pm.place_url, pm.rating, pm.review_count,
+       to_jsonb(pm) -> 'rating_counts' AS rating_counts,
        pm.opening_hours AS m_opening_hours, pm.website AS m_website,
        pm.open_in_window AS m_open_in_window, pm.categories, pm.business_status,
        COALESCE(ph.photos, 0) AS photos"""
@@ -200,6 +205,7 @@ def merge_places(rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
         media = {
             "rating": base.get("rating"),
             "review_count": base.get("review_count"),
+            "rating_counts": base.get("rating_counts"),
             "photos": base.get("photos"),
             "name": base.get("m_name"),
             "address": base.get("address"),

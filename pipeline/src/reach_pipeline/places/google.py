@@ -39,8 +39,9 @@ HOST = "https://www.google.com"
 # the data request the search page itself makes
 SEARCH_LINK = re.compile(r'<link href="(/search\?tbm=map[^"]+)"')
 XSSI = ")]}'"
-# the size of a photo in the CDN URL (the last `=w163-h92-k-no`); replaced for our own size
-SIZE_SUFFIX = re.compile(r"=w\d+-h\d+(?:-[a-z]+)*$")
+# the size of a photo in the CDN URL (the last `=w163-h92-k-no`, on some photos only `=k-no`);
+# replaced for our own size
+SIZE_SUFFIX = re.compile(r"=(?:w\d+-h\d+(?:-[a-z]+)*|k-no)$")
 BLOCKED = re.compile(r"unusual traffic|captcha|Sicherheitsabfrage|Zugriff verweigert", re.I)
 CONSENT_COOKIE = "CONSENT=YES+cb.20210328-17-p0.en+FX+667"
 DEFAULT_HEADERS = {

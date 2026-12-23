@@ -62,6 +62,7 @@ test('the POI card shows photo, rating and opening hours, not the trip time', as
   await expect(card).toBeVisible()
   await expect(card.locator('.poi-card-photo')).toBeVisible()
   await expect(card.locator('.poi-card-rating')).toContainText('4.2 of 5 (118 reviews)')
+  await expect(card.locator('.poi-card-stars li')).toHaveText(['5 ★66', '4 ★27', '3 ★14', '2 ★5', '1 ★6'])
   await expect(card.locator('.poi-card-hours li')).toHaveText(['Mo–Sa 07:00–22:00', 'Su, public holidays closed'])
   await expect(card).toContainText('Open at your trip time')
   await expect(card).not.toContainText(/leave at|arrive by/)

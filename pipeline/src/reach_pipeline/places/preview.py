@@ -17,6 +17,7 @@ import logging
 from pathlib import Path
 
 import geopandas as gpd
+import numpy as np
 import pandas as pd
 
 from reach_pipeline.config import Config, load_config
@@ -87,6 +88,12 @@ def page(table: pd.DataFrame, photos: dict[str, list[str]]) -> str:
             stars = f"{'★' * round(r.rating)}{'☆' * (5 - round(r.rating))} {r.rating:.1f}"
             if not pd.isna(r.review_count):
                 stars += f" ({int(r.review_count)})"
+            counts = getattr(r, "rating_counts", None)
+            if isinstance(counts, (list, np.ndarray)):
+                stars += "".join(
+                    f"<br><small>{n} ★ {int(c)}</small>"
+                    for n, c in reversed(list(enumerate(counts, 1)))
+                )
         imgs = "".join(
             f'<a href="{p}"><img src="{p}" loading="lazy" alt=""></a>'
             for p in photos.get(r.destination_id, [])
@@ -142,7 +149,15 @@ def run(cfg: Config) -> Path:
         places.drop(columns=["destination_type"], errors="ignore") if places is not None else None
     )
     table = base.merge(detail, on="destination_id", how="left") if detail is not None else base
-    for col in ("name", "address", "rating", "review_count", "opening_hours", "website"):
+    for col in (
+        "name",
+        "address",
+        "rating",
+        "review_count",
+        "rating_counts",
+        "opening_hours",
+        "website",
+    ):
         if col not in table.columns:
             table[col] = None
     for col in ("status", "match_distance_m"):

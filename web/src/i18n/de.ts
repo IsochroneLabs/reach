@@ -259,6 +259,7 @@ export const de: Record<TextKey, string> = {
   'poi.day.PH': 'Feiertage',
   'poi.rating': '{rating} von 5 ({count} Bewertungen)',
   'poi.ratingOnly': '{rating} von 5',
+  'poi.ratingCounts': 'Bewertungen je Stern',
   'poi.source': 'Foto und Bewertung: Google Maps',
   'poi.wheelchair.yes': 'Rollstuhlgerecht',
   'poi.wheelchair.limited': 'Teilweise rollstuhlgerecht',

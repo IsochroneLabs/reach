@@ -191,6 +191,7 @@ export function MapView({
     hours: string
     hoursSource: string
     source: string
+    ratingCounts: string
     photoPrev: string
     photoNext: string
     choose: string
@@ -769,7 +770,11 @@ export function MapView({
         count.textContent = `${shown + 1} / ${photos.length}`
       }
       img.addEventListener('error', () => {
-        if (photos.length === 1) figure.remove()
+        // a photo that does not load leaves the gallery; without any left, no empty frame
+        photos.splice(shown, 1)
+        if (!photos.length) return figure.remove()
+        figure.querySelector('figcaption')?.toggleAttribute('hidden', photos.length === 1)
+        show(shown)
       })
       figure.append(img)
       if (photos.length > 1) {
@@ -841,6 +846,28 @@ export function MapView({
       text.textContent = activePoi.ratingLabel
       rating.append(stars, text)
       body.append(rating)
+    }
+    if (activePoi.ratingCounts) {
+      // reviews per star, 5 first (N52); the bars are shares of all reviews
+      const total = activePoi.ratingCounts.reduce((a, b) => a + b, 0) || 1
+      const ul = document.createElement('ul')
+      ul.className = 'poi-card-stars'
+      ul.setAttribute('aria-label', poiText.ratingCounts)
+      for (let star = 5; star >= 1; star--) {
+        const count = activePoi.ratingCounts[star - 1]
+        const li = document.createElement('li')
+        const name = document.createElement('span')
+        name.textContent = `${star} ★`
+        const bar = document.createElement('i')
+        bar.setAttribute('aria-hidden', 'true')
+        bar.style.setProperty('--share', String(count / total))
+        const n = document.createElement('span')
+        n.className = 'num'
+        n.textContent = String(count)
+        li.append(name, bar, n)
+        ul.append(li)
+      }
+      body.append(ul)
     }
     if (activePoi.open != null) {
       const open = document.createElement('p')

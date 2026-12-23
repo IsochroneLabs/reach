@@ -75,6 +75,7 @@ def test_hours_in_osm_syntax_and_as_text() -> None:
 def test_resized_photo_url() -> None:
     assert resized("https://x/p=w163-h92-k-no", 640, 360) == "https://x/p=w640-h360-k-no"
     assert resized("https://x/p", 640, 360) == "https://x/p=w640-h360-k-no"
+    assert resized("https://x/p-g=k-no", 640, 360) == "https://x/p-g=w640-h360-k-no"
 
 
 def test_name_matching_needs_a_shared_word() -> None:
@@ -512,3 +513,32 @@ def test_the_same_photo_under_two_urls_is_kept_once() -> None:
     client = SimpleNamespace(client=SimpleNamespace(get=get))
     kept = crawl.download_photos(client, place, media)  # type: ignore[arg-type]
     assert [data for _, _, data in kept] == [b"one", b"two"]
+
+
+def test_publish_writes_reviews_per_star_and_drops_repeated_photos(tmp_path: Path) -> None:
+    from reach_pipeline.places import publish
+
+    row = {
+        "destination_id": "grocery:2",
+        "status": "matched",
+        "provider": "google_maps",
+        "fetched_at": "2026-12-23T12:00:00+00:00",
+    }
+    photo = {"destination_id": "grocery:2", "content_type": "image/jpeg", "source_url": "x"}
+    (tmp_path / "20261223T120000Z").mkdir()
+    crawl.write(
+        tmp_path / "20261223T120000Z",
+        [
+            row | {"rating_counts": [5, 3, 12, 30, 70]},
+            row | {"destination_id": "park:1", "rating_counts": None},
+        ],
+        [photo | {"photo_index": i, "bytes": b} for i, b in enumerate((b"one", b"one", b"two"))],
+    )
+    ids = pd.DataFrame(
+        {"destination_id": ["grocery:2", "park:1"], "destination_type": ["grocery", "park"]}
+    )
+    media, photos = publish.read(tmp_path, ids, {})
+    counts = media.set_index("destination_id")["rating_counts"]
+    assert counts["grocery:2"] == "{5,3,12,30,70}" and counts["park:1"] is None
+    # the API builds the photo paths from the count: indexes without a gap
+    assert list(photos["photo_index"]) == [0, 1] and list(photos["bytes"]) == [b"one", b"two"]

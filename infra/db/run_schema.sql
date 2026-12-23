@@ -58,6 +58,7 @@ CREATE TABLE place_media (
     place_url        text,
     rating           real,
     review_count     integer,
+    rating_counts    integer[] CHECK (cardinality(rating_counts) = 5), -- reviews with 1..5 stars
     opening_hours    text,     -- OSM syntax, from the source
     website          text,
     match_distance_m real,     -- distance of the source's place from our point
