@@ -557,3 +557,17 @@ def test_a_doctor_never_gets_the_rating_of_another_one_in_the_same_house() -> No
     assert crawl.choose(row, [other], media)[2] == "no_match"
     same = _shop(name="Frau Muster", categories=["Psychotherapeut/in"])
     assert crawl.choose(row, [other, same], media)[1].name == "Frau Muster"
+
+
+def test_preview_shows_only_the_photos_publish_would_load(tmp_path: Path) -> None:
+    base = {"destination_id": "grocery:2", "provider": "google_maps", "fetched_at": "2026-12-23"}
+    photo = {"destination_id": "grocery:2", "content_type": "image/jpeg", "source_url": "x"}
+    for snap, status, data in (
+        ("20261201T000000Z", "matched", b"old"),
+        ("20261223T000000Z", "no_match", b""),
+    ):
+        (tmp_path / snap).mkdir()
+        rows = [photo | {"photo_index": 0, "bytes": data}] if data else []
+        crawl.write(tmp_path / snap, [base | {"status": status}], rows)
+    ids = pd.DataFrame({"destination_id": ["grocery:2"], "destination_type": ["grocery"]})
+    assert preview.photos_of(tmp_path, tmp_path / "preview", ids) == {}  # the match was withdrawn
