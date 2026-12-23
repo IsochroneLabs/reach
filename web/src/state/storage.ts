@@ -27,6 +27,22 @@ export const storage = {
       blocked = true
     }
   },
+  /** sessionStorage: flags that live for one visit only (the intro). */
+  getSession(key: string): string | null {
+    try {
+      return window.sessionStorage.getItem(key)
+    } catch {
+      blocked = true
+      return null
+    }
+  },
+  setSession(key: string, value: string): void {
+    try {
+      window.sessionStorage.setItem(key, value)
+    } catch {
+      blocked = true
+    }
+  },
   /** True once a read or write failed. */
   get blocked(): boolean {
     return blocked

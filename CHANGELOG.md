@@ -4,6 +4,7 @@ All notable changes to this project are documented in this file.
 
 ## [Unreleased]
 
+- Intro screen (design.md §10, v0.5): a line drawing of the Neue Aula and one sentence for students new to Tübingen; one short scroll or swipe zooms to the entrance and opens the app, which can no longer be scrolled back to the intro. Shown once per browser session; skipped for shared links, direct paths such as `/check` and reduced motion; *Skip intro* and Escape leave at once
 - Motion and interaction rules (design.md §10, R9 rewritten): press feedback, pulse to confirm, expand in place, rubber band at the edges, sliding tab indicator, expanding header buttons, slide-ins from the side they belong to, animated sorting, drag and drop between importance groups, interruptible transitions, undo line with a 4 s bar, skeleton cards two per row; "Add destination" opens clusters and a search instead of one long list; WGs open where their card is
 - Entry of Find: the profile is open until a programme is chosen, with a question on top and a profile chip on the map; the three best areas come first and are numbered on the map, the WG list follows and nothing opens by itself (`docs/product.md` v1.5, notes N51)
 - Listing geocoding no longer averages the same street name over several towns: candidates are limited to the ad's city, ambiguous streets are resolved by the ad's own map marker, and a point more than 1 km from that marker falls back to the marker (methodology v1.8; listings no longer land in forests)
