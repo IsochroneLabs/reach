@@ -83,7 +83,7 @@ CONTRACT = {
         ("place_url", "text"),
         ("rating", "real"),
         ("review_count", "integer"),
-        ("rating_counts", "ARRAY"),
+        ("rating_counts", "integer[]"),
         ("opening_hours", "text"),
         ("website", "text"),
         ("match_distance_m", "real"),
